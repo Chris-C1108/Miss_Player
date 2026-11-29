@@ -350,10 +350,10 @@ export class AiDebugLogger {
             ? { ...execution.inputContext }
             : {};
         if (typeof inputCtx.compressedSubPreview === 'string') {
-            inputCtx.compressedSubPreview = clipText(inputCtx.compressedSubPreview, 4800);
+            inputCtx.compressedSubPreview = clipText(inputCtx.compressedSubPreview, 16000);
         }
         if (typeof inputCtx.commentsDigestPreview === 'string') {
-            inputCtx.commentsDigestPreview = clipText(inputCtx.commentsDigestPreview, 4800);
+            inputCtx.commentsDigestPreview = clipText(inputCtx.commentsDigestPreview, 8000);
         }
         if (typeof inputCtx.windowText === 'string') {
             inputCtx.windowText = clipText(inputCtx.windowText, 2600);

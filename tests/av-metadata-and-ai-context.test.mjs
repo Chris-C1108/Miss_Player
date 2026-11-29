@@ -1682,6 +1682,7 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
         }
 
         assert.ok(capturedSystemNoPlot.includes('纯平淡文戏') && capturedSystemNoPlot.includes('武戏中的色情对话'), 'Prompt 应明确区分纯文戏避坑与武戏色情对白');
+        assert.ok(capturedSystemNoPlot.includes('实战延续') && capturedSystemNoPlot.includes('严禁把评论后半段的体位名称强套'), 'Prompt 应防止将口交/深喉少台词间歇误标为 skipZone 并防跨时间点张冠李戴');
         assert.equal(graph.skipZones.length, 2);
         // Sorted chronologically & normalized kind
         assert.equal(graph.skipZones[0].seconds, 0);
