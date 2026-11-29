@@ -6,7 +6,7 @@
 // @name:ja            Miss Player | シアターモード (片手プレーヤー)
 // @name:vi            Miss Player | Chế Độ Rạp Hát (Trình Phát Một Tay)
 // @namespace          loadingi.local
-// @version            5.7.124-beta.031
+// @version            5.7.124-beta.032
 // @author             Chris_C
 // @description        MissAV去广告|单手模式|MissAV自动展开详情|MissAV自动高画质|MissAV重定向支持|MissAV自动登录|定制播放器|多语言支持 支持 jable po*nhub 等通用
 // @description:en     MissAV ad-free|one-handed mode|MissAV auto-expand details|MissAV auto high quality|MissAV redirect support|MissAV auto login|custom player|multilingual support for jable po*nhub etc.
@@ -2002,7 +2002,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.124-beta.031";
+		return "5.7.124-beta.032";
 	}
 	var EventCollector = class {
 		constructor() {
@@ -5509,7 +5509,7 @@
 	var SETTING_TIMESTAMPS_KEY = "mp_setting_timestamps";
 	var CURRENT_SCHEMA_VERSION = 2;
 	var MAX_TOMBSTONE_AGE = 2592e6;
-	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.124-beta.031";
+	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.124-beta.032";
 	function getOrCreateClientId() {
 		let storedId = getValue(CLIENT_ID_KEY, "");
 		if (storedId) return storedId;
@@ -12681,7 +12681,7 @@
 			return diff !== 0 ? diff : a.idx - b.idx;
 		})[0].entry;
 	}
-	var AI_PROMPT_VERSION = "v3.8";
+	var AI_PROMPT_VERSION = "v3.9";
 	function buildVersionedTaskHash(taskType, payloadStr) {
 		const model = LlmService.getConfig().model || "";
 		const langCode = I18n.getAiLanguageSpec().code;
@@ -13255,7 +13255,12 @@
 					const partial = mins * 60 + secs;
 					if (!dur || total <= dur) hmsReplacements.set(partial, total);
 				}
-			} else if (hm[4] !== void 0) hmsWordMatches.push(Number(hm[4]) * 60 + parseCnNum(hm[5]));
+			} else if (hm[4] !== void 0) {
+				const baseMinSec = Number(hm[4]) * 60;
+				const mTotal = baseMinSec + parseCnNum(hm[5]);
+				hmsWordMatches.push(mTotal);
+				if (mTotal > baseMinSec && (!dur || mTotal <= dur)) hmsReplacements.set(baseMinSec, mTotal);
+			}
 		}
 		if (tsList.length > 0) for (const t of tsList) {
 			const rawStr = String(t?.raw || "");
@@ -13921,7 +13926,7 @@
 			"   ① 片头尚未开始真实亲密/口交前的纯平淡文戏与职场铺垫（即使对白带口语脏话或回忆玩笑“出差/合同/卖屁股”，只要未开始亲密仍属片头文戏）；",
 			"   ② 两场实战之间明确无性行为、无调教、持续 >=90秒 的日常寒暄过场（<90秒喘息停顿直接忽略）；",
 			"   ③ 片尾彻底停止一切亲密与 NTR 冲突后的平淡收尾。",
-			"   自检：skipZones.reason 严禁出现“口交/深喉/调教/插入/潮吹/颜射/做爱”等实战动作词。"
+			"   自检：skipZones.reason 严禁出现“口交/深喉/调教/插入/潮吹/颜射/做爱/羞辱/便器”等实战或调教词（例如“精子便器/言语羞辱”属高能调教而非文戏）。"
 		].join("\n");
 		const aiLang = I18n.getAiLanguageSpec();
 		const schemaJsonExample = hasSub ? "{ \"highlights\": [{ \"seconds\": 120, \"endSeconds\": 180, \"subLine\": 12, \"confidence\": \"high\", \"tag\": \"标签\", \"reason\": \"18字内完整短句\", \"sources\": [\"crowd\",\"comment\",\"sub\"], \"score\": 92 }], \"skipZones\": [{ \"seconds\": 0, \"endSeconds\": 90, \"kind\": \"dialogue\", \"reason\": \"16字内纯文戏原因\" }], \"commentTags\": [{ \"idx\": 0, \"sentiment\": \"hype\", \"inferredSeconds\": 420, \"note\": \"12字内短评\" }], \"brief\": { \"highlights\": \"看点1句话\", \"warnings\": \"基于上文highlights/skipZones的真实避坑1句话\", \"consensus\": \"口碑共识1句话\" } }" : "{ \"highlights\": [{ \"seconds\": 120, \"endSeconds\": 180, \"confidence\": \"high\", \"tag\": \"标签\", \"reason\": \"18字内完整短句\", \"sources\": [\"comment\"], \"score\": 92 }], \"skipZones\": [], \"commentTags\": [{ \"idx\": 0, \"sentiment\": \"hype\", \"inferredSeconds\": null, \"note\": \"12字内短评\" }], \"brief\": { \"highlights\": \"看点1句话\", \"warnings\": \"避坑1句话\", \"consensus\": \"口碑共识1句话\" } }";
@@ -13943,7 +13948,7 @@
 				"1. highlights: 0-8条(tag用2-4字无斜杠，reason<=18字完整短句);",
 				"2. skipZones: 0-4条(kind=\"dialogue\"表纯文戏、\"pacing\"表非色情过场，reason<=16字完整短句且不与highlights重叠);",
 				"3. commentTags: 最多8条(note<=12字，泛评 inferredSeconds 填 null);",
-				"4. brief: 必须与上面 highlights/skipZones 保持分钟数与事实一致（禁把10分钟开头夸大成20分钟，禁把正常实战调教说成节奏拖沓）。",
+				"4. brief: 必须与上面 highlights/skipZones 保持事实一致；禁用原始秒数（改用“前8分钟”等自然分钟表达），禁把开场时长夸大或把正常实战调教说成拖沓。",
 				schemaJsonExample,
 				"</output_contract>"
 			].join("\n")
@@ -14056,7 +14061,7 @@
 			highlights.sort((a, b) => a.seconds - b.seconds);
 			const skipZones = [];
 			const canAcceptNoSubSkip = commentTsList.length > 0;
-			const SKIP_ACTION_NOISE_RE = /(?:口交|深喉|调教|抽插|插入|做爱|性爱|性交|潮吹|颜射|内射|高潮|轮奸|串刺|吞精|口爆)/;
+			const SKIP_ACTION_NOISE_RE = /(?:口交|深喉|调教|抽插|插入|做爱|性爱|性交|潮吹|颜射|内射|高潮|轮奸|串刺|吞精|口爆|羞辱|便器)/;
 			for (const z of (hasSub || canAcceptNoSubSkip) && Array.isArray(parsed.skipZones) ? parsed.skipZones : []) {
 				const sec = clampSec(z?.seconds);
 				if (sec === null) continue;
@@ -14096,8 +14101,11 @@
 				if (!target?.id) continue;
 				const sentiment = normalizeSentiment(ct?.sentiment);
 				let inferredSeconds = clampSec(ct?.inferredSeconds);
-				const hasExplicitTs = Array.isArray(target.resolvedTs) && target.resolvedTs.length > 0;
-				if (!hasSub && !hasCrowd && !hasExplicitTs || inferredSeconds !== null && inferredSeconds <= 5 && !hasExplicitTs) inferredSeconds = null;
+				if (Array.isArray(target.resolvedTs) && target.resolvedTs.length > 0) {
+					if (inferredSeconds !== null) {
+						if (!target.resolvedTs.some((ts) => Math.abs(ts.seconds - inferredSeconds) <= 15)) inferredSeconds = clampSec(target.resolvedTs[0].seconds);
+					}
+				} else if (!hasSub && !hasCrowd || inferredSeconds !== null && inferredSeconds <= 5) inferredSeconds = null;
 				const note = trimSentence(ct?.note || "", 18);
 				commentInsights[target.id] = {
 					sentiment,
@@ -19459,7 +19467,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.124-beta.031";
+		return "5.7.124-beta.032";
 	}
 	function compareVersions(v1, v2) {
 		if (!v1 && !v2) return 0;

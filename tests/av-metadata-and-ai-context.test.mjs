@@ -1651,6 +1651,7 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
                                     { seconds: 1200, endSeconds: 1380, reason: '中场休息闲聊' },
                                     { seconds: 0, endSeconds: 600, kind: 'dialogue', reason: '开场纯文戏铺垫' },
                                     { seconds: 1600, endSeconds: 2600, kind: 'pacing', reason: '前段口交调教节奏相对拖沓' },
+                                    { seconds: 5473, endSeconds: 5587, kind: 'dialogue', reason: '夫前对话与羞辱指令铺垫' },
                                     { seconds: 2900, endSeconds: 2962, kind: 'dialogue', reason: '实战间短暂日常寒暄过场' }
                                 ],
                                 commentTags: []
@@ -1693,26 +1694,41 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
         assert.equal(graph.skipZones[1].seconds, 1200);
         assert.equal(graph.skipZones[1].kind, 'pacing');
 
-        // Verify Chinese numeral seconds in comment timestamp extraction (e.g. "16分三十秒吞")
+        // Verify cached pre-parsed comment timestamp ("16分"->960) upgrades to 990 via "16分三十秒" & explicit comment TS snaps hallucinated inferredSeconds (1165 -> 689)
         let capturedCnUser = '';
         gmResponder = (opts) => {
             const body = JSON.parse(opts.data || '{}');
             capturedCnUser = body.messages?.[1]?.content || '';
             return opts.onload?.({
                 status: 200,
-                responseText: JSON.stringify({ choices: [{ message: { content: '{"highlights":[],"skipZones":[],"commentTags":[],"brief":{"highlights":"ok","warnings":"无","consensus":"ok"}}' } }] })
+                responseText: JSON.stringify({
+                    choices: [{
+                        message: {
+                            content: JSON.stringify({
+                                highlights: [],
+                                skipZones: [],
+                                commentTags: [{ idx: 0, sentiment: 'hype', inferredSeconds: 1165, note: '精确吸附已知时间戳' }],
+                                brief: { highlights: 'ok', warnings: '无', consensus: 'ok' }
+                            })
+                        }
+                    }]
+                })
             });
         };
         try {
             const parsedCnRes = await buildHighlightGraphWithLlm({
                 avcode: 'MIAA-950-CN',
                 cues: [{ start: 985, end: 995, text: '高能深喉吞咽片段' }],
-                comments: [{ id: 'cn1', text: '16分三十秒吞得太卖力了' }],
+                comments: [
+                    { id: 'c0', text: '1:48:25这段倒着插不错', timestamps: [{ raw: '1:48:25', seconds: 689, isCountdown: true }], countdownApplied: true },
+                    { id: 'cn1', text: '16分三十秒吞得太卖力了', timestamps: [{ raw: '16分', seconds: 960 }] }
+                ],
                 videoDuration: 7200,
                 forceRefresh: true
             });
             assert.equal(parsedCnRes.ok, true);
-            assert.ok(capturedCnUser.includes('t=990s(16:30)'), `16分三十秒应精确解析为 t=990s(16:30), 实际: ${capturedCnUser}`);
+            assert.ok(capturedCnUser.includes('t=990s(16:30)'), `缓存仅有16分(960)时也应通过“16分三十秒”补全为 t=990s(16:30), 实际: ${capturedCnUser}`);
+            assert.equal(parsedCnRes.graph.commentInsights.c0.inferredSeconds, 689, '自带 resolvedTs 的评论不得被模型幻觉的 1165 覆盖');
         } finally {
             gmResponder = prevGm;
         }

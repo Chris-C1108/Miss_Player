@@ -16,7 +16,7 @@ import { AiDebugLogger } from './AiDebugLogger.js';
 import { scoreSubtitleQuality } from '../player/subtitles/SubtitleQualityScorer.js';
 import { I18n } from '../constants/i18n.js';
 
-export const AI_PROMPT_VERSION = 'v3.8';
+export const AI_PROMPT_VERSION = 'v3.9';
 
 /**
  * 计算带 Prompt 版本、全局语言总控与当前模型 ID 的确定性缓存摘要，保证调优或切换模型/语言后旧缓存自动失效
@@ -600,7 +600,12 @@ function extractResolvedSecondsForComment(commentObj, rawText, videoDuration = 0
                     if (!dur || total <= dur) hmsReplacements.set(partial, total);
                 }
             } else if (hm[4] !== undefined) {
-                hmsWordMatches.push(Number(hm[4]) * 60 + parseCnNum(hm[5]));
+                const baseMinSec = Number(hm[4]) * 60;
+                const mTotal = baseMinSec + parseCnNum(hm[5]);
+                hmsWordMatches.push(mTotal);
+                if (mTotal > baseMinSec && (!dur || mTotal <= dur)) {
+                    hmsReplacements.set(baseMinSec, mTotal);
+                }
             }
         }
     }
@@ -1373,7 +1378,7 @@ export async function buildHighlightGraphWithLlm({
             '   ① 片头尚未开始真实亲密/口交前的纯平淡文戏与职场铺垫（即使对白带口语脏话或回忆玩笑“出差/合同/卖屁股”，只要未开始亲密仍属片头文戏）；',
             '   ② 两场实战之间明确无性行为、无调教、持续 >=90秒 的日常寒暄过场（<90秒喘息停顿直接忽略）；',
             '   ③ 片尾彻底停止一切亲密与 NTR 冲突后的平淡收尾。',
-            '   自检：skipZones.reason 严禁出现“口交/深喉/调教/插入/潮吹/颜射/做爱”等实战动作词。'
+            '   自检：skipZones.reason 严禁出现“口交/深喉/调教/插入/潮吹/颜射/做爱/羞辱/便器”等实战或调教词（例如“精子便器/言语羞辱”属高能调教而非文戏）。'
         ].join('\n');
 
     const aiLang = I18n.getAiLanguageSpec();
@@ -1402,7 +1407,7 @@ export async function buildHighlightGraphWithLlm({
                 '1. highlights: 0-8条(tag用2-4字无斜杠，reason<=18字完整短句);',
                 '2. skipZones: 0-4条(kind="dialogue"表纯文戏、"pacing"表非色情过场，reason<=16字完整短句且不与highlights重叠);',
                 '3. commentTags: 最多8条(note<=12字，泛评 inferredSeconds 填 null);',
-                '4. brief: 必须与上面 highlights/skipZones 保持分钟数与事实一致（禁把10分钟开头夸大成20分钟，禁把正常实战调教说成节奏拖沓）。',
+                '4. brief: 必须与上面 highlights/skipZones 保持事实一致；禁用原始秒数（改用“前8分钟”等自然分钟表达），禁把开场时长夸大或把正常实战调教说成拖沓。',
                 schemaJsonExample,
                 '</output_contract>'
             ].join('\n')
@@ -1525,7 +1530,7 @@ export async function buildHighlightGraphWithLlm({
         const skipZones = [];
         // 无高可信字幕时：既无时间点评论支撑又无文本依据时严禁脑补任何 skipZones；即便有波峰/评论，也严禁猜测片尾区间（避免把 NTR 结局高潮误标为片尾文戏）
         const canAcceptNoSubSkip = commentTsList.length > 0;
-        const SKIP_ACTION_NOISE_RE = /(?:口交|深喉|调教|抽插|插入|做爱|性爱|性交|潮吹|颜射|内射|高潮|轮奸|串刺|吞精|口爆)/;
+        const SKIP_ACTION_NOISE_RE = /(?:口交|深喉|调教|抽插|插入|做爱|性爱|性交|潮吹|颜射|内射|高潮|轮奸|串刺|吞精|口爆|羞辱|便器)/;
         for (const z of (hasSub || canAcceptNoSubSkip) && Array.isArray(parsed.skipZones) ? parsed.skipZones : []) {
             const sec = clampSec(z?.seconds);
             if (sec === null) continue;
@@ -1542,7 +1547,7 @@ export async function buildHighlightGraphWithLlm({
             if (overlapsHighlight) continue;
             const reason = trimSentence(z?.reason || '', 32);
             if (!reason || /(?:字幕|L\d+|跳跃|推测|若无)/i.test(reason)) continue;
-            // 严禁把正在口交/深喉/调教/插入的实战段以“节奏拖沓/过渡”误标入 skipZones
+            // 严禁把正在口交/深喉/调教/插入/羞辱的实战段以“节奏拖沓/过渡/铺垫”误标入 skipZones
             if (SKIP_ACTION_NOISE_RE.test(reason)) continue;
             const rawKind = String(z?.kind || '').trim().toLowerCase();
             const kind = (rawKind === 'dialogue' || /文戏|对话|对白|铺垫|剧情|寒暄|日常|独白/.test(reason))
@@ -1568,7 +1573,14 @@ export async function buildHighlightGraphWithLlm({
             const sentiment = normalizeSentiment(ct?.sentiment);
             let inferredSeconds = clampSec(ct?.inferredSeconds);
             const hasExplicitTs = Array.isArray(target.resolvedTs) && target.resolvedTs.length > 0;
-            if ((!hasSub && !hasCrowd && !hasExplicitTs) || (inferredSeconds !== null && inferredSeconds <= 5 && !hasExplicitTs)) {
+            if (hasExplicitTs) {
+                if (inferredSeconds !== null) {
+                    const matchesKnownTs = target.resolvedTs.some((ts) => Math.abs(ts.seconds - inferredSeconds) <= 15);
+                    if (!matchesKnownTs) {
+                        inferredSeconds = clampSec(target.resolvedTs[0].seconds);
+                    }
+                }
+            } else if ((!hasSub && !hasCrowd) || (inferredSeconds !== null && inferredSeconds <= 5)) {
                 inferredSeconds = null;
             }
             const note = trimSentence(ct?.note || '', 18);
