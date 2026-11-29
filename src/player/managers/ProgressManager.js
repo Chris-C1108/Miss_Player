@@ -482,8 +482,13 @@ export class ProgressManager {
         
         const time = duration * boundedPos;
         
+        const marker = this.playerCore?.heatmapManager?.getAiMarkerAtTime?.(time);
+        const markerNote = marker
+            ? (marker.type === 'skip' ? ` · 避坑: ${marker.label}` : ` · ★ ${marker.label}`)
+            : '';
+
         // 更新指示器内容
-        this.timeIndicator.textContent = `${formatTime(time)} / ${formatTime(duration)}`;
+        this.timeIndicator.textContent = `${formatTime(time)} / ${formatTime(duration)}${markerNote}`;
     }
 
     /**

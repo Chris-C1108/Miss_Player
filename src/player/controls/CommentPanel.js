@@ -3382,8 +3382,11 @@ export class CommentPanel {
         });
 
         const heatmapMgr = this.controlManager?.heatmapManager || this.playerCore?.heatmapManager || null;
-        if (heatmapMgr && Array.isArray(graph.highlights)) {
-            heatmapMgr.setHighlightAnchors(graph.highlights);
+        if (heatmapMgr) {
+            heatmapMgr.setHighlightAnchors(
+                Array.isArray(graph.highlights) ? graph.highlights : [],
+                Array.isArray(graph.skipZones) ? graph.skipZones : []
+            );
         }
         if (touched) {
             this.renderCommentsList();
@@ -3396,6 +3399,8 @@ export class CommentPanel {
         if (!enabled) {
             this._aiBriefData = null;
             this._hydrateAiSectionDom();
+            const heatmapMgr = this.controlManager?.heatmapManager || this.playerCore?.heatmapManager || null;
+            heatmapMgr?.setHighlightAnchors?.([], []);
             return;
         }
         if ((comments.length > 0 || this._collectHighlightFusionContext().cues.length > 0) && this.videoCode) {
@@ -3801,12 +3806,17 @@ export class CommentPanel {
             const skipRow = document.createElement('div');
             skipRow.className = 'mp-ai-brief-skip-row';
             graph.skipZones.forEach((zone) => {
+                const startSec = Number(zone?.seconds);
                 const jumpTo = Number(zone?.endSeconds);
                 if (!Number.isFinite(jumpTo) || jumpTo <= 0) return;
                 const chip = document.createElement('button');
                 chip.type = 'button';
                 chip.className = 'mp-ai-brief-skip-chip';
-                chip.textContent = `避坑跳至 ${formatSeconds(jumpTo)}${zone.reason ? ' · ' + zone.reason : ''}`;
+                const kindTag = zone.kind === 'dialogue' ? '纯文戏' : '避坑';
+                const spanText = Number.isFinite(startSec) && startSec >= 0
+                    ? `${formatSeconds(startSec)}-${formatSeconds(jumpTo)}`
+                    : `跳至 ${formatSeconds(jumpTo)}`;
+                chip.textContent = `${kindTag} ${spanText} · 跳过${zone.reason ? ' · ' + zone.reason : ''}`;
                 chip.addEventListener('click', () => this.handleTimeClick(jumpTo, chip));
                 skipRow.appendChild(chip);
             });

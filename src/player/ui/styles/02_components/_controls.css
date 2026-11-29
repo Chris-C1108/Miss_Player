@@ -296,6 +296,26 @@
     fill: rgba(255, 179, 64, 0.45);
 }
 
+.mp-heatmap-skip-zone {
+    fill: rgba(255, 69, 58, 0.22);
+    transition: fill 0.2s ease;
+}
+
+.mp-heatmap-skip-bar {
+    fill: rgba(255, 69, 58, 0.86);
+    transition: fill 0.2s ease;
+}
+
+.tm-progress-bar-container:hover .mp-heatmap-skip-zone,
+.tm-progress-bar-container:has(.tm-dragging) .mp-heatmap-skip-zone {
+    fill: rgba(255, 69, 58, 0.34);
+}
+
+.tm-progress-bar-container:hover .mp-heatmap-skip-bar,
+.tm-progress-bar-container:has(.tm-dragging) .mp-heatmap-skip-bar {
+    fill: rgba(255, 92, 82, 0.98);
+}
+
 .mp-heatmap-ai-dot {
     fill: rgba(255, 191, 64, 0.92);
     stroke: rgba(0, 0, 0, 0.45);

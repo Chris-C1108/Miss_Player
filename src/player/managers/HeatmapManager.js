@@ -196,6 +196,8 @@ export class HeatmapManager {
         this.svgElement = null;
         this.pathElement = null;
         this.pathCrowdElement = null;
+        this.aiAnchors = [];
+        this.aiSkipZones = [];
 
         this.isSyncingWebDav = false;
         this.lastWebDavSyncTime = 0;
@@ -352,10 +354,10 @@ export class HeatmapManager {
         this.svgElement = svg;
         this.pathElement = path;
         this.pathCrowdElement = crowdPath;
-        this.aiAnchors = [];
 
         // 插入在 progressBarContainer 的起始位置（位于进度条下方，背景上方）
         container.insertBefore(svg, container.firstChild);
+        this.renderAiAnchorsSvg();
     }
 
     /**
@@ -368,24 +370,111 @@ export class HeatmapManager {
     }
 
     /**
-     * 在进度条热度 SVG 图层上渲染 AI 融合高能锚点微光圆点
-     * @param {Array<{ seconds: number, tag?: string }>} [anchors]
+     * 在进度条热度 SVG 图层上渲染 AI 融合高能锚点与纯文戏/避坑区间
+     * @param {Array<{ seconds: number, endSeconds?: number|null, tag?: string }>} [anchors]
+     * @param {Array<{ seconds: number, endSeconds: number, kind?: string, reason?: string }>} [skipZones]
      */
-    setHighlightAnchors(anchors = []) {
+    setHighlightAnchors(anchors = [], skipZones = undefined) {
         this.aiAnchors = Array.isArray(anchors) ? anchors.filter((a) => Number.isFinite(Number(a?.seconds))) : [];
+        if (Array.isArray(skipZones)) {
+            this.aiSkipZones = skipZones.filter((z) => (
+                Number.isFinite(Number(z?.seconds)) &&
+                Number.isFinite(Number(z?.endSeconds)) &&
+                Number(z.endSeconds) > Number(z.seconds)
+            ));
+        }
+        this._updateVisibility();
         this.renderAiAnchorsSvg();
+    }
+
+    /**
+     * 单独更新进度条热度区域的避坑（纯文戏/拖沓）区间
+     */
+    setSkipZones(skipZones = []) {
+        this.aiSkipZones = Array.isArray(skipZones)
+            ? skipZones.filter((z) => (
+                Number.isFinite(Number(z?.seconds)) &&
+                Number.isFinite(Number(z?.endSeconds)) &&
+                Number(z.endSeconds) > Number(z.seconds)
+            ))
+            : [];
+        this._updateVisibility();
+        this.renderAiAnchorsSvg();
+    }
+
+    /**
+     * 根据当前进度条悬停/拖拽秒数检索命中的 AI 避坑区间或高能锚点
+     * @param {number} seconds
+     * @returns {{ type: 'skip'|'highlight', label: string, kind?: string } | null}
+     */
+    getAiMarkerAtTime(seconds) {
+        const t = Number(seconds);
+        if (!Number.isFinite(t) || t < 0) return null;
+        for (const z of this.aiSkipZones || []) {
+            if (t >= Number(z.seconds) && t <= Number(z.endSeconds)) {
+                return {
+                    type: 'skip',
+                    kind: z.kind || 'dialogue',
+                    label: z.reason || (z.kind === 'dialogue' ? '纯文戏避坑' : '节奏较慢')
+                };
+            }
+        }
+        const dur = Number(this.duration) || Number(this.targetVideo?.duration) || 0;
+        const tol = Math.max(12, dur * 0.012);
+        for (const h of this.aiAnchors || []) {
+            const start = Number(h.seconds);
+            const end = Number(h.endSeconds);
+            if (Number.isFinite(end) && end > start ? (t >= start - 5 && t <= end + 5) : Math.abs(t - start) <= tol) {
+                return { type: 'highlight', label: h.tag || '高能' };
+            }
+        }
+        return null;
     }
 
     renderAiAnchorsSvg() {
         if (!this.svgElement || typeof document === 'undefined') return;
-        const oldDots = this.svgElement.querySelectorAll('.mp-heatmap-ai-dot');
-        oldDots.forEach((node) => node.remove());
+        if (typeof this.svgElement.querySelectorAll === 'function') {
+            this.svgElement.querySelectorAll('.mp-heatmap-skip-zone, .mp-heatmap-skip-bar, .mp-heatmap-ai-dot')
+                .forEach((node) => node.remove());
+        }
 
         const dur = Number(this.duration) || Number(this.targetVideo?.duration) || 0;
-        if (dur <= 0 || !this.aiAnchors?.length) return;
+        if (dur <= 0) return;
 
         const svgNs = 'http://www.w3.org/2000/svg';
-        this.aiAnchors.forEach((anchor) => {
+
+        // 1. 先绘制避坑/纯文戏区间底带与底边高亮警示线，确保无波形区依然一眼可辨
+        (this.aiSkipZones || []).forEach((zone) => {
+            const rawStart = (Number(zone.seconds) / dur) * 100;
+            const rawEnd = (Number(zone.endSeconds) / dur) * 100;
+            const x = Math.max(0, Math.min(99.5, rawStart));
+            const right = Math.max(x + 0.6, Math.min(100, rawEnd));
+            const width = right - x;
+            const zoneCls = zone.kind === 'dialogue' ? 'mp-heatmap-skip-zone is-dialogue' : 'mp-heatmap-skip-zone';
+
+            const band = document.createElementNS(svgNs, 'rect');
+            band.setAttribute('class', zoneCls);
+            band.setAttribute('x', x.toFixed(2));
+            band.setAttribute('y', '12');
+            band.setAttribute('width', width.toFixed(2));
+            band.setAttribute('height', '88');
+            band.setAttribute('rx', '0.4');
+            band.dataset.skipReason = zone.reason || '';
+
+            const rail = document.createElementNS(svgNs, 'rect');
+            rail.setAttribute('class', 'mp-heatmap-skip-bar');
+            rail.setAttribute('x', x.toFixed(2));
+            rail.setAttribute('y', '82');
+            rail.setAttribute('width', width.toFixed(2));
+            rail.setAttribute('height', '18');
+            rail.setAttribute('rx', '0.4');
+
+            this.svgElement.appendChild(band);
+            this.svgElement.appendChild(rail);
+        });
+
+        // 2. 再叠加高能锚点微光圆点
+        (this.aiAnchors || []).forEach((anchor) => {
             const pct = Math.max(0.5, Math.min(99.5, (Number(anchor.seconds) / dur) * 100));
             const dot = document.createElementNS(svgNs, 'circle');
             dot.setAttribute('class', 'mp-heatmap-ai-dot');
@@ -428,8 +517,9 @@ export class HeatmapManager {
         // 建立水位线基准快照 (用于防重复上报的增量差分计算)
         this.watermarkBins = new Float32Array(this.bins);
 
-        // 渲染本地足迹波形
+        // 渲染本地足迹波形与先期缓存的 AI 锚点/避坑区间
         this.renderSvg();
+        this.renderAiAnchorsSvg();
 
         // 2. 异步漫游：从 WebDAV 读取私有足迹并双向融合
         this._syncFromWebDav();
@@ -792,7 +882,8 @@ export class HeatmapManager {
 
     _updateVisibility() {
         if (!this.svgElement) return;
-        this.svgElement.style.display = (this.isEnabled || this.isCrowdEnabled) ? 'block' : 'none';
+        const hasAiOverlay = (this.aiAnchors?.length > 0) || (this.aiSkipZones?.length > 0);
+        this.svgElement.style.display = (this.isEnabled || this.isCrowdEnabled || hasAiOverlay) ? 'block' : 'none';
     }
 
     destroy() {

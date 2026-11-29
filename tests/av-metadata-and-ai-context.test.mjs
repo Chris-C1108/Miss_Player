@@ -1626,4 +1626,135 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             gmResponder = prevGm;
         }
     });
+
+    it('separates pure plain dialogue (skipZones) from erotic combat dialogue (highlights) and renders heatmap skip-zone intervals', async () => {
+        const { buildHighlightGraphWithLlm } = await import('../src/services/LlmTasks.js');
+        const { LlmService } = await import('../src/services/LlmService.js');
+        const { HeatmapManager } = await import('../src/player/managers/HeatmapManager.js');
+
+        // 1. Without plot vibe tag, system prompt enforces pure plain dialogue -> skipZones, while erotic combat dialogue stays in highlights
+        LlmService.saveConfig({ enabled: true, featureHighlightFusion: true, baseUrl: 'https://api.example.com/v1', model: 'gpt-test', apiKey: 'sk-test-skip', vibeTags: [] });
+        let capturedSystemNoPlot = '';
+        const prevGm = gmResponder;
+        gmResponder = (opts) => {
+            const body = JSON.parse(opts.data || '{}');
+            capturedSystemNoPlot = body.messages?.[0]?.content || '';
+            opts.onload?.({
+                status: 200,
+                responseText: JSON.stringify({
+                    choices: [{
+                        message: {
+                            content: JSON.stringify({
+                                brief: { highlights: '中段淫语骑乘高能', warnings: '前10分钟纯文戏偏慢', consensus: '建议跳过开场日常' },
+                                highlights: [{ seconds: 1800, endSeconds: 2100, tag: '淫语骑乘', reason: '实战伴随高能羞辱对白', sources: ['comment'], score: 94 }],
+                                skipZones: [
+                                    { seconds: 1200, endSeconds: 1380, reason: '中场休息闲聊' },
+                                    { seconds: 0, endSeconds: 600, kind: 'dialogue', reason: '开场纯文戏铺垫' }
+                                ],
+                                commentTags: []
+                            })
+                        }
+                    }]
+                })
+            });
+        };
+
+        let graph = null;
+        try {
+            const cues = Array.from({ length: 180 }, (_, i) => ({
+                start: i * 20,
+                end: i * 20 + 6,
+                text: `第${i}段真实剧情对白与互动内容样本_${(i * 17) % 99}`
+            }));
+            const res = await buildHighlightGraphWithLlm({
+                avcode: 'DRAMA-101',
+                cues,
+                comments: [{ id: 'c1', text: '10:00 前都是日常说话，30:00 边操边骂太顶了' }],
+                videoDuration: 3600,
+                vibeTags: [],
+                forceRefresh: true
+            });
+            graph = res.graph;
+            assert.equal(res.ok, true);
+            assert.equal(graph.highlights.length, 1);
+        } finally {
+            gmResponder = prevGm;
+        }
+
+        assert.ok(capturedSystemNoPlot.includes('纯平淡文戏') && capturedSystemNoPlot.includes('武戏中的色情对话'), 'Prompt 应明确区分纯文戏避坑与武戏色情对白');
+        assert.equal(graph.skipZones.length, 2);
+        // Sorted chronologically & normalized kind
+        assert.equal(graph.skipZones[0].seconds, 0);
+        assert.equal(graph.skipZones[0].kind, 'dialogue');
+        assert.equal(graph.skipZones[1].seconds, 1200);
+        assert.equal(graph.skipZones[1].kind, 'pacing');
+
+        // 2. HeatmapManager renders skipZones interval bands + bottom rail & resolves scrub tooltip labels
+        class MockSvgEl {
+            constructor(tag) {
+                this.tagName = tag;
+                this.attrs = {};
+                this.dataset = {};
+                this.style = {};
+                this.children = [];
+                this.parentNode = null;
+            }
+            setAttribute(k, v) {
+                this.attrs[k] = String(v);
+                if (k === 'class') this.className = String(v);
+            }
+            appendChild(ch) { ch.parentNode = this; this.children.push(ch); return ch; }
+            insertBefore(ch) { return this.appendChild(ch); }
+            remove() {
+                if (this.parentNode) {
+                    this.parentNode.children = this.parentNode.children.filter((x) => x !== this);
+                    this.parentNode = null;
+                }
+            }
+            querySelectorAll(sel) {
+                const classes = sel.split(',').map((s) => s.trim().replace(/^\./, ''));
+                return this.children.filter((c) => {
+                    const clsList = String(c.attrs.class || c.className || '').split(/\s+/);
+                    return classes.some((target) => clsList.includes(target));
+                });
+            }
+        }
+        const prevDoc = globalThis.document;
+        const container = new MockSvgEl('div');
+        globalThis.document = {
+            createElementNS: (_ns, tag) => new MockSvgEl(tag)
+        };
+        try {
+            const hm = new HeatmapManager({ targetVideo: { duration: 0 }, options: {} }, { progressBarContainer: container });
+            hm._buildDom();
+            // Set anchors/skipZones before duration is ready
+            hm.setHighlightAnchors(graph.highlights, graph.skipZones);
+            assert.equal(hm.svgElement.style.display, 'block', '存在 AI 避坑或高能点时 Heatmap SVG 应保持可见');
+            // Simulate metadata duration becoming available
+            hm.duration = 3600;
+            hm.renderAiAnchorsSvg();
+
+            const skipBands = hm.svgElement.querySelectorAll('.mp-heatmap-skip-zone');
+            const skipBars = hm.svgElement.querySelectorAll('.mp-heatmap-skip-bar');
+            const aiDots = hm.svgElement.querySelectorAll('.mp-heatmap-ai-dot');
+            assert.equal(skipBands.length, 2);
+            assert.equal(skipBars.length, 2);
+            assert.equal(aiDots.length, 1);
+            // Zone 0: 0..600s of 3600s => x=0.00, width=16.67
+            assert.equal(skipBands[0].attrs.x, '0.00');
+            assert.equal(skipBands[0].attrs.width, '16.67');
+            assert.equal(skipBands[0].attrs.class, 'mp-heatmap-skip-zone is-dialogue');
+            // Zone 1: 1200..1380s of 3600s => x=33.33, width=5.00
+            assert.equal(skipBars[1].attrs.x, '33.33');
+            assert.equal(skipBars[1].attrs.width, '5.00');
+            // Dot: 1800s => cx=50.00
+            assert.equal(aiDots[0].attrs.cx, '50.00');
+
+            assert.deepEqual(hm.getAiMarkerAtTime(300), { type: 'skip', kind: 'dialogue', label: '开场纯文戏铺垫' });
+            assert.deepEqual(hm.getAiMarkerAtTime(1900), { type: 'highlight', label: '淫语骑乘' });
+            assert.equal(hm.getAiMarkerAtTime(900), null);
+        } finally {
+            globalThis.document = prevDoc;
+        }
+    });
 });
