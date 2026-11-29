@@ -90,6 +90,9 @@ export class XunleiSubtitleProvider {
         let res = null;
         let lastErr = null;
         for (let attempt = 0; attempt < 2; attempt += 1) {
+            if (attempt > 0) {
+                await new Promise((r) => setTimeout(r, 450));
+            }
             try {
                 res = await fetchWithTransport(url, {
                     preferGM: true,

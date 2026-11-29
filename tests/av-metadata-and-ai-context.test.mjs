@@ -1649,7 +1649,9 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
                                 highlights: [{ seconds: 1800, endSeconds: 2100, tag: '淫语骑乘', reason: '实战伴随高能羞辱对白', sources: ['comment'], score: 94 }],
                                 skipZones: [
                                     { seconds: 1200, endSeconds: 1380, reason: '中场休息闲聊' },
-                                    { seconds: 0, endSeconds: 600, kind: 'dialogue', reason: '开场纯文戏铺垫' }
+                                    { seconds: 0, endSeconds: 600, kind: 'dialogue', reason: '开场纯文戏铺垫' },
+                                    { seconds: 1600, endSeconds: 2600, kind: 'pacing', reason: '前段口交调教节奏相对拖沓' },
+                                    { seconds: 2900, endSeconds: 2962, kind: 'dialogue', reason: '实战间短暂日常寒暄过场' }
                                 ],
                                 commentTags: []
                             })
@@ -1681,15 +1683,39 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             gmResponder = prevGm;
         }
 
-        assert.ok(capturedSystemNoPlot.includes('纯平淡文戏') && capturedSystemNoPlot.includes('武戏中的色情对话'), 'Prompt 应明确区分纯文戏避坑与武戏色情对白');
+        assert.ok(capturedSystemNoPlot.includes('分类边界') && capturedSystemNoPlot.includes('武戏中的色情对话'), 'Prompt 应明确区分纯文戏避坑与武戏色情对白');
         assert.ok(capturedSystemNoPlot.includes('实战延续') && capturedSystemNoPlot.includes('严禁把评论后半段的体位名称强套'), 'Prompt 应防止将口交/深喉少台词间歇误标为 skipZone 并防跨时间点张冠李戴');
         assert.ok(capturedSystemNoPlot.includes('NTR') && capturedSystemNoPlot.includes('尚未开始真实亲密'), 'Prompt 应覆盖开场粗口铺垫判别与片尾 NTR 边做边对白保护');
-        assert.equal(graph.skipZones.length, 2);
+        assert.equal(graph.skipZones.length, 2, '包含“口交/调教”的实战区以及中段<90s碎过场必须被自动拦截');
         // Sorted chronologically & normalized kind
         assert.equal(graph.skipZones[0].seconds, 0);
         assert.equal(graph.skipZones[0].kind, 'dialogue');
         assert.equal(graph.skipZones[1].seconds, 1200);
         assert.equal(graph.skipZones[1].kind, 'pacing');
+
+        // Verify Chinese numeral seconds in comment timestamp extraction (e.g. "16分三十秒吞")
+        let capturedCnUser = '';
+        gmResponder = (opts) => {
+            const body = JSON.parse(opts.data || '{}');
+            capturedCnUser = body.messages?.[1]?.content || '';
+            return opts.onload?.({
+                status: 200,
+                responseText: JSON.stringify({ choices: [{ message: { content: '{"highlights":[],"skipZones":[],"commentTags":[],"brief":{"highlights":"ok","warnings":"无","consensus":"ok"}}' } }] })
+            });
+        };
+        try {
+            const parsedCnRes = await buildHighlightGraphWithLlm({
+                avcode: 'MIAA-950-CN',
+                cues: [{ start: 985, end: 995, text: '高能深喉吞咽片段' }],
+                comments: [{ id: 'cn1', text: '16分三十秒吞得太卖力了' }],
+                videoDuration: 7200,
+                forceRefresh: true
+            });
+            assert.equal(parsedCnRes.ok, true);
+            assert.ok(capturedCnUser.includes('t=990s(16:30)'), `16分三十秒应精确解析为 t=990s(16:30), 实际: ${capturedCnUser}`);
+        } finally {
+            gmResponder = prevGm;
+        }
 
         // 1b. Regression for MIAB-357:
         // (i) Without trustworthy subtitles & only crowd peak 2475s, drop plot-fabricated 120s highlight, map "wave"->"crowd", and drop hallucinated ending skipZone

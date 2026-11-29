@@ -16,7 +16,7 @@ import { AiDebugLogger } from './AiDebugLogger.js';
 import { scoreSubtitleQuality } from '../player/subtitles/SubtitleQualityScorer.js';
 import { I18n } from '../constants/i18n.js';
 
-export const AI_PROMPT_VERSION = 'v3.7';
+export const AI_PROMPT_VERSION = 'v3.8';
 
 /**
  * 计算带 Prompt 版本、全局语言总控与当前模型 ID 的确定性缓存摘要，保证调优或切换模型/语言后旧缓存自动失效
@@ -572,13 +572,27 @@ function extractResolvedSecondsForComment(commentObj, rawText, videoDuration = 0
     {
         const text = String(rawText || '');
         const cnDigitMap = { 一: 1, 二: 2, 两: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
-        const hmsWordRe = /(?:([一二两兩三四五六七八九]|\d{1,2})\s*(?:[个個]\s*)?(?:h|小時|小时))(?:\s*(?:[零又]\s*)?(\d{1,2})\s*(?:m|分鐘|分钟|分))?(?:\s*(\d{1,2})\s*(?:s|秒)?)?|(?:(\d{1,3})\s*(?:m|分鐘|分钟|分)\s*(\d{1,2})\s*(?:s|秒)?)/gi;
+        const parseCnNum = (token) => {
+            const raw = String(token || '').trim();
+            if (!raw) return 0;
+            if (/^\d+$/.test(raw)) return Number(raw);
+            const map = { 零: 0, 一: 1, 二: 2, 两: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+            if (raw === '十') return 10;
+            const tenIdx = raw.indexOf('十');
+            if (tenIdx >= 0) {
+                const tens = tenIdx === 0 ? 1 : (map[raw.slice(0, tenIdx)] ?? 0);
+                const ones = tenIdx === raw.length - 1 ? 0 : (map[raw.slice(tenIdx + 1)] ?? 0);
+                return tens * 10 + ones;
+            }
+            return map[raw] ?? 0;
+        };
+        const hmsWordRe = /(?:([一二两兩三四五六七八九]|\d{1,2})\s*(?:[个個]\s*)?(?:h|小時|小时))(?:\s*(?:[零又]\s*)?([一二两兩三四五六七八九十]+|\d{1,2})\s*(?:m|分鐘|分钟|分))?(?:\s*([一二两兩三四五六七八九十]+|\d{1,2})\s*(?:s|秒)?)?|(?:(\d{1,3})\s*(?:m|分鐘|分钟|分)\s*([一二两兩三四五六七八九十]+|\d{1,2})\s*(?:s|秒)?)/gi;
         let hm;
         while ((hm = hmsWordRe.exec(text)) !== null) {
             if (hm[1] !== undefined) {
                 const hours = cnDigitMap[hm[1]] !== undefined ? cnDigitMap[hm[1]] : Number(hm[1]);
-                const mins = Number(hm[2]) || 0;
-                const secs = Number(hm[3]) || 0;
+                const mins = parseCnNum(hm[2]);
+                const secs = parseCnNum(hm[3]);
                 const total = hours * 3600 + mins * 60 + secs;
                 hmsWordMatches.push(total);
                 if (hours > 0 && mins > 0) {
@@ -586,7 +600,7 @@ function extractResolvedSecondsForComment(commentObj, rawText, videoDuration = 0
                     if (!dur || total <= dur) hmsReplacements.set(partial, total);
                 }
             } else if (hm[4] !== undefined) {
-                hmsWordMatches.push(Number(hm[4]) * 60 + (Number(hm[5]) || 0));
+                hmsWordMatches.push(Number(hm[4]) * 60 + parseCnNum(hm[5]));
             }
         }
     }
@@ -1341,51 +1355,70 @@ export async function buildHighlightGraphWithLlm({
     const commentTsList = Array.from(commentTsSet);
 
     const groundingRule = !hasSub && !hasCrowd
-        ? '无字幕无波峰：highlights 禁引用 sub 或按简介编造，仅取评论 `[t=...s]`（无则 []）；skipZones 禁臆测必须填 []；commentTags.inferredSeconds 填 null！'
+        ? '无字幕无波峰：highlights 禁引用 sub 或按简介编造，仅取评论 `[t=...s]`（无则 []）；skipZones 禁臆测必须填 []；commentTags.inferredSeconds 填 null。'
         : (!hasSub
-            ? '无字幕：highlights 禁填 sub/subLine 或按简介编造，仅结合评论 `[t=...s]` 与波峰定位；skipZones 禁臆测结尾或开场（不知真实对白内容时必须填 []）！'
-            : '时间点直接复用字幕/波峰/评论 `t=...s`，禁心算编造！');
+            ? '无字幕：highlights 禁填 sub/subLine 或按简介编造，仅结合评论 `[t=...s]` 与波峰定位；skipZones 禁臆测结尾或开场（不知真实对白时必须填 []）。'
+            : '时间点直接复用字幕 `[L行|t=秒s]`、波峰或评论 `t=...s`，严禁心算或篡改时间。');
 
     const userWantsPlot = effectiveVibes.some((v) => /剧情|对白|情绪/.test(v));
-    const pacingRule = userWantsPlot
-        ? '文戏与武戏区分（用户勾选了剧情偏好）：含高张力冲突/反差剧情可保留在 highlights；仅将彻底无张力、流水账式日常寒暄等无聊过场标入 skipZones。'
-        : '文戏与武戏区分（关键规则）：严禁把无实战动作的纯平淡文戏/公事寒暄/日常闲聊/长篇背景对白塞进 highlights，应将这类 >=20秒 纯文戏铺垫或拖沓过场精准标为 skipZones 避坑区间（注：开场职场/剧情铺垫对白中即使夹杂粗口玩笑或回忆旁白如“出差/合同/卖屁股”，只要尚未开始真实亲密/口交/插入实战，仍属开场纯文戏 skipZones）；相反，“武戏中的色情对话”与**高张力 NTR 剧情实战高潮**（含做爱/口交/深喉过程中伴随淫语羞辱，或片尾丈夫回家撞破妻子正为他人卖力口交且无视丈夫继续吞吐/求插的对白冲突）属于高能武戏，必须保留在 highlights，严禁把片尾 NTR 边做边对白的高潮误判为“片尾无高能独白”标入 skipZones！此外，实战/口交/深喉期间因含住或专心动作导致 2-5 分钟台词变少属于实战延续，严禁误判为“中段过场”标入 skipZones！skipZones 只标：① 开场实战前纯文戏；② 实战彻底结束后的日常寒暄或换场过场；③ 片尾确认已无任何实战与冲突的平淡收尾。';
+    const actionVsPlainRubric = userWantsPlot
+        ? '文戏与武戏判定（用户勾选剧情偏好）：有戏剧冲突/情感张力剧情保留在 highlights；仅彻底无张力的日常寒暄过场标入 skipZones。'
+        : [
+            '分类边界（highlights 与 skipZones 严格互斥，严禁把实战动作写成“节奏拖沓”）：',
+            'A. 必入 highlights（高能武戏，绝不入 skipZones）：',
+            '   ① 一切真实肉体实战（口交/深喉/调教/抽插/潮吹/颜射/内射），即使长达20-30分钟或中间有2-5分钟少台词（专注动作属实战延续）也属实战；请按早/中/晚全片进程覆盖首要高能节点，勿跳过前半程实战直接从45分钟起步；',
+            '   ② “武戏中的色情对话”（边做边挑逗/淫语羞辱/喘息互动）；',
+            '   ③ 高张力 NTR 实战高潮（如片尾丈夫回家/撞破时妻子仍卖力口交求插、无视丈夫的冲突对白——绝非“片尾无高能独白”）。',
+            'B. 仅此类纯非色情区间可入 skipZones（上限4条，无则 []）：',
+            '   ① 片头尚未开始真实亲密/口交前的纯平淡文戏与职场铺垫（即使对白带口语脏话或回忆玩笑“出差/合同/卖屁股”，只要未开始亲密仍属片头文戏）；',
+            '   ② 两场实战之间明确无性行为、无调教、持续 >=90秒 的日常寒暄过场（<90秒喘息停顿直接忽略）；',
+            '   ③ 片尾彻底停止一切亲密与 NTR 冲突后的平淡收尾。',
+            '   自检：skipZones.reason 严禁出现“口交/深喉/调教/插入/潮吹/颜射/做爱”等实战动作词。'
+        ].join('\n');
 
     const aiLang = I18n.getAiLanguageSpec();
+    const schemaJsonExample = hasSub
+        ? '{ "highlights": [{ "seconds": 120, "endSeconds": 180, "subLine": 12, "confidence": "high", "tag": "标签", "reason": "18字内完整短句", "sources": ["crowd","comment","sub"], "score": 92 }], "skipZones": [{ "seconds": 0, "endSeconds": 90, "kind": "dialogue", "reason": "16字内纯文戏原因" }], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": 420, "note": "12字内短评" }], "brief": { "highlights": "看点1句话", "warnings": "基于上文highlights/skipZones的真实避坑1句话", "consensus": "口碑共识1句话" } }'
+        : '{ "highlights": [{ "seconds": 120, "endSeconds": 180, "confidence": "high", "tag": "标签", "reason": "18字内完整短句", "sources": ["comment"], "score": 92 }], "skipZones": [], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": null, "note": "12字内短评" }], "brief": { "highlights": "看点1句话", "warnings": "避坑1句话", "consensus": "口碑共识1句话" } }';
+
     const messages = [
         {
             role: 'system',
             content: [
-                '你是严谨的 AV 场景定位分析引擎，只做按信号真实强度帮用户找出最值得看的高能节点（宁缺毋滥，严禁硬编凑数）。',
-                `必须全程使用「${aiLang.promptName}」输出 brief、tag、reason、skipZones.reason 与 commentTags.note。`,
-                groundingRule,
+                '<role>你是严谨的 AV 场景定位分析引擎，按信号真实强度帮用户定位高能节点并隔离纯平淡文戏，宁缺毋滥。</role>',
+                `<language>必须全程使用「${aiLang.promptName}」输出所有文字字段。</language>`,
+                '<rubric>',
                 effectiveVibes.length > 0
-                    ? `维度加权：优先围绕用户关注的【${effectiveVibes.join('、')}】筛选，详细点明相关体位/深喉/色情互动/高潮强度或剧情转折；不符合核心高能的平淡对白归入避坑区间。`
-                    : '强度标尺：按信号真实高能强度(score 0-100)打分，优先识别深喉口交、激烈插入、体位切换、高潮内射/潮吹及做爱伴随的色情对白/羞辱。',
-                pacingRule,
-                '动态数量与反幻觉硬约束：1) 结合片名/标签定基调——纯口交无插入禁脑补内射，孤立词禁脑补肛交/双穴；2) 挑逗/否定词禁当已发生；3) 评论明确指出的时间点玩法（如 [t=7354s] 倒口）若真实可用应精准按该秒数收录，严禁把评论后半段的体位名称强套到前半段普通字幕上；4) 不设固定配额（0-8条按真实高能密度自然浮动），仅高能真实突出(score>=75)才收入 highlights，严禁拿前戏或普通对白凑满 8 条！',
-                '输出顺序与字数要求（写完整短句，禁止截断半句话）：',
-                '1. brief: 1句话直白看点/避坑/共识（平淡片或纯文戏长直接说明）;',
-                '2. highlights: 0-8条实锤高能（tag用2-4字具体动作勿带/，reason限18字以内完整短句）;',
-                '3. skipZones: 最多4个避坑区间（kind="dialogue"表纯文戏、"pacing"表拖沓过场；reason限16字以内完整短句；勿重highlights，禁写字幕/行号/推测，无则[]）；',
-                '4. commentTags: 最多8条；note限12字以内完整短评(禁写“高潮时刻/背景故事/结构评价”等空词)；无时间戳或具体动作的泛评 inferredSeconds 填 null；',
-                '仅输出合法 JSON：',
-                hasSub
-                    ? '{ "brief": { "highlights": "看点", "warnings": "避坑", "consensus": "共识" }, "highlights": [{ "seconds": 120, "endSeconds": 180, "subLine": 12, "confidence": "high", "tag": "标签", "reason": "完整短句依据", "sources": ["crowd","comment","sub"], "score": 92 }], "skipZones": [{ "seconds": 0, "endSeconds": 90, "kind": "dialogue", "reason": "开场纯文戏铺垫" }], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": 420, "note": "完整短评" }] }'
-                    : '{ "brief": { "highlights": "看点", "warnings": "避坑", "consensus": "共识" }, "highlights": [{ "seconds": 120, "endSeconds": 180, "confidence": "high", "tag": "标签", "reason": "完整短句依据", "sources": ["comment"], "score": 92 }], "skipZones": [], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": null, "note": "完整短评" }] }'
+                    ? `维度加权：优先围绕【${effectiveVibes.join('、')}】按高潮强度筛选；仅 score>=75 才收录。`
+                    : '强度标尺：按真实高潮强度(score 0-100)筛选，仅 score>=75 收录。',
+                actionVsPlainRubric,
+                '</rubric>',
+                '<grounding>',
+                groundingRule,
+                '反幻觉硬约束：1) 结合片名/标签定基调（纯口交禁脑补内射，孤立词禁脑补肛交/双穴）；2) 挑逗/否定句禁当已发生；3) 严禁把评论后半段的体位名称强套到前半段普通字幕上；4) highlights 数量按真实高能密度自然浮动 0-8条，严禁拿前戏或普通对话凑数。',
+                '</grounding>',
+                '<output_contract>',
+                '请严格按【先定位 highlights → 再划分 skipZones → 再标注 commentTags → 最后基于前三项客观总结 brief】的因果顺序输出合法 JSON（禁止 Markdown 围栏，禁止半截截断句子）：',
+                '1. highlights: 0-8条(tag用2-4字无斜杠，reason<=18字完整短句);',
+                '2. skipZones: 0-4条(kind="dialogue"表纯文戏、"pacing"表非色情过场，reason<=16字完整短句且不与highlights重叠);',
+                '3. commentTags: 最多8条(note<=12字，泛评 inferredSeconds 填 null);',
+                '4. brief: 必须与上面 highlights/skipZones 保持分钟数与事实一致（禁把10分钟开头夸大成20分钟，禁把正常实战调教说成节奏拖沓）。',
+                schemaJsonExample,
+                '</output_contract>'
             ].join('\n')
         },
         {
             role: 'user',
             content: [
-                safeCode ? `作品编号: ${safeCode}` : '',
+                safeCode ? `<work code="${safeCode}">` : '<work>',
                 built.metaText,
                 dur > 0 ? `总时长: ${Math.round(dur)}秒 (${formatMmSs(dur)})` : '',
                 vibePromptText,
                 `社区回放波峰: ${crowdPromptText}`,
-                built.compressedSub ? `字幕对白:\n${built.compressedSub}` : '字幕对白: (暂无字幕)',
-                altCompressed ? `副字幕交叉参考(${normalizeInlineText(altTitle).slice(0, 40) || '备选轨'}):\n${altCompressed}` : '',
-                built.commentLines.length > 0 ? `观众评论:\n${built.commentLines.join('\n')}` : '观众评论: (暂无评论)'
+                '</work>',
+                built.compressedSub ? `<subtitles>\n${built.compressedSub}\n</subtitles>` : '<subtitles>(暂无字幕)</subtitles>',
+                altCompressed ? `<alt_subtitles label="副字幕交叉参考" title="${normalizeInlineText(altTitle).slice(0, 40) || '备选轨'}">\n${altCompressed}\n</alt_subtitles>` : '',
+                built.commentLines.length > 0 ? `<comments>\n${built.commentLines.join('\n')}\n</comments>` : '<comments>(暂无评论)</comments>'
             ].filter(Boolean).join('\n\n')
         }
     ];
@@ -1492,11 +1525,14 @@ export async function buildHighlightGraphWithLlm({
         const skipZones = [];
         // 无高可信字幕时：既无时间点评论支撑又无文本依据时严禁脑补任何 skipZones；即便有波峰/评论，也严禁猜测片尾区间（避免把 NTR 结局高潮误标为片尾文戏）
         const canAcceptNoSubSkip = commentTsList.length > 0;
+        const SKIP_ACTION_NOISE_RE = /(?:口交|深喉|调教|抽插|插入|做爱|性爱|性交|潮吹|颜射|内射|高潮|轮奸|串刺|吞精|口爆)/;
         for (const z of (hasSub || canAcceptNoSubSkip) && Array.isArray(parsed.skipZones) ? parsed.skipZones : []) {
             const sec = clampSec(z?.seconds);
             if (sec === null) continue;
             const endRaw = clampSec(z?.endSeconds);
-            if (endRaw === null || endRaw <= sec || (endRaw - sec) < 15) continue;
+            if (endRaw === null || endRaw <= sec) continue;
+            const minWidth = sec > 60 ? 90 : 15;
+            if ((endRaw - sec) < minWidth) continue;
             if (dur > 0 && sec >= Math.floor(dur) - 15) continue;
             if (!hasSub && dur >= 600 && endRaw >= Math.floor(dur) - 600) continue;
             const overlapsHighlight = highlights.some((h) => {
@@ -1506,6 +1542,8 @@ export async function buildHighlightGraphWithLlm({
             if (overlapsHighlight) continue;
             const reason = trimSentence(z?.reason || '', 32);
             if (!reason || /(?:字幕|L\d+|跳跃|推测|若无)/i.test(reason)) continue;
+            // 严禁把正在口交/深喉/调教/插入的实战段以“节奏拖沓/过渡”误标入 skipZones
+            if (SKIP_ACTION_NOISE_RE.test(reason)) continue;
             const rawKind = String(z?.kind || '').trim().toLowerCase();
             const kind = (rawKind === 'dialogue' || /文戏|对话|对白|铺垫|剧情|寒暄|日常|独白/.test(reason))
                 ? 'dialogue'

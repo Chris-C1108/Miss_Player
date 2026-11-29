@@ -28,7 +28,7 @@ export const BATCH_CODES_STORAGE_KEY = 'mp_ai_batch_test_codes';
 
 const MAX_COMMENT_PAGES = 3;
 const MAX_SUB_EVAL_CANDIDATES = 5;
-const BETWEEN_ITEM_DELAY_MS = 1200;
+const BETWEEN_ITEM_DELAY_MS = 1600;
 
 let runningState = false;
 let abortRequested = false;
@@ -318,15 +318,18 @@ export class AiBatchTestRunner {
                     await SubtitleRepository.clearLocal({ codes: [code] });
                 }
 
+                // 先启动字幕检索，错开 metadata / comments 多站 GM 并发尖峰，减少迅雷接口瞬断
+                const subPromise = evaluateSubtitlesForBatch(code, resolvedLang).catch((err) => ({
+                    picked: null,
+                    altTrack: null,
+                    maxCueEnd: 0,
+                    candidatesCount: 0,
+                    error: err?.message || 'SUB_ERR'
+                }));
+                await new Promise((r) => setTimeout(r, 150));
                 const [metaRes, subRes, rawCommentRes] = await Promise.all([
                     AvMetadataService.getMetadata(code, { forceRefresh: forceFresh }).catch(() => null),
-                    evaluateSubtitlesForBatch(code, resolvedLang).catch((err) => ({
-                        picked: null,
-                        altTrack: null,
-                        maxCueEnd: 0,
-                        candidatesCount: 0,
-                        error: err?.message || 'SUB_ERR'
-                    })),
+                    subPromise,
                     fetchPagedSiteComments(code)
                 ]);
 
