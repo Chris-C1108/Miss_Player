@@ -6,7 +6,7 @@
 // @name:ja            Miss Player | シアターモード (片手プレーヤー)
 // @name:vi            Miss Player | Chế Độ Rạp Hát (Trình Phát Một Tay)
 // @namespace          loadingi.local
-// @version            5.7.124-beta.029
+// @version            5.7.124-beta.030
 // @author             Chris_C
 // @description        MissAV去广告|单手模式|MissAV自动展开详情|MissAV自动高画质|MissAV重定向支持|MissAV自动登录|定制播放器|多语言支持 支持 jable po*nhub 等通用
 // @description:en     MissAV ad-free|one-handed mode|MissAV auto-expand details|MissAV auto high quality|MissAV redirect support|MissAV auto login|custom player|multilingual support for jable po*nhub etc.
@@ -2002,7 +2002,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.124-beta.029";
+		return "5.7.124-beta.030";
 	}
 	var EventCollector = class {
 		constructor() {
@@ -5509,7 +5509,7 @@
 	var SETTING_TIMESTAMPS_KEY = "mp_setting_timestamps";
 	var CURRENT_SCHEMA_VERSION = 2;
 	var MAX_TOMBSTONE_AGE = 2592e6;
-	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.124-beta.029";
+	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.124-beta.030";
 	function getOrCreateClientId() {
 		let storedId = getValue(CLIENT_ID_KEY, "");
 		if (storedId) return storedId;
@@ -12681,7 +12681,7 @@
 			return diff !== 0 ? diff : a.idx - b.idx;
 		})[0].entry;
 	}
-	var AI_PROMPT_VERSION = "v3.6";
+	var AI_PROMPT_VERSION = "v3.7";
 	function buildVersionedTaskHash(taskType, payloadStr) {
 		const model = LlmService.getConfig().model || "";
 		const langCode = I18n.getAiLanguageSpec().code;
@@ -13883,8 +13883,8 @@
 		const commentTsSet = new Set();
 		for (const c of built.topComments) for (const t of c.resolvedTs || []) if (Number.isFinite(t?.seconds)) commentTsSet.add(t.seconds);
 		const commentTsList = Array.from(commentTsSet);
-		const groundingRule = !hasSub && !hasCrowd ? "无字幕无波峰：highlights 禁引用 sub 或编造，仅取评论 `[t=...s]`（无则 []）；skipZones 禁臆测；commentTags.inferredSeconds 填 null！" : !hasSub ? "无字幕：禁填 sub 或 subLine，仅结合评论 `[t=...s]` 与波峰定位！" : "时间点直接复用字幕/波峰/评论 `t=...s`，禁心算编造！";
-		const pacingRule = effectiveVibes.some((v) => /剧情|对白|情绪/.test(v)) ? "文戏与武戏区分（用户勾选了剧情偏好）：含高张力冲突/反差剧情可保留在 highlights；仅将彻底无张力、流水账式日常寒暄等无聊过场标入 skipZones。" : "文戏与武戏区分（关键规则）：严禁把无实战动作的纯平淡文戏/公事寒暄/日常闲聊/长篇背景对白塞进 highlights，应将这类 >=20秒 纯文戏铺垫或拖沓过场精准标为 skipZones 避坑区间；但“武戏中的色情对话”（做爱/口交/调教过程中的淫语挑逗、语言羞辱、喘息互动）属于高能武戏，必须保留在 highlights！此外，实战/口交/深喉期间因含住或专心动作导致 2-5 分钟台词变少属于实战延续，严禁将夹在前后实战对白中间的少台词片段误判为“中段过场/节奏下降”标入 skipZones！skipZones 只标：① 开场实战前纯文戏；② 实战彻底结束后的日常寒暄或换场过场；③ 片尾无高能独白。";
+		const groundingRule = !hasSub && !hasCrowd ? "无字幕无波峰：highlights 禁引用 sub 或按简介编造，仅取评论 `[t=...s]`（无则 []）；skipZones 禁臆测必须填 []；commentTags.inferredSeconds 填 null！" : !hasSub ? "无字幕：highlights 禁填 sub/subLine 或按简介编造，仅结合评论 `[t=...s]` 与波峰定位；skipZones 禁臆测结尾或开场（不知真实对白内容时必须填 []）！" : "时间点直接复用字幕/波峰/评论 `t=...s`，禁心算编造！";
+		const pacingRule = effectiveVibes.some((v) => /剧情|对白|情绪/.test(v)) ? "文戏与武戏区分（用户勾选了剧情偏好）：含高张力冲突/反差剧情可保留在 highlights；仅将彻底无张力、流水账式日常寒暄等无聊过场标入 skipZones。" : "文戏与武戏区分（关键规则）：严禁把无实战动作的纯平淡文戏/公事寒暄/日常闲聊/长篇背景对白塞进 highlights，应将这类 >=20秒 纯文戏铺垫或拖沓过场精准标为 skipZones 避坑区间（注：开场职场/剧情铺垫对白中即使夹杂粗口玩笑或回忆旁白如“出差/合同/卖屁股”，只要尚未开始真实亲密/口交/插入实战，仍属开场纯文戏 skipZones）；相反，“武戏中的色情对话”与**高张力 NTR 剧情实战高潮**（含做爱/口交/深喉过程中伴随淫语羞辱，或片尾丈夫回家撞破妻子正为他人卖力口交且无视丈夫继续吞吐/求插的对白冲突）属于高能武戏，必须保留在 highlights，严禁把片尾 NTR 边做边对白的高潮误判为“片尾无高能独白”标入 skipZones！此外，实战/口交/深喉期间因含住或专心动作导致 2-5 分钟台词变少属于实战延续，严禁误判为“中段过场”标入 skipZones！skipZones 只标：① 开场实战前纯文戏；② 实战彻底结束后的日常寒暄或换场过场；③ 片尾确认已无任何实战与冲突的平淡收尾。";
 		const aiLang = I18n.getAiLanguageSpec();
 		const messages = [{
 			role: "system",
@@ -13955,14 +13955,17 @@
 				if (!Number.isFinite(n) || n < 0) return null;
 				return dur > 0 ? Math.min(Math.floor(dur), n) : n;
 			};
+			const crowdTsList = (Array.isArray(crowdPeaks) ? crowdPeaks : []).map((p) => Number(p?.seconds)).filter((s) => Number.isFinite(s) && s >= 0);
 			const rawHighlights = [];
 			for (const item of Array.isArray(parsed.highlights) ? parsed.highlights : []) {
 				if (String(item?.confidence || "").trim().toLowerCase() === "low") continue;
-				const rawSources = Array.isArray(item?.sources) ? item.sources.map((s) => String(s || "").trim()).filter((s) => [
-					"crowd",
-					"comment",
-					"sub"
-				].includes(s)) : [];
+				const rawSources = Array.isArray(item?.sources) ? Array.from(new Set(item.sources.map((s) => {
+					const norm = String(s || "").trim().toLowerCase();
+					if (norm === "wave" || norm === "peak" || norm === "heatmap" || norm === "crowd") return "crowd";
+					if (norm === "comment" || norm === "comments") return "comment";
+					if (norm === "sub" || norm === "subtitle" || norm === "subs") return "sub";
+					return "";
+				}).filter(Boolean))) : [];
 				const sources = rawSources.filter((s) => (hasSub || s !== "sub") && (hasCrowd || s !== "crowd"));
 				if (!hasSub && rawSources.includes("sub") && sources.length === 0) continue;
 				const rawSubLine = item?.subLine;
@@ -13971,15 +13974,18 @@
 				let fromSubLine = hasSub && sources.includes("sub") && Number.isInteger(subLineNum) && built.lineSeconds?.has(subLineNum) ? built.lineSeconds.get(subLineNum) : null;
 				if (fromSubLine !== null && subLineNum === 0 && rawItemSec !== null && Math.abs(rawItemSec - fromSubLine) > 180) fromSubLine = null;
 				if (fromSubLine !== null && rawItemSec !== null && Math.abs(rawItemSec - fromSubLine) > 60 && (sources.includes("comment") || sources.includes("crowd"))) {
-					if (commentTsList.some((cts) => Math.abs(cts - rawItemSec) <= 15) || Array.isArray(crowdPeaks) && crowdPeaks.some((p) => Math.abs(Number(p?.seconds) - rawItemSec) <= 15)) fromSubLine = null;
+					if (commentTsList.some((cts) => Math.abs(cts - rawItemSec) <= 15) || crowdTsList.some((ps) => Math.abs(ps - rawItemSec) <= 15)) fromSubLine = null;
 				}
 				const sec = fromSubLine !== null ? clampSec(fromSubLine) : rawItemSec;
 				if (sec === null) continue;
-				if (!hasSub && !hasCrowd) {
-					if (commentTsList.length === 0) continue;
-					if (!commentTsList.some((cts) => Math.abs(cts - sec) <= 120)) continue;
+				if (!hasSub) {
+					const backedByComment = commentTsList.some((cts) => Math.abs(cts - sec) <= 120);
+					const backedByCrowd = hasCrowd && crowdTsList.some((ps) => Math.abs(ps - sec) <= 120);
+					if (!backedByComment && !backedByCrowd) continue;
 				}
-				if (dur >= 600 && sec >= dur - 90 && !sources.includes("comment") && !sources.includes("crowd") && /(?:结局|片尾|收尾|尾声|定格)/.test(`${item?.tag || ""}${item?.reason || ""}`)) continue;
+				const tagAndReason = `${item?.tag || ""}${item?.reason || ""}`;
+				const isActionOrNtrClimax = /(?:口交|深喉|口爆|颜射|内射|潮吹|插入|高潮|NTR|ntr|当面|撞破|无视丈夫|偷情)/.test(tagAndReason);
+				if (dur >= 600 && sec >= dur - 90 && !sources.includes("comment") && !sources.includes("crowd") && !isActionOrNtrClimax && /(?:结局|片尾|收尾|尾声|定格)/.test(tagAndReason)) continue;
 				const endSecRaw = clampSec(item?.endSeconds);
 				const endSeconds = endSecRaw !== null && endSecRaw > sec && endSecRaw - sec <= 1800 ? endSecRaw : null;
 				const tag = normalizeInlineText(item?.tag || "").slice(0, 6).replace(/[/|、]+$/, "") || "高能";
@@ -14004,12 +14010,14 @@
 			}
 			highlights.sort((a, b) => a.seconds - b.seconds);
 			const skipZones = [];
-			for (const z of Array.isArray(parsed.skipZones) ? parsed.skipZones : []) {
+			const canAcceptNoSubSkip = commentTsList.length > 0;
+			for (const z of (hasSub || canAcceptNoSubSkip) && Array.isArray(parsed.skipZones) ? parsed.skipZones : []) {
 				const sec = clampSec(z?.seconds);
 				if (sec === null) continue;
 				const endRaw = clampSec(z?.endSeconds);
 				if (endRaw === null || endRaw <= sec || endRaw - sec < 15) continue;
 				if (dur > 0 && sec >= Math.floor(dur) - 15) continue;
+				if (!hasSub && dur >= 600 && endRaw >= Math.floor(dur) - 600) continue;
 				if (highlights.some((h) => {
 					const hEnd = h.endSeconds || h.seconds + 30;
 					return h.seconds <= endRaw + 20 && hEnd >= sec - 20;
@@ -19402,7 +19410,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.124-beta.029";
+		return "5.7.124-beta.030";
 	}
 	function compareVersions(v1, v2) {
 		if (!v1 && !v2) return 0;
@@ -30992,12 +31000,21 @@
 		}
 		async search(code) {
 			if (!code) return [];
-			const res = await fetchWithTransport(`${ORACLE_ENDPOINT}?name=${encodeURIComponent(code)}&gcid=&cid=&_=${Date.now()}`, {
-				preferGM: true,
-				timeout: 9e3,
-				headers: { Accept: "application/json, text/plain, */*" }
-			});
-			if (res.status !== 200) throw new Error(`XUNLEI_HTTP_${res.status}`);
+			const url = `${ORACLE_ENDPOINT}?name=${encodeURIComponent(code)}&gcid=&cid=&_=${Date.now()}`;
+			let res = null;
+			let lastErr = null;
+			for (let attempt = 0; attempt < 2; attempt += 1) try {
+				res = await fetchWithTransport(url, {
+					preferGM: true,
+					timeout: 6500,
+					headers: { Accept: "application/json, text/plain, */*" }
+				});
+				if (res.status === 200) break;
+				lastErr = new Error(`XUNLEI_HTTP_${res.status}`);
+			} catch (err) {
+				lastErr = err;
+			}
+			if (!res || res.status !== 200) throw lastErr || new Error("XUNLEI_NETWORK_ERROR");
 			const list = pickArray(parsePayload(res.html));
 			const seen = new Set();
 			const candidates = [];
@@ -33300,7 +33317,8 @@
 			};
 			const collectRanked = () => rankPreferredCandidates(collectPool(), preferredLang);
 			let ranked = collectRanked();
-			if (!ranked.length && !fromSearch && !this._searching && !this._autoSearchedCodes.has(targetCode)) {
+			const hasQualityCandidate = ranked.some((entry) => !entry.machineTranslated && (entry.quality?.sqi ?? 100) >= 75);
+			if ((!ranked.length || !hasQualityCandidate) && !fromSearch && !this._searching && !this._autoSearchedCodes.has(targetCode)) {
 				if (this.settings.betaMode) {
 					this._autoSearchedCodes.add(targetCode);
 					try {

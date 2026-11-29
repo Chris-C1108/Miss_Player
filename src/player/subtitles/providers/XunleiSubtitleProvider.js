@@ -87,12 +87,22 @@ export class XunleiSubtitleProvider {
     async search(code) {
         if (!code) return [];
         const url = `${ORACLE_ENDPOINT}?name=${encodeURIComponent(code)}&gcid=&cid=&_=${Date.now()}`;
-        const res = await fetchWithTransport(url, {
-            preferGM: true,
-            timeout: 9000,
-            headers: { Accept: 'application/json, text/plain, */*' }
-        });
-        if (res.status !== 200) throw new Error(`XUNLEI_HTTP_${res.status}`);
+        let res = null;
+        let lastErr = null;
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+            try {
+                res = await fetchWithTransport(url, {
+                    preferGM: true,
+                    timeout: 6500,
+                    headers: { Accept: 'application/json, text/plain, */*' }
+                });
+                if (res.status === 200) break;
+                lastErr = new Error(`XUNLEI_HTTP_${res.status}`);
+            } catch (err) {
+                lastErr = err;
+            }
+        }
+        if (!res || res.status !== 200) throw (lastErr || new Error('XUNLEI_NETWORK_ERROR'));
 
         const payload = parsePayload(res.html);
         const list = pickArray(payload);

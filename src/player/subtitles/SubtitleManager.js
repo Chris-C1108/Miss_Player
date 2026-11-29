@@ -2191,7 +2191,8 @@ export class SubtitleManager {
         const collectRanked = () => rankPreferredCandidates(collectPool(), preferredLang);
 
         let ranked = collectRanked();
-        if (!ranked.length && !fromSearch && !this._searching && !this._autoSearchedCodes.has(targetCode)) {
+        const hasQualityCandidate = ranked.some((entry) => !entry.machineTranslated && (entry.quality?.sqi ?? 100) >= 75);
+        if ((!ranked.length || !hasQualityCandidate) && !fromSearch && !this._searching && !this._autoSearchedCodes.has(targetCode)) {
             if (this.settings.betaMode) {
                 this._autoSearchedCodes.add(targetCode);
                 try {

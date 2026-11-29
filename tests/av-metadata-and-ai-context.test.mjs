@@ -1683,12 +1683,96 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
 
         assert.ok(capturedSystemNoPlot.includes('纯平淡文戏') && capturedSystemNoPlot.includes('武戏中的色情对话'), 'Prompt 应明确区分纯文戏避坑与武戏色情对白');
         assert.ok(capturedSystemNoPlot.includes('实战延续') && capturedSystemNoPlot.includes('严禁把评论后半段的体位名称强套'), 'Prompt 应防止将口交/深喉少台词间歇误标为 skipZone 并防跨时间点张冠李戴');
+        assert.ok(capturedSystemNoPlot.includes('NTR') && capturedSystemNoPlot.includes('尚未开始真实亲密'), 'Prompt 应覆盖开场粗口铺垫判别与片尾 NTR 边做边对白保护');
         assert.equal(graph.skipZones.length, 2);
         // Sorted chronologically & normalized kind
         assert.equal(graph.skipZones[0].seconds, 0);
         assert.equal(graph.skipZones[0].kind, 'dialogue');
         assert.equal(graph.skipZones[1].seconds, 1200);
         assert.equal(graph.skipZones[1].kind, 'pacing');
+
+        // 1b. Regression for MIAB-357:
+        // (i) Without trustworthy subtitles & only crowd peak 2475s, drop plot-fabricated 120s highlight, map "wave"->"crowd", and drop hallucinated ending skipZone
+        // (ii) With trustworthy subtitles, keep ending NTR deepthroat highlight within last 90s when it contains action/NTR terms
+        gmResponder = (opts) => {
+            const body = JSON.parse(opts.data || '{}');
+            const sys = body.messages?.[0]?.content || '';
+            assert.ok(sys.includes('skipZones 禁臆测结尾或开场'), '无字幕有波峰时必须显式禁止脑补开场/片尾 skipZones');
+            return opts.onload?.({
+                status: 200,
+                responseText: JSON.stringify({
+                    choices: [{
+                        message: {
+                            content: JSON.stringify({
+                                brief: { highlights: '深喉高能', warnings: '无', consensus: '好' },
+                                highlights: [
+                                    { seconds: 2415, endSeconds: 2535, confidence: 'high', tag: '深喉喉射', reason: '波峰定位深喉峰值', sources: ['wave'], score: 95 },
+                                    { seconds: 120, endSeconds: 480, confidence: 'medium', tag: '强制口交', reason: '简介前段铺垫', sources: ['plot'], score: 76 }
+                                ],
+                                skipZones: [
+                                    { seconds: 0, endSeconds: 120, kind: 'pacing', reason: '开场铺垫' },
+                                    { seconds: 8400, endSeconds: 8607, kind: 'dialogue', reason: '片尾结束，高能节点已消退' }
+                                ],
+                                commentTags: []
+                            })
+                        }
+                    }]
+                })
+            });
+        };
+        try {
+            const miabNoSub = await buildHighlightGraphWithLlm({
+                avcode: 'MIAB-357',
+                cues: [],
+                comments: [{ id: 'c1', text: '爱乃零深喉表现力在线' }],
+                crowdPeaks: [{ seconds: 2475, intensity: 1 }],
+                videoDuration: 8607,
+                forceRefresh: true
+            });
+            assert.equal(miabNoSub.ok, true);
+            assert.equal(miabNoSub.graph.highlights.length, 1, '无字幕仅 wave 波峰时必须剔除按简介脑补的 120s 假高光');
+            assert.equal(miabNoSub.graph.highlights[0].seconds, 2415);
+            assert.deepEqual(miabNoSub.graph.highlights[0].sources, ['crowd']);
+            assert.deepEqual(miabNoSub.graph.skipZones, [], '无字幕不知对白时不得保留脑补的 8400s 片尾 skipZone');
+        } finally {
+            gmResponder = prevGm;
+        }
+
+        const ntrSubCues = Array.from({ length: 180 }, (_, i) => ({
+            start: i * 48,
+            end: i * 48 + 8,
+            text: i >= 178 ? '对不起老公，我不被深喉就爽不起来，去他妈的丈夫' : `真实场景剧情与对话发展片段 ${i}_${(i * 13) % 97}`
+        }));
+        gmResponder = (opts) => opts.onload?.({
+            status: 200,
+            responseText: JSON.stringify({
+                choices: [{
+                    message: {
+                        content: JSON.stringify({
+                            brief: { highlights: '片尾NTR当面深喉高潮', warnings: '前戏较短', consensus: '口碑不错' },
+                            highlights: [
+                                { seconds: 8560, endSeconds: 8605, confidence: 'high', tag: 'NTR结局', reason: '丈夫撞破仍卖力深喉无视丈夫', sources: ['sub'], score: 94 }
+                            ],
+                            skipZones: [],
+                            commentTags: []
+                        })
+                    }
+                }]
+            })
+        });
+        try {
+            const ntrRes = await buildHighlightGraphWithLlm({
+                avcode: 'MIAB-357-SUB',
+                cues: ntrSubCues,
+                comments: [{ id: 'c1', text: '结尾超赞' }],
+                videoDuration: 8607,
+                forceRefresh: true
+            });
+            assert.equal(ntrRes.ok, true);
+            assert.equal(ntrRes.graph.highlights.length, 1, '片尾 90s 内包含 NTR/深喉动作冲突的高潮不得被纯片尾过滤误杀');
+        } finally {
+            gmResponder = prevGm;
+        }
 
         // 2. HeatmapManager renders skipZones interval bands + bottom rail & resolves scrub tooltip labels
         class MockSvgEl {
