@@ -76,6 +76,24 @@ export class SubtitleRepository {
         return { config: syncConfig, dir: `${REMOTE_DIR_PREFIX}/${normalizeKey(avcode)}/` };
     }
 
+    static async peekLocal(avcode) {
+        const code = normalizeKey(avcode);
+        if (!code) return null;
+        try {
+            const local = await idbGet(STORES.SUBTITLES, code);
+            if (local && Array.isArray(local.items) && local.items.length > 0) {
+                return {
+                    code,
+                    activeId: local.activeId || '',
+                    favoriteId: local.favoriteId || '',
+                    items: local.items,
+                    updatedAt: Number(local.updatedAt) || 0
+                };
+            }
+        } catch (_) {}
+        return null;
+    }
+
     /**
      * 读取番号字幕包（本地优先，远端索引合并）
      * @param {string} avcode

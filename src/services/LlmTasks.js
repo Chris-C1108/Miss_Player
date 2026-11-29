@@ -16,7 +16,7 @@ import { AiDebugLogger } from './AiDebugLogger.js';
 import { scoreSubtitleQuality } from '../player/subtitles/SubtitleQualityScorer.js';
 import { I18n } from '../constants/i18n.js';
 
-export const AI_PROMPT_VERSION = 'v3.9';
+export const AI_PROMPT_VERSION = 'v3.10';
 
 /**
  * 计算带 Prompt 版本、全局语言总控与当前模型 ID 的确定性缓存摘要，保证调优或切换模型/语言后旧缓存自动失效
@@ -73,6 +73,12 @@ function trimSentence(raw, maxLen) {
     const win = clean.slice(0, maxLen);
     const cut = Math.max(win.lastIndexOf('。'), win.lastIndexOf('，'), win.lastIndexOf('；'), win.lastIndexOf(','), win.lastIndexOf(' '));
     return (cut >= Math.floor(maxLen * 0.55) ? win.slice(0, cut) : win).replace(/[，,；;、\s]+$/, '');
+}
+
+function humanizeRawSecondsInBrief(text) {
+    return normalizeInlineText(text)
+        .replace(/(\d{3,5})\s*[-~～至到]\s*(\d{3,5})\s*秒/g, (_, a, b) => `${formatMmSs(Number(a))}-${formatMmSs(Number(b))}`)
+        .replace(/(\d{3,5})\s*秒(?:处)?/g, (_, s) => `${formatMmSs(Number(s))}`);
 }
 
 function sampleLinesToBudget(lines, maxChars) {
@@ -1539,7 +1545,11 @@ export async function buildHighlightGraphWithLlm({
             const minWidth = sec > 60 ? 90 : 15;
             if ((endRaw - sec) < minWidth) continue;
             if (dur > 0 && sec >= Math.floor(dur) - 15) continue;
-            if (!hasSub && dur >= 600 && endRaw >= Math.floor(dur) - 600) continue;
+            if (!hasSub) {
+                if (Array.isArray(z?.sources) && z.sources.includes('inferred')) continue;
+                if ((endRaw - sec) < 300) continue;
+                if (dur >= 600 && endRaw >= Math.floor(dur) - 600) continue;
+            }
             const overlapsHighlight = highlights.some((h) => {
                 const hEnd = h.endSeconds || (h.seconds + 30);
                 return h.seconds <= endRaw + 20 && hEnd >= sec - 20;
@@ -1560,8 +1570,8 @@ export async function buildHighlightGraphWithLlm({
 
         const normalizeSentiment = (rawSent) => {
             const s = String(rawSent || '').trim().toLowerCase();
-            if (s === 'hype' || s === 'positive') return 'hype';
-            if (s === 'warn' || s === 'critique' || s === 'negative' || s === 'dislike') return 'warn';
+            if (s === 'hype' || s === 'positive' || s === 'like') return 'hype';
+            if (s === 'warn' || s === 'critique' || s === 'negative' || s === 'dislike' || s === 'diss') return 'warn';
             return 'neutral';
         };
 
@@ -1602,8 +1612,8 @@ export async function buildHighlightGraphWithLlm({
             skipZones,
             commentInsights,
             brief: {
-                highlights: normalizeInlineText(rawBrief.highlights || '') || '已融合多模态信号识别核心高能片段',
-                warnings: normalizeInlineText(rawBrief.warnings || '') || '暂无明显雷点',
+                highlights: humanizeRawSecondsInBrief(rawBrief.highlights || '') || '已融合多模态信号识别核心高能片段',
+                warnings: humanizeRawSecondsInBrief(rawBrief.warnings || '') || '暂无明显雷点',
                 consensus,
                 timestamps: highlights.map((h) => ({ seconds: h.seconds, note: `${h.tag}${h.reason ? ' · ' + h.reason : ''}` }))
             }

@@ -11,7 +11,8 @@ import { fetchJableComments } from '../player/comments/providers/JableCommentPro
 import { fetchJavdbMovieId, fetchJavdbData } from '../player/comments/providers/JavDbCommentProvider.js';
 import { processComment } from '../player/comments/CommentDataPipeline.js';
 import { SubtitleEngine } from '../player/subtitles/SubtitleEngine.js';
-import { selectBestQualityCandidate, computeTrackContentFingerprint } from '../player/subtitles/SubtitleQualityScorer.js';
+import { parseSubtitles } from '../player/subtitles/SubtitleFormat.js';
+import { scoreSubtitleQuality, selectBestQualityCandidate, computeTrackContentFingerprint } from '../player/subtitles/SubtitleQualityScorer.js';
 import {
     rankPreferredCandidates,
     collectAmbiguousFallbackCandidates,
@@ -314,6 +315,7 @@ export class AiBatchTestRunner {
                     code
                 });
 
+                const savedLocalBundle = clearLocalSubs ? await SubtitleRepository.peekLocal(code) : null;
                 if (clearLocalSubs) {
                     await SubtitleRepository.clearLocal({ codes: [code] });
                 }
@@ -327,11 +329,43 @@ export class AiBatchTestRunner {
                     error: err?.message || 'SUB_ERR'
                 }));
                 await new Promise((r) => setTimeout(r, 150));
-                const [metaRes, subRes, rawCommentRes] = await Promise.all([
+                let [metaRes, subRes, rawCommentRes] = await Promise.all([
                     AvMetadataService.getMetadata(code, { forceRefresh: forceFresh }).catch(() => null),
                     subPromise,
                     fetchPagedSiteComments(code)
                 ]);
+
+                // 若在线字幕源临时故障（无命中或仅拿到 SQI<75 残轨），而本地原先存有高可信字幕，恢复本地轨道防止破坏用户已有字幕
+                if ((!subRes?.picked || (subRes.picked.quality?.sqi ?? 0) < 75) && savedLocalBundle?.items?.length) {
+                    const preferredLocal = savedLocalBundle.items.find((it) => it?.content && it.id === (savedLocalBundle.activeId || savedLocalBundle.favoriteId))
+                        || savedLocalBundle.items.find((it) => it?.content);
+                    if (preferredLocal?.content) {
+                        try {
+                            const parsed = parseSubtitles(preferredLocal.content, preferredLocal.format || 'srt');
+                            const quality = scoreSubtitleQuality(parsed.cues, { langInfo: preferredLocal.langInfo });
+                            if (parsed.cues.length > 0 && quality.sqi >= 75) {
+                                await SubtitleRepository.save(savedLocalBundle, { sync: false });
+                                const maxCueEnd = parsed.cues.reduce((max, c) => Math.max(max, Number(c?.end) || Number(c?.start) || 0), 0);
+                                subRes = {
+                                    picked: { item: preferredLocal, parsed, quality },
+                                    altTrack: subRes?.altTrack || null,
+                                    maxCueEnd,
+                                    candidatesCount: subRes?.candidatesCount || 0
+                                };
+                                AiDebugLogger.recordSubtitleState(code, 'activeTrack', {
+                                    trigger: 'batch_local_fallback',
+                                    activeId: preferredLocal.id,
+                                    provider: preferredLocal.provider || '',
+                                    lang: preferredLocal.lang || '',
+                                    cueCount: parsed.cues.length,
+                                    sqi: quality.sqi,
+                                    grade: quality.grade || '',
+                                    reasons: quality.reasons || []
+                                });
+                            }
+                        } catch (_) {}
+                    }
+                }
 
                 const estDuration = Math.round(Number(subRes?.maxCueEnd) || 0);
                 const comments = finalizeComments(rawCommentRes.rawComments, code, estDuration);

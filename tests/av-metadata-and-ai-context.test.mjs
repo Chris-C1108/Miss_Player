@@ -1746,16 +1746,20 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
                     choices: [{
                         message: {
                             content: JSON.stringify({
-                                brief: { highlights: '深喉高能', warnings: '无', consensus: '好' },
+                                brief: { highlights: '3853秒高能吞咽', warnings: '479-704秒过场已忽略', consensus: '好' },
                                 highlights: [
                                     { seconds: 2415, endSeconds: 2535, confidence: 'high', tag: '深喉喉射', reason: '波峰定位深喉峰值', sources: ['wave'], score: 95 },
                                     { seconds: 120, endSeconds: 480, confidence: 'medium', tag: '强制口交', reason: '简介前段铺垫', sources: ['plot'], score: 76 }
                                 ],
                                 skipZones: [
                                     { seconds: 0, endSeconds: 120, kind: 'pacing', reason: '开场铺垫' },
+                                    { seconds: 0, endSeconds: 60, kind: 'dialogue', sources: ['inferred'], reason: '片头铺垫无亲密行为' },
                                     { seconds: 8400, endSeconds: 8607, kind: 'dialogue', reason: '片尾结束，高能节点已消退' }
                                 ],
-                                commentTags: []
+                                commentTags: [
+                                    { idx: 0, sentiment: 'like', inferredSeconds: 3853, note: '明确喜欢' },
+                                    { idx: 1, sentiment: 'diss', inferredSeconds: null, note: '吐槽缺点' }
+                                ]
                             })
                         }
                     }]
@@ -1766,7 +1770,10 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             const miabNoSub = await buildHighlightGraphWithLlm({
                 avcode: 'MIAB-357',
                 cues: [],
-                comments: [{ id: 'c1', text: '爱乃零深喉表现力在线' }],
+                comments: [
+                    { id: 'c1', text: '01:04:13 想喝口水', timestamps: [{ raw: '01:04:13', seconds: 3853 }] },
+                    { id: 'c2', text: '爱乃零深喉表现力在线' }
+                ],
                 crowdPeaks: [{ seconds: 2475, intensity: 1 }],
                 videoDuration: 8607,
                 forceRefresh: true
@@ -1775,7 +1782,11 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             assert.equal(miabNoSub.graph.highlights.length, 1, '无字幕仅 wave 波峰时必须剔除按简介脑补的 120s 假高光');
             assert.equal(miabNoSub.graph.highlights[0].seconds, 2415);
             assert.deepEqual(miabNoSub.graph.highlights[0].sources, ['crowd']);
-            assert.deepEqual(miabNoSub.graph.skipZones, [], '无字幕不知对白时不得保留脑补的 8400s 片尾 skipZone');
+            assert.deepEqual(miabNoSub.graph.skipZones, [], '无字幕不知对白时不得保留脑补的 8400s 或 0-60s(inferred) 假 skipZone');
+            assert.equal(miabNoSub.graph.commentInsights.c1.sentiment, 'hype', 'like 应归一化为 hype');
+            assert.equal(miabNoSub.graph.commentInsights.c2.sentiment, 'warn', 'diss 应归一化为 warn');
+            assert.equal(miabNoSub.graph.brief.highlights, '01:04:13高能吞咽', 'brief 不应泄露 3853秒 原始机器秒数');
+            assert.equal(miabNoSub.graph.brief.warnings, '07:59-11:44过场已忽略');
         } finally {
             gmResponder = prevGm;
         }

@@ -6,7 +6,7 @@
 // @name:ja            Miss Player | シアターモード (片手プレーヤー)
 // @name:vi            Miss Player | Chế Độ Rạp Hát (Trình Phát Một Tay)
 // @namespace          loadingi.local
-// @version            5.7.124-beta.032
+// @version            5.7.124-beta.033
 // @author             Chris_C
 // @description        MissAV去广告|单手模式|MissAV自动展开详情|MissAV自动高画质|MissAV重定向支持|MissAV自动登录|定制播放器|多语言支持 支持 jable po*nhub 等通用
 // @description:en     MissAV ad-free|one-handed mode|MissAV auto-expand details|MissAV auto high quality|MissAV redirect support|MissAV auto login|custom player|multilingual support for jable po*nhub etc.
@@ -2002,7 +2002,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.124-beta.032";
+		return "5.7.124-beta.033";
 	}
 	var EventCollector = class {
 		constructor() {
@@ -5509,7 +5509,7 @@
 	var SETTING_TIMESTAMPS_KEY = "mp_setting_timestamps";
 	var CURRENT_SCHEMA_VERSION = 2;
 	var MAX_TOMBSTONE_AGE = 2592e6;
-	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.124-beta.032";
+	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.124-beta.033";
 	function getOrCreateClientId() {
 		let storedId = getValue(CLIENT_ID_KEY, "");
 		if (storedId) return storedId;
@@ -12681,7 +12681,7 @@
 			return diff !== 0 ? diff : a.idx - b.idx;
 		})[0].entry;
 	}
-	var AI_PROMPT_VERSION = "v3.9";
+	var AI_PROMPT_VERSION = "v3.10";
 	function buildVersionedTaskHash(taskType, payloadStr) {
 		const model = LlmService.getConfig().model || "";
 		const langCode = I18n.getAiLanguageSpec().code;
@@ -12720,6 +12720,9 @@
 		const win = clean.slice(0, maxLen);
 		const cut = Math.max(win.lastIndexOf("。"), win.lastIndexOf("，"), win.lastIndexOf("；"), win.lastIndexOf(","), win.lastIndexOf(" "));
 		return (cut >= Math.floor(maxLen * .55) ? win.slice(0, cut) : win).replace(/[，,；;、\s]+$/, "");
+	}
+	function humanizeRawSecondsInBrief(text) {
+		return normalizeInlineText(text).replace(/(\d{3,5})\s*[-~～至到]\s*(\d{3,5})\s*秒/g, (_, a, b) => `${formatMmSs(Number(a))}-${formatMmSs(Number(b))}`).replace(/(\d{3,5})\s*秒(?:处)?/g, (_, s) => `${formatMmSs(Number(s))}`);
 	}
 	function sampleLinesToBudget(lines, maxChars) {
 		if (!Array.isArray(lines) || lines.length === 0 || maxChars <= 0) return "";
@@ -14070,7 +14073,11 @@
 				const minWidth = sec > 60 ? 90 : 15;
 				if (endRaw - sec < minWidth) continue;
 				if (dur > 0 && sec >= Math.floor(dur) - 15) continue;
-				if (!hasSub && dur >= 600 && endRaw >= Math.floor(dur) - 600) continue;
+				if (!hasSub) {
+					if (Array.isArray(z?.sources) && z.sources.includes("inferred")) continue;
+					if (endRaw - sec < 300) continue;
+					if (dur >= 600 && endRaw >= Math.floor(dur) - 600) continue;
+				}
 				if (highlights.some((h) => {
 					const hEnd = h.endSeconds || h.seconds + 30;
 					return h.seconds <= endRaw + 20 && hEnd >= sec - 20;
@@ -14090,8 +14097,8 @@
 			skipZones.sort((a, b) => a.seconds - b.seconds);
 			const normalizeSentiment = (rawSent) => {
 				const s = String(rawSent || "").trim().toLowerCase();
-				if (s === "hype" || s === "positive") return "hype";
-				if (s === "warn" || s === "critique" || s === "negative" || s === "dislike") return "warn";
+				if (s === "hype" || s === "positive" || s === "like") return "hype";
+				if (s === "warn" || s === "critique" || s === "negative" || s === "dislike" || s === "diss") return "warn";
 				return "neutral";
 			};
 			const commentInsights = {};
@@ -14122,8 +14129,8 @@
 				skipZones,
 				commentInsights,
 				brief: {
-					highlights: normalizeInlineText(rawBrief.highlights || "") || "已融合多模态信号识别核心高能片段",
-					warnings: normalizeInlineText(rawBrief.warnings || "") || "暂无明显雷点",
+					highlights: humanizeRawSecondsInBrief(rawBrief.highlights || "") || "已融合多模态信号识别核心高能片段",
+					warnings: humanizeRawSecondsInBrief(rawBrief.warnings || "") || "暂无明显雷点",
 					consensus,
 					timestamps: highlights.map((h) => ({
 						seconds: h.seconds,
@@ -19467,7 +19474,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.124-beta.032";
+		return "5.7.124-beta.033";
 	}
 	function compareVersions(v1, v2) {
 		if (!v1 && !v2) return 0;
@@ -31450,6 +31457,21 @@
 				dir: `${REMOTE_DIR_PREFIX}/${normalizeKey(avcode)}/`
 			};
 		}
+		static async peekLocal(avcode) {
+			const code = normalizeKey(avcode);
+			if (!code) return null;
+			try {
+				const local = await idbGet(STORES$1.SUBTITLES, code);
+				if (local && Array.isArray(local.items) && local.items.length > 0) return {
+					code,
+					activeId: local.activeId || "",
+					favoriteId: local.favoriteId || "",
+					items: local.items,
+					updatedAt: Number(local.updatedAt) || 0
+				};
+			} catch (_) {}
+			return null;
+		}
 		static async load(avcode) {
 			const code = normalizeKey(avcode);
 			const empty = {
@@ -33790,6 +33812,7 @@
 						total: targetCodes.length,
 						code
 					});
+					const savedLocalBundle = clearLocalSubs ? await SubtitleRepository.peekLocal(code) : null;
 					if (clearLocalSubs) await SubtitleRepository.clearLocal({ codes: [code] });
 					const subPromise = evaluateSubtitlesForBatch(code, resolvedLang).catch((err) => ({
 						picked: null,
@@ -33799,11 +33822,42 @@
 						error: err?.message || "SUB_ERR"
 					}));
 					await new Promise((r) => setTimeout(r, 150));
-					const [metaRes, subRes, rawCommentRes] = await Promise.all([
+					let [metaRes, subRes, rawCommentRes] = await Promise.all([
 						AvMetadataService.getMetadata(code, { forceRefresh: forceFresh }).catch(() => null),
 						subPromise,
 						fetchPagedSiteComments(code)
 					]);
+					if ((!subRes?.picked || (subRes.picked.quality?.sqi ?? 0) < 75) && savedLocalBundle?.items?.length) {
+						const preferredLocal = savedLocalBundle.items.find((it) => it?.content && it.id === (savedLocalBundle.activeId || savedLocalBundle.favoriteId)) || savedLocalBundle.items.find((it) => it?.content);
+						if (preferredLocal?.content) try {
+							const parsed = parseSubtitles(preferredLocal.content, preferredLocal.format || "srt");
+							const quality = scoreSubtitleQuality(parsed.cues, { langInfo: preferredLocal.langInfo });
+							if (parsed.cues.length > 0 && quality.sqi >= 75) {
+								await SubtitleRepository.save(savedLocalBundle, { sync: false });
+								const maxCueEnd = parsed.cues.reduce((max, c) => Math.max(max, Number(c?.end) || Number(c?.start) || 0), 0);
+								subRes = {
+									picked: {
+										item: preferredLocal,
+										parsed,
+										quality
+									},
+									altTrack: subRes?.altTrack || null,
+									maxCueEnd,
+									candidatesCount: subRes?.candidatesCount || 0
+								};
+								AiDebugLogger.recordSubtitleState(code, "activeTrack", {
+									trigger: "batch_local_fallback",
+									activeId: preferredLocal.id,
+									provider: preferredLocal.provider || "",
+									lang: preferredLocal.lang || "",
+									cueCount: parsed.cues.length,
+									sqi: quality.sqi,
+									grade: quality.grade || "",
+									reasons: quality.reasons || []
+								});
+							}
+						} catch (_) {}
+					}
 					const estDuration = Math.round(Number(subRes?.maxCueEnd) || 0);
 					const comments = finalizeComments(rawCommentRes.rawComments, code, estDuration);
 					AiDebugLogger.recordCommentsState(code, "initialLoad", {
