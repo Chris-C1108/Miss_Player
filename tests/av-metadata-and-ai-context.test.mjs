@@ -47,7 +47,6 @@ const {
     AI_PROMPT_VERSION,
     buildVersionedTaskHash,
     compressCuesForLlm,
-    analyzeSubtitleChaptersWithLlm,
     summarizeCommentsWithLlm,
     buildHighlightGraphWithLlm,
     autoTagMarkerWithLlm,
@@ -302,7 +301,7 @@ describe('AI Cache Versioning, Epoch Clear, Dense Subtitle Sampling & MT Compari
 
         // Pre-seed WebDAV with an old entry BEFORE epoch clear
         const oldUpdatedAt = Date.now() - 10000;
-        const hash = buildVersionedTaskHash('sub_chapters', 'old-sub');
+        const hash = buildVersionedTaskHash('highlight_graph', 'old-sub');
         let davDownloads = 0;
         const origGetWebDav = SyncManager.getWebDavConfig;
         SyncManager.getWebDavConfig = () => ({ url: 'https://dav.example.com/dav/', username: 'u', password: 'p' });
@@ -312,7 +311,7 @@ describe('AI Cache Versioning, Epoch Clear, Dense Subtitle Sampling & MT Compari
                 opts.onload({
                     status: 200,
                     responseText: JSON.stringify({
-                        sub_chapters: { hash, data: { chapters: [{ seconds: 10, tag: '旧缓存', headline: 'old' }] }, updatedAt: oldUpdatedAt }
+                        highlight_graph: { hash, data: { highlights: [{ seconds: 10, tag: '旧缓存', reason: 'old' }], skipZones: [], commentInsights: {}, brief: {} }, updatedAt: oldUpdatedAt }
                     }),
                     finalUrl: opts.url
                 });
@@ -323,7 +322,7 @@ describe('AI Cache Versioning, Epoch Clear, Dense Subtitle Sampling & MT Compari
 
         try {
             // Epoch = 0: hits WebDAV backfill cleanly
-            const beforeClear = await LlmCache.getCached('MIAA-100', 'sub_chapters', hash);
+            const beforeClear = await LlmCache.getCached('MIAA-100', 'highlight_graph', hash);
             assert.equal(beforeClear.hit, true);
             assert.equal(davDownloads, 1);
 
@@ -333,7 +332,7 @@ describe('AI Cache Versioning, Epoch Clear, Dense Subtitle Sampling & MT Compari
             assert.ok(LlmCache.getCacheEpoch() >= clearRes.epoch);
 
             // Now WebDAV still returns oldUpdatedAt (< epoch) -> MUST MISS!
-            const afterClear = await LlmCache.getCached('MIAA-100', 'sub_chapters', hash);
+            const afterClear = await LlmCache.getCached('MIAA-100', 'highlight_graph', hash);
             assert.equal(afterClear.hit, false);
         } finally {
             SyncManager.getWebDavConfig = origGetWebDav;
@@ -347,11 +346,11 @@ describe('AI Cache Versioning, Epoch Clear, Dense Subtitle Sampling & MT Compari
             model: 'agnes-3.0-flash',
             apiKey: 'sk-test-hash'
         });
-        const flashHash = buildVersionedTaskHash('sub_chapters', 'same-payload');
+        const flashHash = buildVersionedTaskHash('highlight_graph', 'same-payload');
         LlmService.saveConfig({ model: 'agnes-3.0-pro' });
-        const proHash = buildVersionedTaskHash('sub_chapters', 'same-payload');
+        const proHash = buildVersionedTaskHash('highlight_graph', 'same-payload');
         assert.notEqual(flashHash, proHash);
-        assert.ok(AI_PROMPT_VERSION.startsWith('v3'));
+        assert.ok(AI_PROMPT_VERSION.startsWith('v4'));
 
         let apiCount = 0;
         let lastUserPrompt = '';
@@ -366,8 +365,10 @@ describe('AI Cache Versioning, Epoch Clear, Dense Subtitle Sampling & MT Compari
                     choices: [{
                         message: {
                             content: JSON.stringify({
-                                summary: '职场反差剧情',
-                                chapters: [{ seconds: 30, tag: '诱惑', headline: '丝袜高能开启' }]
+                                highlights: [{ seconds: 30, endSeconds: 90, tag: '诱惑', reason: '丝袜高能开启', sources: ['sub'], score: 90 }],
+                                skipZones: [],
+                                commentTags: [],
+                                brief: { highlights: '职场反差', warnings: '暂无', consensus: '不错' }
                             })
                         }
                     }]
@@ -383,26 +384,26 @@ describe('AI Cache Versioning, Epoch Clear, Dense Subtitle Sampling & MT Compari
             tags: ['黑丝', 'OL']
         });
 
-        const r1 = await analyzeSubtitleChaptersWithLlm({ avcode: 'FOCS-264', cues, metadata });
+        const r1 = await buildHighlightGraphWithLlm({ avcode: 'FOCS-264', cues, comments: [{ id: 'c1', text: '绝了' }], metadata });
         assert.equal(r1.ok, true);
         assert.equal(apiCount, 1);
         assert.ok(lastUserPrompt.includes('沙月恵奈'));
         assert.ok(lastUserPrompt.includes('黑丝 / OL'));
+        assert.equal(lastUserPrompt.includes('社区回放波峰'), false, '停用低样本热力波峰后绝不得出现在 Prompt 中');
 
-        const r2 = await analyzeSubtitleChaptersWithLlm({ avcode: 'FOCS-264', cues, metadata });
+        const r2 = await buildHighlightGraphWithLlm({ avcode: 'FOCS-264', cues, comments: [{ id: 'c1', text: '绝了' }], metadata });
         assert.equal(r2.fromCache, true);
         assert.equal(apiCount, 1);
 
         // forceRefresh bypasses cache!
-        const r3 = await analyzeSubtitleChaptersWithLlm({ avcode: 'FOCS-264', cues, metadata, forceRefresh: true });
+        const r3 = await buildHighlightGraphWithLlm({ avcode: 'FOCS-264', cues, comments: [{ id: 'c1', text: '绝了' }], metadata, forceRefresh: true });
         assert.equal(r3.fromCache, false);
         assert.equal(apiCount, 2);
 
-        // Verify metadata injection works for summarizeCommentsWithLlm, buildHighlightGraphWithLlm & autoTagMarkerWithLlm too
+        // Verify metadata injection works for summarizeCommentsWithLlm & autoTagMarkerWithLlm too
         await autoTagMarkerWithLlm({ avcode: 'FOCS-264', startTime: 30, cues, metadata });
         assert.ok(lastUserPrompt.includes('沙月恵奈'));
         await summarizeCommentsWithLlm({ avcode: 'FOCS-264', comments: [{ text: '12:00 非常推荐的片段' }], metadata });
-        await buildHighlightGraphWithLlm({ avcode: 'FOCS-264', cues, comments: [{ id: 'c1', text: '绝了' }], metadata });
     });
 
     it('prioritizes high-density plot dialogue over pure moan fillers when cues exceed maxChars', () => {
@@ -488,8 +489,10 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
                         choices: [{
                             message: {
                                 content: JSON.stringify({
-                                    summary: '办公室对白反转，密钥泄漏测试 sk-super-secret-debug-key',
-                                    chapters: [{ seconds: 42, tag: '反转', headline: '剧情展开' }]
+                                    brief: { highlights: '办公室对白反转，密钥泄漏测试 sk-super-secret-debug-key', warnings: '暂无', consensus: '不错' },
+                                    highlights: [{ seconds: 42, endSeconds: 80, tag: '反转', reason: '剧情展开', sources: ['sub'], score: 90 }],
+                                    skipZones: [],
+                                    commentTags: []
                                 })
                             }
                         }]
@@ -531,7 +534,7 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             subCuesReadyCount: 24
         });
 
-        await analyzeSubtitleChaptersWithLlm({
+        await buildHighlightGraphWithLlm({
             avcode: 'FOCS-264',
             cues: [{ start: 40, end: 46, text: '欢迎来到分部办公室，先坐下来喝杯茶' }],
             metadata: mergeAvMetadata({ avcode: 'FOCS-264', actresses: ['沙月恵奈'], tags: ['黑丝'] })
@@ -553,10 +556,10 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
         assert.equal(latest.body.contextReadiness.subtitles.autoPick.pickedOk, true);
         assert.equal(latest.body.contextReadiness.comments.waitGate.afterCount, 18);
         assert.equal(latest.body.aiExecutions.length, 1);
-        assert.equal(latest.body.aiExecutions[0].taskType, 'sub_chapters');
+        assert.equal(latest.body.aiExecutions[0].taskType, 'highlight_graph');
         assert.equal(latest.body.aiExecutions[0].outcome, 'success_llm');
         assert.ok(latest.body.aiExecutions[0].inputContext.compressedSubPreview.includes('分部办公室'));
-        assert.equal(latest.body.aiExecutions[0].llmResponse.parsedOutput.chapters[0].seconds, 42);
+        assert.equal(latest.body.aiExecutions[0].llmResponse.parsedOutput.highlights[0].seconds, 42);
     });
 
     it('blocks polluted nav actresses/tags and cross-code sidebar synopsis in extractMetadataFromDocument', () => {
@@ -611,18 +614,18 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             const body = JSON.parse(opts.data);
             lastPrompt = body.messages[1].content;
             lastMaxTokens = body.max_tokens;
-            const isChapters = lastPrompt.includes('台词时间轴:');
             opts.onload({
                 status: 200,
                 finalUrl: opts.url,
                 responseText: JSON.stringify({
                     choices: [{
                         message: {
-                            content: JSON.stringify(
-                                isChapters
-                                    ? { summary: '三幕完整', chapters: [{ line: 0, seconds: 999, tag: '开场', headline: '居家做饭' }, { line: 2, seconds: 9999, tag: '挟持', headline: '跟踪威胁' }] }
-                                    : { brief: { highlights: '看点', warnings: '暂无', consensus: '佳作' }, highlights: [{ subLine: 2, seconds: 9999, tag: '胁迫', reason: '真实台词锚点', sources: ['sub'], score: 95 }], skipZones: [], commentTags: [] }
-                            )
+                            content: JSON.stringify({
+                                brief: { highlights: '看点', warnings: '暂无', consensus: '佳作' },
+                                highlights: [{ subLine: 2, seconds: 9999, tag: '胁迫', reason: '真实台词锚点', sources: ['sub'], score: 95 }],
+                                skipZones: [],
+                                commentTags: []
+                            })
                         }
                     }]
                 })
@@ -634,10 +637,6 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             { start: 3050, end: 3060, text: '快点清理办公室桌面' },
             { start: 10343, end: 10350, text: '留在这静静地出来，不要出声' }
         ];
-        const chRes = await analyzeSubtitleChaptersWithLlm({ avcode: 'ABF-029', cues });
-        assert.equal(chRes.ok, true);
-        assert.equal(chRes.chapters[0].seconds, 91, '即使模型写了 seconds:999，也必须由 line:0 精确校准为 91s');
-        assert.equal(chRes.chapters[1].seconds, 10343, '大于100分钟的时间点通过 line:2 精确校准为 10343s');
 
         const fgRes = await buildHighlightGraphWithLlm({
             avcode: 'ABF-015',
@@ -708,8 +707,7 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
         assert.equal(res.ok, true);
         assert.equal(res.graph.highlights.length, 1, '必须过滤掉伪造的 sub 高光与重复的 7210s 高光');
         assert.equal(res.graph.highlights[0].seconds, 7200);
-        assert.equal(res.graph.skipZones.length, 1, '必须丢弃片尾零宽度 skipZone');
-        assert.equal(res.graph.skipZones[0].endSeconds, 3600);
+        assert.equal(res.graph.skipZones.length, 0, '无字幕时严禁保留任何猜测的片头或中后段 skipZones');
         assert.equal(res.graph.commentInsights['c-real'].sentiment, 'hype', 'positive 应归一化为 hype');
         assert.equal(res.graph.commentInsights['c-nots'].sentiment, 'warn', 'critique 应归一化为 warn');
         assert.equal(res.graph.commentInsights['c-nots'].inferredSeconds, null, '无字幕无波峰时严禁盲猜无时间评论秒数');
@@ -940,14 +938,8 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             text: `Structurer 先生你好谢谢 Chico ${i}`
         }));
 
-        // 1. NKKD-297/NKKD-351 场景：低质字幕 + 无时间戳评论 + 无波峰 -> 两次调用都直接熔断跳过，0次请求模型
-        const skipCh = await analyzeSubtitleChaptersWithLlm({
-            avcode: 'NKKD-297',
-            cues: fakeLongCues,
-            subtitleQuality: badQuality,
-            forceRefresh: true
-        });
-        const skipFg = await buildHighlightGraphWithLlm({
+        // 1. NKKD-297/NKKD-351 场景：低质字幕 + 无时间戳评论（即使传了低样本 crowdPeaks） -> 直接熔断跳过，0次请求模型
+        const skipFgNoPeak = await buildHighlightGraphWithLlm({
             avcode: 'NKKD-297',
             cues: fakeLongCues,
             subtitleQuality: badQuality,
@@ -955,8 +947,16 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             crowdPeaks: [],
             forceRefresh: true
         });
-        assert.equal(skipCh.skipped, true, '低可信字幕必须跳过 AI 分幕');
-        assert.equal(skipFg.skipped, true, '低可信字幕且无任何时间戳/波峰时必须跳过 AI 融合');
+        const skipFgWithCrowd = await buildHighlightGraphWithLlm({
+            avcode: 'NKKD-297',
+            cues: fakeLongCues,
+            subtitleQuality: badQuality,
+            comments: [{ id: 'c1', text: '这部看着挺不错的，可惜无时间点' }],
+            crowdPeaks: [{ seconds: 2400, intensity: 1 }],
+            forceRefresh: true
+        });
+        assert.equal(skipFgNoPeak.skipped, true, '低可信字幕且无时间戳时必须跳过 AI 导览');
+        assert.equal(skipFgWithCrowd.skipped, true, '停用低样本热力驱动后，仅有 crowdPeaks 不得再强行触发 AI 导览');
         assert.equal(llmCalls, 0, '证据不足时严禁浪费 Token 强行请求模型');
 
         // 2. MIAA-950 场景：低质字幕 + 有真实时间戳评论 -> 隔离坏字幕正文，仅喂真实评论，并过滤 confidence=low
@@ -1122,7 +1122,7 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
         assert.equal(res.results[0].commentsCount, 1);
         assert.ok(res.results[0].subSqi >= 75);
         assert.ok(res.results[0].hlOutcome.startsWith('ok('));
-        assert.ok(res.results[0].subChOutcome.startsWith('ok('));
+        assert.equal('subChOutcome' in res.results[0], false, '下线 AI 分幕后批量实测结果不再包含 subChOutcome');
         assert.equal(progressEvents.length, 2);
 
         const debugUploads = uploadedPayloads.filter((u) => u.url.includes('/logs/ai-debug/MIAA-950'));
@@ -1131,7 +1131,8 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
         assert.equal(payload.avcode, 'MIAA-950');
         assert.ok(payload.contextReadiness?.subtitles?.autoPick);
         assert.ok(payload.contextReadiness?.comments?.initialLoad);
-        assert.equal(payload.aiExecutions.length, 2);
+        assert.equal(payload.aiExecutions.length, 1);
+        assert.equal(payload.aiExecutions[0].taskType, 'highlight_graph');
     });
 
     it('兼容 MIAB-357 全角单箭头时间戳、拦截 ABF-015 空洞稀疏轨、JavDB 域名轮换并剔除重叠/片尾冲突', async () => {
@@ -1322,14 +1323,6 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
         assert.equal(zeroTsRes.ok, true);
         assert.equal(zeroTsRes.graph.commentInsights.c0.inferredSeconds, null);
 
-        const chRes = await analyzeSubtitleChaptersWithLlm({
-            avcode: 'DASD-943',
-            cues: goodCues,
-            forceRefresh: true
-        });
-        assert.equal(chRes.ok, true);
-        assert.equal(chRes.chapters.length, 2, '相邻 < 60s 章节必须自动合并去重');
-
         // 6. 长对白偶发礼貌/口癖词 (SSIS-456 / PRED-036 / SAME-157) 不应误杀，且 NETWORK_TIMEOUT 自动重试 1 次恢复
         const longCleanWithPolite = Array.from({ length: 600 }, (_, idx) => ({
             start: idx * 11 + 5,
@@ -1409,30 +1402,30 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             assert.equal(__('settings'), 'Settings');
             assert.equal(resolvePreferredSubtitleLang('auto', I18n.userLang), 'en');
             assert.equal(I18n.getAiLanguageSpec().promptName, 'English');
-            const hashEn = buildVersionedTaskHash('sub_chapters', 'same');
+            const hashEn = buildVersionedTaskHash('highlight_graph', 'same');
 
             I18n.setGlobalLang('ja');
             assert.equal(I18n.userLang, 'ja');
             assert.equal(__('settings'), '設定');
             assert.equal(resolvePreferredSubtitleLang('auto', I18n.userLang), 'ja');
             assert.equal(I18n.getAiLanguageSpec().promptName, '日本語');
-            const hashJa = buildVersionedTaskHash('sub_chapters', 'same');
+            const hashJa = buildVersionedTaskHash('highlight_graph', 'same');
             assert.notEqual(hashEn, hashJa, '切换全局语言总控后缓存哈希必须自动隔离');
 
-            let chPrompt = '';
+            let briefPrompt = '';
             let fgPrompt = '';
             gmResponder = (opts) => {
                 const payload = JSON.parse(opts.data || '{}');
                 const sys = payload.messages?.[0]?.content || '';
-                if (sys.includes('剧情时间轴编辑')) chPrompt = sys;
+                if (sys.includes('扫雷助手')) briefPrompt = sys;
                 if (sys.includes('AV 场景定位分析引擎')) fgPrompt = sys;
                 opts.onload?.({
                     status: 200,
                     responseText: JSON.stringify({
                         choices: [{
                             message: {
-                                content: sys.includes('剧情时间轴编辑')
-                                    ? '{"summary":"Overview","chapters":[{"line":0,"seconds":10,"tag":"Tag","headline":"Head"}]}'
+                                content: sys.includes('扫雷助手')
+                                    ? '{"highlights":"H","warnings":"W","consensus":"Good","timestamps":[]}'
                                     : '{"brief":{"highlights":"H","warnings":"W","consensus":""},"highlights":[],"skipZones":[],"commentTags":[]}'
                             }
                         }]
@@ -1440,13 +1433,13 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
                 });
             };
             I18n.setGlobalLang('zh-CN');
-            await analyzeSubtitleChaptersWithLlm({ avcode: 'MIDV-207', cues: goodCues, forceRefresh: true });
+            await summarizeCommentsWithLlm({ avcode: 'MIDV-207', comments: [{ text: '12:00 高能' }], forceRefresh: true });
             const fgJaSwitch = await (async () => {
                 I18n.setGlobalLang('ja');
                 return buildHighlightGraphWithLlm({ avcode: 'MIDV-207', cues: goodCues, comments: [], videoDuration: 7200, forceRefresh: true });
             })();
             gmResponder = prevGm;
-            assert.ok(chPrompt.includes('「简体中文」'), 'sub_chapters Prompt 必须动态代入全局语言变量');
+            assert.ok(briefPrompt.includes('「简体中文」'), 'comment_brief Prompt 必须动态代入全局语言变量');
             assert.ok(fgPrompt.includes('「日本語」'), 'highlight_graph Prompt 必须动态代入全局语言变量');
             assert.equal(fgJaSwitch.graph.brief.consensus, I18n.getAiLanguageSpec('ja').noCommentConsensus);
         } finally {
@@ -1491,7 +1484,7 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
         assert.ok(!longQ.reasons.includes('whisper_hallucination'), `1679 句仅 2 句水印(0.12%)不应一票否决: ${longQ.reasons}`);
         assert.ok(longQ.sqi >= 85, `正常长轨 SQI 应保持高位，实际=${longQ.sqi}`);
         const ctx = assessAiContextValue({ cues: longCues, quality: longQ, comments: [], videoDuration: 7100 });
-        assert.equal(ctx.isSubTrustworthy, true, '长字幕稀疏偶发 2 句片尾词应可安全放行 AI 分幕');
+        assert.equal(ctx.isSubTrustworthy, true, '长字幕稀疏偶发 2 句片尾词应可安全放行选片导览');
     });
 
     it('exempts short pure-moan runs under 20 from consecutive_repetition while still catching sentence loops (EKDV-796 vs CEKD-004)', async () => {
@@ -1571,7 +1564,7 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
                 forceRefresh: true
             });
             assert.equal(res.ok, true);
-            assert.equal(res.graph.highlights.length, 8, 'AI 高能节点上限应放宽至 8 条以充分覆盖全片');
+            assert.equal(res.graph.highlights.length, 6, 'AI 铁证节点上限应收敛为 6 条，宁缺毋滥不强凑');
         } finally {
             gmResponder = prevGm;
         }
@@ -1620,7 +1613,7 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
         };
         try {
             await buildHighlightGraphWithLlm({ avcode: 'FLAT-001', cues: shortAffirm, comments: [{ id: 'c1', text: '普通', likes: 1 }], videoDuration: 7200, forceRefresh: true });
-            assert.ok(capturedSystem.includes('0-8条') && capturedSystem.includes('严禁'), 'Prompt 不得硬凑数量且应允许平淡片返回 0-2 条或 []');
+            assert.ok(capturedSystem.includes('0-6条') && capturedSystem.includes('严禁'), 'Prompt 不得硬凑数量且应允许平淡片返回 0-2 条或 []');
             assert.ok(capturedSystem.includes('深喉口交') && capturedSystem.includes('剧情对白'), 'Prompt 必须注入用户关注维度加权');
         } finally {
             gmResponder = prevGm;
@@ -1684,15 +1677,13 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             gmResponder = prevGm;
         }
 
-        assert.ok(capturedSystemNoPlot.includes('分类边界') && capturedSystemNoPlot.includes('武戏中的色情对话'), 'Prompt 应明确区分纯文戏避坑与武戏色情对白');
-        assert.ok(capturedSystemNoPlot.includes('实战延续') && capturedSystemNoPlot.includes('严禁把评论后半段的体位名称强套'), 'Prompt 应防止将口交/深喉少台词间歇误标为 skipZone 并防跨时间点张冠李戴');
-        assert.ok(capturedSystemNoPlot.includes('NTR') && capturedSystemNoPlot.includes('尚未开始真实亲密'), 'Prompt 应覆盖开场粗口铺垫判别与片尾 NTR 边做边对白保护');
-        assert.equal(graph.skipZones.length, 2, '包含“口交/调教”的实战区以及中段<90s碎过场必须被自动拦截');
-        // Sorted chronologically & normalized kind
+        assert.ok(capturedSystemNoPlot.includes('分类边界') && capturedSystemNoPlot.includes('一键直达开干'), 'Prompt 应明确聚焦单条片头跳过直达开干');
+        assert.ok(capturedSystemNoPlot.includes('铁证跳转点') && capturedSystemNoPlot.includes('严禁把评论后半段的体位名称强套'), 'Prompt 应要求仅收铁证节点并防跨时间点张冠李戴');
+        assert.ok(capturedSystemNoPlot.includes('NTR') && capturedSystemNoPlot.includes('尚未开始真实亲密'), 'Prompt 应覆盖开场亲密前铺垫与片尾 NTR 冲突保护');
+        assert.equal(graph.skipZones.length, 1, '聚焦片头直达开干：中段(1200s)与含口交/调教或碎过场必须被全部拦截');
         assert.equal(graph.skipZones[0].seconds, 0);
+        assert.equal(graph.skipZones[0].endSeconds, 600);
         assert.equal(graph.skipZones[0].kind, 'dialogue');
-        assert.equal(graph.skipZones[1].seconds, 1200);
-        assert.equal(graph.skipZones[1].kind, 'pacing');
 
         // Verify cached pre-parsed comment timestamp ("16分"->960) upgrades to 990 via "16分三十秒" & explicit comment TS snaps hallucinated inferredSeconds (1165 -> 689)
         let capturedCnUser = '';
@@ -1734,12 +1725,14 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
         }
 
         // 1b. Regression for MIAB-357:
-        // (i) Without trustworthy subtitles & only crowd peak 2475s, drop plot-fabricated 120s highlight, map "wave"->"crowd", and drop hallucinated ending skipZone
+        // (i) Without trustworthy subtitles & with crowdPeaks ignored: drop wave/plot fabricated highlights (2415/120), keep verified comment 3853s, and drop all skipZones
         // (ii) With trustworthy subtitles, keep ending NTR deepthroat highlight within last 90s when it contains action/NTR terms
         gmResponder = (opts) => {
             const body = JSON.parse(opts.data || '{}');
             const sys = body.messages?.[0]?.content || '';
-            assert.ok(sys.includes('skipZones 禁臆测结尾或开场'), '无字幕有波峰时必须显式禁止脑补开场/片尾 skipZones');
+            const usr = body.messages?.[1]?.content || '';
+            assert.ok(sys.includes('skipZones 必须填 []'), '无字幕时必须显式禁止脑补任何 skipZones');
+            assert.equal(usr.includes('社区回放波峰'), false, 'User Prompt 不得包含低样本社区波峰');
             return opts.onload?.({
                 status: 200,
                 responseText: JSON.stringify({
@@ -1749,7 +1742,8 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
                                 brief: { highlights: '3853秒高能吞咽', warnings: '479-704秒过场已忽略', consensus: '好' },
                                 highlights: [
                                     { seconds: 2415, endSeconds: 2535, confidence: 'high', tag: '深喉喉射', reason: '波峰定位深喉峰值', sources: ['wave'], score: 95 },
-                                    { seconds: 120, endSeconds: 480, confidence: 'medium', tag: '强制口交', reason: '简介前段铺垫', sources: ['plot'], score: 76 }
+                                    { seconds: 120, endSeconds: 480, confidence: 'medium', tag: '强制口交', reason: '简介前段铺垫', sources: ['plot'], score: 76 },
+                                    { seconds: 3853, endSeconds: 3920, confidence: 'high', tag: '口水深喉', reason: '评论实名推荐', sources: ['comment'], score: 92 }
                                 ],
                                 skipZones: [
                                     { seconds: 0, endSeconds: 120, kind: 'pacing', reason: '开场铺垫' },
@@ -1779,10 +1773,10 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
                 forceRefresh: true
             });
             assert.equal(miabNoSub.ok, true);
-            assert.equal(miabNoSub.graph.highlights.length, 1, '无字幕仅 wave 波峰时必须剔除按简介脑补的 120s 假高光');
-            assert.equal(miabNoSub.graph.highlights[0].seconds, 2415);
-            assert.deepEqual(miabNoSub.graph.highlights[0].sources, ['crowd']);
-            assert.deepEqual(miabNoSub.graph.skipZones, [], '无字幕不知对白时不得保留脑补的 8400s 或 0-60s(inferred) 假 skipZone');
+            assert.equal(miabNoSub.graph.highlights.length, 1, '无字幕时必须剔除 wave/plot 伪高光，仅保留评论实锤高光');
+            assert.equal(miabNoSub.graph.highlights[0].seconds, 3853);
+            assert.deepEqual(miabNoSub.graph.highlights[0].sources, ['comment']);
+            assert.deepEqual(miabNoSub.graph.skipZones, [], '无字幕不知对白时不得保留任何假 skipZone');
             assert.equal(miabNoSub.graph.commentInsights.c1.sentiment, 'hype', 'like 应归一化为 hype');
             assert.equal(miabNoSub.graph.commentInsights.c2.sentiment, 'warn', 'diss 应归一化为 warn');
             assert.equal(miabNoSub.graph.brief.highlights, '01:04:13高能吞咽', 'brief 不应泄露 3853秒 原始机器秒数');
@@ -1847,8 +1841,8 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
                                 { seconds: 600, endSeconds: 700, tag: '前段口交', reason: '早段卫生间挑逗口交', sources: ['sub'], score: 82 },
                                 { seconds: 1500, endSeconds: 1620, tag: '前段手淫', reason: '讲台秘密手淫诱惑', sources: ['sub'], score: 83 },
                                 { seconds: 2900, endSeconds: 3050, tag: '中段骑乘', reason: '中段高强度骑乘冲刺', sources: ['sub'], score: 84 },
-                                { seconds: 4200, endSeconds: 4320, tag: '中段舔阴', reason: '女方用舌头深度刺激男方阴部致高潮', sources: ['sub'], score: 85 },
-                                { seconds: 5100, endSeconds: 5250, tag: '后段体位', reason: '后半段高速抽插', sources: ['sub'], score: 90 },
+                                { seconds: 4200, endSeconds: 4320, tag: '中段舔阴', reason: '女方用舌头深度刺激男方阴部致高潮', sources: ['sub'], score: 96 },
+                                { seconds: 5100, endSeconds: 5250, tag: '舔穴', reason: '女生专注舔弄男生小穴', sources: ['sub'], score: 95 },
                                 { seconds: 5400, endSeconds: 5550, tag: '后段深喉', reason: '连续深喉吞咽', sources: ['sub'], score: 91 },
                                 { seconds: 5700, endSeconds: 5850, tag: '后段后入', reason: '后入强力顶撞', sources: ['sub'], score: 92 },
                                 { seconds: 6000, endSeconds: 6150, tag: '高潮潮吹', reason: '剧烈喷水痉挛', sources: ['sub'], score: 93 },
@@ -1874,14 +1868,83 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
                 forceRefresh: true
             });
             assert.equal(mideRes.ok, true);
-            assert.equal(mideRes.graph.highlights.length, 8);
-            assert.ok(mideRes.graph.highlights.some((h) => h.seconds < 2400), '长片超出8条时必须通过三幕配额保留前1/3高能节点');
-            assert.ok(mideRes.graph.highlights.some((h) => h.seconds >= 2400 && h.seconds < 4800), '长片超出8条时必须通过三幕配额保留中1/3高能节点');
+            assert.equal(mideRes.graph.highlights.length, 6, 'v4.0 高光数量上限应收敛至 6 条');
             const cunnilingusHl = mideRes.graph.highlights.find((h) => h.seconds === 4200);
             assert.ok(cunnilingusHl && /男方.*女方阴部/.test(cunnilingusHl.reason), `生理结构错置应自动纠偏，实际: ${cunnilingusHl?.reason}`);
-            assert.equal(mideRes.graph.skipZones.length, 1, '内含繁体色情词(陰莖/乳頭)的中段伪文戏 skipZone 必须被硬核截断丢弃');
+            const cunnilingusHl2 = mideRes.graph.highlights.find((h) => h.seconds === 5100);
+            assert.ok(cunnilingusHl2 && /男生.*女生小穴/.test(cunnilingusHl2.reason), `男生/女生舔穴错置也应自动纠偏，实际: ${cunnilingusHl2?.reason}`);
+            assert.equal(mideRes.graph.skipZones.length, 1, '中段伪文戏 skipZone 必须被丢弃，仅保留片头直达开干');
             assert.equal(mideRes.graph.skipZones[0].seconds, 0);
             assert.ok(!mideRes.graph.brief.warnings.includes('57:33'), `已被拦截的伪 skipZone 时间点不得继续残留在 brief.warnings 中，实际: ${mideRes.graph.brief.warnings}`);
+            const subMgrSrc = fs.readFileSync('src/player/subtitles/SubtitleManager.js', 'utf8');
+            assert.equal(subMgrSrc.includes('mp-sub-ai-btn'), false, '下线 AI 智能分幕后 SubtitleManager 不得再挂载分幕按钮');
+            const panelSrc = fs.readFileSync('src/player/controls/CommentPanel.js', 'utf8');
+            assert.ok(panelSrc.includes('跳过前戏 · 直达'), 'CommentPanel 必须升级为「跳过前戏 · 直达开干」单主入口');
+            assert.ok(panelSrc.includes('if (fusionRes?.skipped && !comments.length)'), 'CommentPanel 在图谱跳过且存在评论时不得早退，必须降级至评论简报');
+        } finally {
+            gmResponder = prevGm;
+        }
+
+        // 1d. Opening skipZone truncated < 30s must be discarded cleanly, and AiBatchTestRunner falls back to summarizeCommentsWithLlm (brief_ok)
+        gmResponder = (opts) => {
+            const url = String(opts.url || '');
+            if (url.includes('/chat/completions')) {
+                const body = JSON.parse(opts.data || '{}');
+                const sys = body.messages?.[0]?.content || '';
+                const reply = sys.includes('扫雷助手')
+                    ? { highlights: '颜值在线', warnings: '男优较丑', consensus: '可看', timestamps: [] }
+                    : { brief: { highlights: 'H', warnings: '00:00-01:20 铺垫', consensus: '' }, highlights: [{ seconds: 12, tag: '前戏铺垫', reason: '职场对话未开干', sources: ['sub'], score: 75 }], skipZones: [{ seconds: 0, endSeconds: 80, kind: 'dialogue', reason: '开场铺垫' }], commentTags: [] };
+                return opts.onload?.({ status: 200, responseText: JSON.stringify({ choices: [{ message: { content: JSON.stringify(reply) } }] }) });
+            }
+            if (url.includes('jdforrepam.com/api/v2/search')) {
+                return opts.onload?.({ status: 200, responseText: JSON.stringify({ data: { movies: [{ id: 'mv2' }] } }), finalUrl: url });
+            }
+            if (url.includes('jdforrepam.com/api/v1/movies/mv2/reviews')) {
+                return opts.onload?.({ status: 200, responseText: JSON.stringify({ data: { reviews: [{ id: 'r2', content: '女主很美但男优劝退', created_at: '2026-10-01', user: { name: 'u2' }, score: 4 }] } }), finalUrl: url });
+            }
+            return opts.onload?.({ status: 404, responseText: '', finalUrl: url });
+        };
+        try {
+            const shortCues = Array.from({ length: 30 }, (_, i) => ({
+                start: i * 10,
+                end: i * 10 + 4,
+                text: i === 2 ? '乳头好硬快摸我' : `开场镜头片段 ${i}_${(i * 7) % 13}`
+            }));
+            const shortSkipRes = await buildHighlightGraphWithLlm({
+                avcode: 'SHORT-SKIP',
+                cues: shortCues,
+                comments: [],
+                videoDuration: 1800,
+                forceRefresh: true
+            });
+            assert.equal(shortSkipRes.ok, true);
+            assert.deepEqual(shortSkipRes.graph.highlights, [], '含“未开干/前戏铺垫”的纯开场对话不得留在 highlights 中');
+            assert.deepEqual(shortSkipRes.graph.skipZones, [], '片头被色情词截断后不足30s(仅10s)必须丢弃，避免无效跳过按钮');
+
+            const bannerCues = [
+                { start: 0, end: 5, text: '(小恶魔制服美少女 偷偷玩弄老二' },
+                { start: 22, end: 28, text: '今天先讲明治维新历史背景' },
+                { start: 163, end: 170, text: '不想看内裤下面吗' }
+            ];
+            const bannerSkipRes = await buildHighlightGraphWithLlm({
+                avcode: 'IPX-192-BANNER',
+                cues: bannerCues,
+                comments: [],
+                videoDuration: 1800,
+                forceRefresh: true
+            });
+            assert.equal(bannerSkipRes.ok, true);
+            assert.equal(bannerSkipRes.graph.skipZones.length, 1, 't=0 括号片名花字不应误杀开场 22-80s 纯课堂铺垫');
+            assert.equal(bannerSkipRes.graph.skipZones[0].endSeconds, 80);
+
+            const fallbackBatch = await AiBatchTestRunner.runBatch({
+                codes: ['BRF-101'],
+                clearLocalSubs: false,
+                forceFresh: true,
+                delayMs: 0
+            });
+            assert.equal(fallbackBatch.ok, true);
+            assert.equal(fallbackBatch.results[0].hlOutcome, 'brief_ok', '无字幕无时间戳但有评论时批量实测应自动降级到评论扫雷简报');
         } finally {
             gmResponder = prevGm;
         }
@@ -1934,16 +1997,13 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             const skipBands = hm.svgElement.querySelectorAll('.mp-heatmap-skip-zone');
             const skipBars = hm.svgElement.querySelectorAll('.mp-heatmap-skip-bar');
             const aiDots = hm.svgElement.querySelectorAll('.mp-heatmap-ai-dot');
-            assert.equal(skipBands.length, 2);
-            assert.equal(skipBars.length, 2);
+            assert.equal(skipBands.length, 1);
+            assert.equal(skipBars.length, 1);
             assert.equal(aiDots.length, 1);
             // Zone 0: 0..600s of 3600s => x=0.00, width=16.67
             assert.equal(skipBands[0].attrs.x, '0.00');
             assert.equal(skipBands[0].attrs.width, '16.67');
             assert.equal(skipBands[0].attrs.class, 'mp-heatmap-skip-zone is-dialogue');
-            // Zone 1: 1200..1380s of 3600s => x=33.33, width=5.00
-            assert.equal(skipBars[1].attrs.x, '33.33');
-            assert.equal(skipBars[1].attrs.width, '5.00');
             // Dot: 1800s => cx=50.00
             assert.equal(aiDots[0].attrs.cx, '50.00');
 

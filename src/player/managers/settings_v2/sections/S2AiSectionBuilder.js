@@ -14,7 +14,7 @@ import { BatchTestFloatModal } from '../../../ui/BatchTestFloatModal.js';
 import { Toast } from '../../../../utils/index.js';
 import { ICON_EYE, ICON_EYE_OFF, ICON_SERVER, ICON_PLUS, ICON_CHEVRON_RIGHT } from '../../../../constants/icons.js';
 
-const PRESET_VIBES = ['剧情对白', '情绪推进', '足控丝袜', '口交深喉', '姿势体位', '语言羞辱'];
+const PRESET_VIBES = ['深喉口交', 'NTR 冲突', '淫语羞辱', '足控丝袜', '后入骑乘', '潮吹内射', '强制调教', '剧情对白'];
 
 function el(tag, cls = '', text = '', onClick = null) {
     const n = document.createElement(tag);
@@ -102,9 +102,8 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
             enabled: enableRow.getChecked(),
             providers: providers.filter((p) => p.id === activeProviderId || hasProviderConfig(p)),
             activeProviderId,
-            featureSubChapters: subChaptersRow.getChecked(),
-            featureCommentBrief: commentBriefRow.getChecked(),
-            featureHighlightFusion: highlightFusionRow.getChecked(),
+            featureCommentBrief: guideRow.getChecked(),
+            featureHighlightFusion: guideRow.getChecked(),
             featureAutoTag: autoTagRow.getChecked(),
             autoTagOnMark: autoTagOnMarkRow.getChecked(),
             vibeTags: activeVibeTags,
@@ -125,7 +124,7 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
 
     const enableRow = createToggleRow({
         title: '启用 AI 服务',
-        subtext: '用于字幕分幕、评论简报与高光打标，手动触发不自动消耗',
+        subtext: '用于评论扫雷、跳过前戏、性癖捞点与收藏打标，手动触发不自动消耗',
         checked: Boolean(cfg.enabled),
         onChange: persistConfig
     });
@@ -442,12 +441,15 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
     actionsRow.appendChild(testBtn);
 
     const featuresBox = el('div', 'mp-s2-conditional');
-    const subChaptersRow = createToggleRow({ title: 'AI 智能分幕与总结', subtext: '对长字幕进行结构化分幕与剧情高光提炼', checked: cfg.featureSubChapters !== false, onChange: persistConfig });
-    const commentBriefRow = createToggleRow({ title: 'AI 评论共识简报', subtext: '自动归纳老司机共识、高光看点与劝退避坑', checked: cfg.featureCommentBrief !== false, onChange: persistConfig });
-    const highlightFusionRow = createToggleRow({ title: 'AI 高光信号融合 (实验性)', subtext: '结合字幕/热力波形/评论生成看点标签并回标无时间戳热评', checked: cfg.featureHighlightFusion !== false, onChange: persistConfig });
+    const guideRow = createToggleRow({
+        title: 'AI 选片导览',
+        subtext: '3 秒评论扫雷避坑、一键跳过片头前戏，并按偏好捞出玩法节点',
+        checked: cfg.featureCommentBrief !== false,
+        onChange: persistConfig
+    });
 
     const vibeWrap = el('div', 'mp-s2-field');
-    vibeWrap.appendChild(el('label', 'mp-s2-field-label', 'AI 看点偏好权重 (可选，最多 6 项)'));
+    vibeWrap.appendChild(el('label', 'mp-s2-field-label', '我的性癖偏好 (可选，最多 6 项)'));
     const vibeChipsWrap = el('div', 'mp-s2-chips mp-s2-ai-vibes');
     const vibeBtns = new Map();
     const syncVibes = () => vibeBtns.forEach((b, id) => b.classList.toggle('is-active', activeVibeTags.includes(id)));
@@ -466,11 +468,11 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
     syncVibes();
     vibeWrap.appendChild(vibeChipsWrap);
 
-    const autoTagRow = createToggleRow({ title: 'AI 高光智能打标', subtext: '在标签抽屉内一键生成语义标签与一句话点评', checked: cfg.featureAutoTag !== false, onChange: persistConfig });
+    const autoTagRow = createToggleRow({ title: '收藏自动打标', subtext: '收藏片段时后台补全语义标签，方便日后按偏好筛选', checked: cfg.featureAutoTag !== false, onChange: persistConfig });
     const autoTagMarkWrap = el('div', 'mp-s2-conditional');
     const autoTagOnMarkRow = createToggleRow({ title: '手动标记时自动触发 AI 建议', subtext: '关闭后仅点击「AI 建议」按钮时才发起请求', checked: Boolean(cfg.autoTagOnMark), onChange: persistConfig });
     autoTagMarkWrap.appendChild(autoTagOnMarkRow.element);
-    [subChaptersRow.element, commentBriefRow.element, highlightFusionRow.element, vibeWrap, autoTagRow.element, autoTagMarkWrap]
+    [guideRow.element, vibeWrap, autoTagRow.element, autoTagMarkWrap]
         .forEach((node) => featuresBox.appendChild(node));
 
     const aiDebugRow = createToggleRow({

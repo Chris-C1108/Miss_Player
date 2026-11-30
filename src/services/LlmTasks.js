@@ -3,9 +3,9 @@
  *
  * 任务覆盖：
  * 1. compressCuesForLlm: 字幕去重、短句合并与均匀抽样压缩
- * 2. analyzeSubtitleChaptersWithLlm: 字幕剧情结构与时间轴节点分幕
- * 3. summarizeCommentsWithLlm: 跨站评论去重聚合、口碑简报与高能时刻提炼
- * 4. autoTagMarkerWithLlm: 局部时间窗语境下的合规语义标签自动打标
+ * 2. summarizeCommentsWithLlm: 跨站评论 3 秒扫雷简报与时间戳提炼
+ * 3. autoTagMarkerWithLlm: 局部时间窗语境下的合规语义标签自动打标
+ * 4. buildHighlightGraphWithLlm: 评论扫雷 · 片头跳过 · XP 玩法精准捞点选片导览
  */
 
 import { LlmService, LlmCache } from './LlmService.js';
@@ -16,7 +16,7 @@ import { AiDebugLogger } from './AiDebugLogger.js';
 import { scoreSubtitleQuality } from '../player/subtitles/SubtitleQualityScorer.js';
 import { I18n } from '../constants/i18n.js';
 
-export const AI_PROMPT_VERSION = 'v3.11';
+export const AI_PROMPT_VERSION = 'v4.0';
 
 /**
  * 计算带 Prompt 版本、全局语言总控与当前模型 ID 的确定性缓存摘要，保证调优或切换模型/语言后旧缓存自动失效
@@ -285,13 +285,6 @@ export function compressCuesForLlm(cues, { maxChars = 13000 } = {}) {
     return selectCompressedEntries(cues, { maxChars, indexed: false }).text;
 }
 
-function buildSubtitleChapterPayload(avcode, compressed, metadata) {
-    const metaText = formatMetadataForLlm(metadata);
-    const safeCode = normalizeInlineText(avcode).toUpperCase();
-    const contentHash = buildVersionedTaskHash('sub_chapters', `${compressed}\n---\n${metaText}`);
-    return { metaText, safeCode, contentHash };
-}
-
 const BAD_SUB_TRUST_REASONS = new Set([
     'corrupted_or_empty',
     'truncated',
@@ -302,7 +295,7 @@ const BAD_SUB_TRUST_REASONS = new Set([
 
 /**
  * 第一性原理上下文可信度与信息价值评估门禁：
- * 判断字幕是否可信、是否存在带时间戳评论或社区波峰，决定是否值得调用 LLM（宁缺毋滥）
+ * 仅信任高可信字幕与真实用户时间点评论（停用低样本热力波峰驱动），决定是否值得调用导览引擎
  */
 export function assessAiContextValue({ cues = [], subtitleQuality = null, comments = [], crowdPeaks = [], videoDuration = 0 } = {}) {
     const cueCount = Array.isArray(cues) ? cues.length : 0;
@@ -324,235 +317,8 @@ export function assessAiContextValue({ cues = [], subtitleQuality = null, commen
         tsCommentCount,
         crowdPeakCount,
         commentsCount: balanced.length,
-        worthSubChapters: isSubTrustworthy,
-        worthHighlightGraph: isSubTrustworthy || tsCommentCount >= 1 || crowdPeakCount >= 1
+        worthHighlightGraph: isSubTrustworthy || tsCommentCount >= 1
     };
-}
-
-/**
- * 静默读取版本化后的字幕分幕缓存（不触发模型调用）
- */
-export async function getCachedSubtitleChapters({ avcode, cues, subtitleQuality = null, metadata = null } = {}) {
-    const ctxValue = assessAiContextValue({ cues, subtitleQuality });
-    if (!ctxValue.worthSubChapters) return { hit: false };
-    const { text: compressed } = selectCompressedEntries(cues, { maxChars: 13000, indexed: true });
-    if (!compressed || !avcode) return { hit: false };
-    const { contentHash } = buildSubtitleChapterPayload(avcode, compressed, metadata);
-    const cached = await LlmCache.getCached(avcode, 'sub_chapters', contentHash);
-    if (cached.hit && Array.isArray(cached.data?.chapters)) {
-        return {
-            hit: true,
-            summary: String(cached.data.summary || ''),
-            chapters: cached.data.chapters
-        };
-    }
-    return { hit: false };
-}
-
-/**
- * 基于字幕时间轴进行影视剧作结构与情绪转折节点分析
- * @param {{ avcode: string, cues: Array, subtitleQuality?: Object|null, altCues?: Array|null, altTitle?: string, title?: string, metadata?: Object|null, forceRefresh?: boolean }} params
- * @returns {Promise<{ ok: boolean, skipped?: boolean, fromCache?: boolean, summary?: string, chapters?: Array, refused?: boolean, error?: string }>}
- */
-export async function analyzeSubtitleChaptersWithLlm({ avcode, cues, subtitleQuality = null, altCues = null, altTitle = '', title = '', metadata = null, forceRefresh = false } = {}) {
-    const startedAt = Date.now();
-    const ctxValue = assessAiContextValue({ cues, subtitleQuality });
-    if (!ctxValue.cueCount) {
-        return { ok: false, skipped: true, refused: false, error: '无可用字幕内容' };
-    }
-    if (!ctxValue.worthSubChapters) {
-        const skipMsg = `当前字幕可信度过低 (SQI ${ctxValue.subSqi})，已跳过 AI 分幕以避免幻觉`;
-        AiDebugLogger.recordAiExecution(avcode, {
-            taskType: 'sub_chapters',
-            promptVersion: AI_PROMPT_VERSION,
-            forceRefresh,
-            durationMs: Date.now() - startedAt,
-            outcome: 'skipped_low_signal',
-            error: 'SUBTITLE_UNTRUSTWORTHY',
-            inputContext: {
-                cueCount: ctxValue.cueCount,
-                subSqi: ctxValue.subSqi,
-                subReasons: ctxValue.subReasons
-            }
-        });
-        return { ok: false, skipped: true, refused: false, error: skipMsg };
-    }
-    const { text: compressed, lineSeconds } = selectCompressedEntries(cues, { maxChars: 13000, indexed: true });
-    if (!compressed) {
-        return { ok: false, skipped: true, refused: false, error: '无可用字幕内容' };
-    }
-    const altCompressed = Array.isArray(altCues) && altCues.length > 0
-        ? selectCompressedEntries(altCues, { maxChars: 2200, indexed: false }).text
-        : '';
-
-    const { metaText, safeCode, contentHash } = buildSubtitleChapterPayload(avcode, compressed, metadata);
-    const maxCueEnd = (Array.isArray(cues) ? cues : []).reduce((max, cue) => {
-        const s = Number(cue?.start) || 0;
-        const e = Number(cue?.end) || 0;
-        return Math.max(max, s, e);
-    }, 0);
-    const inputContext = {
-        hasMetadata: Boolean(metaText),
-        metaText,
-        cueCount: Array.isArray(cues) ? cues.length : 0,
-        maxCueEndSec: Math.round(maxCueEnd),
-        compressedSubLength: compressed.length,
-        compressedSubPreview: compressed
-    };
-
-    if (!forceRefresh) {
-        const cached = await LlmCache.getCached(avcode, 'sub_chapters', contentHash);
-        if (cached.hit && cached.data) {
-            const summary = String(cached.data.summary || '');
-            const chapters = Array.isArray(cached.data.chapters) ? cached.data.chapters : [];
-            AiDebugLogger.recordAiExecution(avcode, {
-                taskType: 'sub_chapters',
-                promptVersion: AI_PROMPT_VERSION,
-                forceRefresh,
-                durationMs: Date.now() - startedAt,
-                outcome: 'success_cache',
-                cache: { status: 'hit', source: cached.source || 'local', contentHash },
-                inputContext,
-                llmResponse: { parsedOutput: { summary, chapters } }
-            });
-            return {
-                ok: true,
-                fromCache: true,
-                summary,
-                chapters
-            };
-        }
-    }
-
-    const safeTitle = normalizeInlineText(title).slice(0, 120);
-    const aiLang = I18n.getAiLanguageSpec();
-
-    const messages = [
-        {
-            role: 'system',
-            content: [
-                '严谨的剧情时间轴编辑。台词带 `[L行号|t=秒数s|时分秒]`。',
-                `必须全程使用「${aiLang.promptName}」输出 summary、tag 与 headline（忽略外语片名或对白语言干扰）。`,
-                '反幻觉硬约束(台词≠画面)：夸张比喻/欲求(如想要/要射了/全吞)按言语理解，禁脑补未实锤动作；遇敬语噪声或与副字幕矛盾则忽略。',
-                '只基于真实对白输出严格 JSON（禁 Markdown 围栏）：',
-                '{ "summary": "20字内剧情概览", "chapters": [{ "line": 12, "seconds": 123, "tag": "2-4字", "headline": "16字内剧情" }] }',
-                '返回 3-8 个按时间升序的真实节点，准确填 `line` 与 `seconds`。'
-            ].join('\n')
-        },
-        {
-            role: 'user',
-            content: [
-                safeCode ? `作品编号: ${safeCode}` : '',
-                metaText || (safeTitle ? `作品标题: ${safeTitle}` : ''),
-                maxCueEnd > 0 ? `台词最大时间: ${Math.round(maxCueEnd)} 秒 (${formatMmSs(maxCueEnd)})` : '',
-                '台词时间轴:',
-                compressed,
-                altCompressed ? `副字幕交叉参考(${normalizeInlineText(altTitle).slice(0, 40) || '备选轨'}):\n${altCompressed}` : ''
-            ].filter(Boolean).join('\n')
-        }
-    ];
-
-    try {
-        const res = await LlmService.chatCompletion({
-            messages,
-            temperature: 0.15,
-            maxTokens: 1100
-        });
-        const parsed = LlmService.parseJsonFromLlm(res.content);
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-            AiDebugLogger.recordAiExecution(avcode, {
-                taskType: 'sub_chapters',
-                model: res?.model,
-                promptVersion: AI_PROMPT_VERSION,
-                forceRefresh,
-                durationMs: Date.now() - startedAt,
-                outcome: 'error',
-                error: 'INVALID_JSON_FORMAT',
-                cache: { status: forceRefresh ? 'bypassed' : 'miss', contentHash },
-                inputContext,
-                llmResponse: { responseModel: res?.model || '', usage: res?.usage || null, rawContent: res?.content || '' }
-            });
-            return { ok: false, refused: false, error: '模型返回格式不符合分幕要求' };
-        }
-
-        const summary = normalizeInlineText(parsed.summary || '').slice(0, 40);
-        const rawChapters = Array.isArray(parsed.chapters) ? parsed.chapters : [];
-        const chaptersRaw = rawChapters
-            .map((item) => {
-                const lineNum = Number(item?.line ?? item?.cueLine ?? item?.idx);
-                const resolvedFromLine = Number.isInteger(lineNum) && lineSeconds.has(lineNum)
-                    ? lineSeconds.get(lineNum)
-                    : null;
-                const secRaw = resolvedFromLine !== null
-                    ? resolvedFromLine
-                    : Number(item?.seconds ?? item?.time ?? item?.start);
-                if (!Number.isFinite(secRaw)) return null;
-                const upperBound = maxCueEnd > 0 ? maxCueEnd : Math.max(0, secRaw);
-                const seconds = Math.round(Math.max(0, Math.min(upperBound, secRaw)));
-                const tag = normalizeInlineText(item?.tag || '').slice(0, 6) || '节点';
-                const headline = normalizeInlineText(item?.headline || item?.title || item?.desc || '').slice(0, 28);
-                if (!headline && !item?.tag) return null;
-                return { seconds, tag, headline };
-            })
-            .filter(Boolean)
-            .sort((a, b) => a.seconds - b.seconds);
-        const dedupedChapters = [];
-        for (const ch of chaptersRaw) {
-            if (dedupedChapters.some((kept) => (ch.seconds - kept.seconds) < 60)) continue;
-            dedupedChapters.push(ch);
-            if (dedupedChapters.length >= 12) break;
-        }
-        const chapters = dedupedChapters;
-
-        const data = { summary, chapters };
-        await LlmCache.setCached(avcode, 'sub_chapters', contentHash, data);
-
-        AiDebugLogger.recordAiExecution(avcode, {
-            taskType: 'sub_chapters',
-            model: res?.model,
-            promptVersion: AI_PROMPT_VERSION,
-            forceRefresh,
-            durationMs: Date.now() - startedAt,
-            outcome: 'success_llm',
-            cache: { status: forceRefresh ? 'bypassed' : 'miss', contentHash },
-            inputContext,
-            llmResponse: {
-                responseModel: res?.model || '',
-                usage: res?.usage || null,
-                rawContent: res?.content || '',
-                parsedOutput: data,
-                validationStats: { rawChaptersCount: rawChapters.length, validChaptersCount: chapters.length }
-            }
-        });
-
-        return {
-            ok: true,
-            fromCache: false,
-            summary,
-            chapters
-        };
-    } catch (err) {
-        const isRefused = Boolean(err?.refused || err?.message === 'LLM_REFUSED');
-        const safeErr = isRefused ? '模型安全策略拒绝解析' : LlmService.redactSecrets(err?.message || '字幕分幕解析失败');
-        AiDebugLogger.recordAiExecution(avcode, {
-            taskType: 'sub_chapters',
-            promptVersion: AI_PROMPT_VERSION,
-            forceRefresh,
-            durationMs: Date.now() - startedAt,
-            outcome: isRefused ? 'refused' : 'error',
-            error: safeErr,
-            cache: { status: forceRefresh ? 'bypassed' : 'miss', contentHash },
-            inputContext
-        });
-        if (isRefused) {
-            return { ok: false, refused: true, error: safeErr };
-        }
-        return {
-            ok: false,
-            refused: false,
-            error: safeErr
-        };
-    }
 }
 
 function extractResolvedSecondsForComment(commentObj, rawText, videoDuration = 0) {
@@ -845,11 +611,11 @@ export async function summarizeCommentsWithLlm({ avcode, comments, videoDuration
         {
             role: 'system',
             content: [
-                '你是一位客观严谨的影评整理助手，负责结合作品元数据与观众短评提炼核心看点、避坑提醒、口碑共识与高能时间戳。',
+                '你是直接客观的 JAV 选片扫雷助手，结合作品元数据与观众真实短评，帮单手观影用户 3 秒判断值不值得看：提炼真实卖点、劝退雷点（男优/颜值落差/打码/前戏过长/剧透避坑）、口碑共识与评论认证的时间戳。',
                 `必须严格使用「${aiLang.promptName}」输出所有文字字段。`,
                 '评论中 `[含时间点] [t=XXXs(...)]` 已由本地解析器精确换算为视频整数秒（倒数时间亦已校准），输出 `timestamps` 时请直接采用该 `t` 值；严禁自行心算时间格式或编造未提及的时间点。',
                 '仅返回严格合法的 JSON，不要输出额外解释或 Markdown 围栏：',
-                '{ "highlights": "看点1句话", "warnings": "避坑/雷点1句话(无则写暂无明显雷点)", "consensus": "口碑共识1句话", "timestamps": [{ "seconds": 123, "note": "10字内说明" }] }'
+                '{ "highlights": "真实卖点/状态1句话", "warnings": "劝退雷点1句话(无则写暂无明显雷点)", "consensus": "值不值得看口碑结论1句话", "timestamps": [{ "seconds": 123, "note": "10字内说明" }] }'
             ].join('\n')
         },
         {
@@ -1211,14 +977,11 @@ function buildFusionInputs({ cues = [], comments = [], crowdPeaks = [], videoDur
     const topComments = selectBalancedComments(comments, 45, videoDuration);
     const commentLines = topComments.map((item, idx) => `${formatCommentTsPrefix(item, `C${idx}`)}${item.text.slice(0, 180)}`);
 
-    const crowdSig = (Array.isArray(crowdPeaks) ? crowdPeaks : [])
-        .map((p) => `${Math.round(Number(p.seconds) || 0)}:${p.intensity ?? ''}`)
-        .join(',');
     const vibeKey = (Array.isArray(vibeTags) ? vibeTags : []).join(',');
     const metaText = formatMetadataForLlm(metadata);
     const contentHash = buildVersionedTaskHash(
         'highlight_graph',
-        `${compressedSub}\n---\n${commentLines.join('\n')}\n---\n${crowdSig}\n---\n${vibeKey}\n---\n${metaText}`
+        `${compressedSub}\n---\n${commentLines.join('\n')}\n---\n${vibeKey}\n---\n${metaText}`
     );
 
     return {
@@ -1226,7 +989,7 @@ function buildFusionInputs({ cues = [], comments = [], crowdPeaks = [], videoDur
         lineSeconds: indexedSub.lineSeconds,
         topComments,
         commentLines,
-        crowdSig,
+        crowdSig: '',
         vibeKey,
         metaText,
         contentHash
@@ -1234,7 +997,7 @@ function buildFusionInputs({ cues = [], comments = [], crowdPeaks = [], videoDur
 }
 
 /**
- * 静默读取缓存的高能融合图谱（0 请求消耗）
+ * 静默读取缓存的 AI 选片导览图谱（0 请求消耗）
  * @param {Object} params
  * @returns {Promise<{ hit: boolean, graph?: Object }>}
  */
@@ -1245,8 +1008,8 @@ export async function getCachedHighlightGraph({ avcode, cues = [], subtitleQuali
         return { hit: false };
     }
     const effectiveCues = ctxValue.isSubTrustworthy ? cues : [];
-    const { topComments, compressedSub, crowdSig, contentHash } = buildFusionInputs({ cues: effectiveCues, comments, crowdPeaks, videoDuration, vibeTags, metadata });
-    if (!compressedSub && topComments.length === 0 && !crowdSig) {
+    const { topComments, compressedSub, contentHash } = buildFusionInputs({ cues: effectiveCues, comments, videoDuration, vibeTags, metadata });
+    if (!compressedSub && topComments.length === 0) {
         return { hit: false };
     }
     const cached = await LlmCache.getCached(code, 'highlight_graph', contentHash);
@@ -1257,8 +1020,8 @@ export async function getCachedHighlightGraph({ avcode, cues = [], subtitleQuali
 }
 
 /**
- * 单请求多模态联合融合引擎（高能现场 2.0）
- * 一次性融合：影片元数据 + 社区回放波峰 + 高密度字幕骨架 + 双池平衡评论文本(预解析秒数) + 用户偏好标签
+ * 选片导览引擎 (v4.0)：
+ * 聚焦评论 3 秒扫雷 + 一键跳过片头前戏 + 评论/XP 铁证玩法捞点（停用低样本热力波峰输入）
  * @param {Object} params
  * @returns {Promise<{ ok: boolean, skipped?: boolean, fromCache?: boolean, graph?: Object, refused?: boolean, error?: string }>}
  */
@@ -1282,8 +1045,8 @@ export async function buildHighlightGraphWithLlm({
 
     if (!ctxValue.worthHighlightGraph) {
         const skipReason = ctxValue.cueCount > 0 && !ctxValue.isSubTrustworthy
-            ? `字幕噪声过高 (SQI ${ctxValue.subSqi}) 且暂无时间点评论或热度波峰，已跳过 AI 定位以避免幻觉`
-            : '暂无高可信字幕、带时间点评论或热度波峰，已跳过 AI 定位';
+            ? `字幕噪声过高 (SQI ${ctxValue.subSqi}) 且暂无时间点评论，已跳过时间轴定位以避免幻觉`
+            : '暂无高可信字幕或带时间点评论，已跳过时间轴定位';
         AiDebugLogger.recordAiExecution(safeCode, {
             taskType: 'highlight_graph',
             promptVersion: AI_PROMPT_VERSION,
@@ -1297,7 +1060,7 @@ export async function buildHighlightGraphWithLlm({
                 subReasons: ctxValue.subReasons,
                 commentsTotal: ctxValue.commentsCount,
                 tsCommentCount: ctxValue.tsCommentCount,
-                crowdPeaksCount: ctxValue.crowdPeakCount
+                crowdPeaksCount: 0
             }
         });
         return { ok: false, skipped: true, refused: false, error: skipReason };
@@ -1308,12 +1071,12 @@ export async function buildHighlightGraphWithLlm({
     const effectiveVibes = Array.isArray(vibeTags)
         ? vibeTags
         : (Array.isArray(LlmService.getConfig().vibeTags) ? LlmService.getConfig().vibeTags : []);
-    const built = buildFusionInputs({ cues: effectiveCues, comments, crowdPeaks, videoDuration: dur, vibeTags: effectiveVibes, metadata });
+    const built = buildFusionInputs({ cues: effectiveCues, comments, videoDuration: dur, vibeTags: effectiveVibes, metadata });
     const altCompressed = Array.isArray(effectiveAltCues) && effectiveAltCues.length > 0
         ? selectCompressedEntries(effectiveAltCues, { maxChars: 2000, indexed: false }).text
         : '';
-    if (!built.compressedSub && built.topComments.length === 0 && !built.crowdSig) {
-        return { ok: false, skipped: true, refused: false, error: '暂无可用于联合分析的评论、字幕或热度数据' };
+    if (!built.compressedSub && built.topComments.length === 0) {
+        return { ok: false, skipped: true, refused: false, error: '暂无可用于导览分析的评论或字幕数据' };
     }
     const inputContext = {
         hasMetadata: Boolean(built.metaText),
@@ -1325,8 +1088,8 @@ export async function buildHighlightGraphWithLlm({
         sampledCommentsCount: built.topComments.length,
         commentsDigestLength: built.commentLines.join('\n').length,
         commentsDigestPreview: built.commentLines.join('\n'),
-        crowdPeaksCount: Array.isArray(crowdPeaks) ? crowdPeaks.length : 0,
-        crowdPeaks: Array.isArray(crowdPeaks) ? crowdPeaks : [],
+        crowdPeaksCount: 0,
+        crowdPeaks: [],
         vibeTags: effectiveVibes,
         videoDurationSec: Math.round(dur)
     };
@@ -1348,15 +1111,11 @@ export async function buildHighlightGraphWithLlm({
         }
     }
 
-    const crowdPromptText = (Array.isArray(crowdPeaks) && crowdPeaks.length > 0)
-        ? crowdPeaks.map((p) => `t=${Math.round(Number(p.seconds) || 0)}s(${formatMmSs(p.seconds)},强度${Math.round((Number(p.intensity) || 0) * 100)}%)`).join(', ')
-        : '(暂无社区热度数据)';
     const vibePromptText = effectiveVibes.length > 0
-        ? `用户高能关注维度（请优先围绕这些维度筛选并评估强度）: 【${effectiveVibes.join('、')}】`
-        : '用户关注维度: 均衡关注具体体位/深喉/口爆/高潮射精强度与高张力剧情转折';
+        ? `用户性癖偏好（请优先精准捞出命中的对应玩法节点，未命中勿硬凑）: 【${effectiveVibes.join('、')}】`
+        : '用户未设特定偏好：优先取评论实名推荐点与字幕铁证玩法节点（如深喉口交、NTR 冲突、羞辱调教、潮吹内射）';
 
     const hasSub = Boolean(built.compressedSub);
-    const hasCrowd = Array.isArray(crowdPeaks) && crowdPeaks.length > 0;
     const commentTsSet = new Set();
     for (const c of built.topComments) {
         for (const t of c.resolvedTs || []) {
@@ -1365,55 +1124,52 @@ export async function buildHighlightGraphWithLlm({
     }
     const commentTsList = Array.from(commentTsSet);
 
-    const groundingRule = !hasSub && !hasCrowd
-        ? '无字幕无波峰：highlights 禁引用 sub 或按简介编造，仅取评论 `[t=...s]`（无则 []）；skipZones 禁臆测必须填 []；commentTags.inferredSeconds 填 null。'
-        : (!hasSub
-            ? '无字幕：highlights 禁填 sub/subLine 或按简介编造，仅结合评论 `[t=...s]` 与波峰定位；skipZones 禁臆测结尾或开场（不知真实对白时必须填 []）。'
-            : '时间点直接复用字幕 `[L行|t=秒s]`、波峰或评论 `t=...s`，严禁心算或篡改时间。');
+    const groundingRule = !hasSub
+        ? '无字幕：highlights 禁填 sub/subLine 或按简介编造，仅取评论 `[t=...s]` 认证的时间点（无则 []）；skipZones 必须填 []（不知开场对白严禁臆测）；commentTags.inferredSeconds 填 null。'
+        : '时间点直接复用字幕 `[L行|t=秒s]` 或评论 `t=...s`，严禁心算或篡改时间。';
 
     const userWantsPlot = effectiveVibes.some((v) => /剧情|对白|情绪/.test(v));
     const actionVsPlainRubric = userWantsPlot
-        ? '文戏与武戏判定（用户勾选剧情偏好）：有戏剧冲突/情感张力剧情保留在 highlights；仅彻底无张力的日常寒暄过场标入 skipZones。'
+        ? '片头跳过与选片定位（用户勾选剧情偏好）：仅当片头确有>=30秒毫无关联的开场序言才可入 skipZones（严禁标中段与片尾）；有戏剧冲突或玩法特征的对白段保留在 highlights。'
         : [
-            '分类边界（highlights 与 skipZones 严格互斥，严禁把实战动作写成“节奏拖沓”）：',
-            'A. 必入 highlights（高能武戏，绝不入 skipZones）：',
-            '   ① 一切真实肉体实战（口交/深喉/调教/抽插/潮吹/颜射/内射），即使长达20-30分钟或中间有2-5分钟少台词（专注动作属实战延续）也属实战；长片必须按【前1/3 · 中1/3 · 后1/3】三幕全片均衡覆盖首要高能节点，严禁把全部名额堆进后半程而遗漏前半程实战或片尾高潮；',
-            '   ② “武戏中的色情对话”（边做边挑逗/淫语羞辱/喘息互动/乳头与阴茎敏感互动）；',
-            '   ③ 高张力 NTR 实战高潮（如片尾丈夫回家/撞破时妻子仍卖力口交求插、无视丈夫的冲突对白——绝非“片尾无高能独白”；若片尾存在夫前犯/丈夫撞破等 NTR 终幕高潮，结尾 NTR 必占至少 1 个 highlights 名额，严禁在后半程中段提前占满名额）。',
-            'B. 仅此类纯非色情区间可入 skipZones（上限4条，无则 []）：',
-            '   ① 片头尚未开始真实亲密/口交前的纯平淡文戏与职场铺垫（即使对白带口语脏话或回忆玩笑“出差/合同/卖屁股”，只要未开始亲密仍属片头文戏）；',
-            '   ② 两场实战之间明确无性行为、无调教、持续 >=90秒 且台词全程无任何身体敏感部位/性刺激词的日常寒暄过场（<90秒喘息停顿直接忽略，只要段内出现“乳头/阴茎/小穴/潮吹/好湿/好硬/要射了”等色情台词即属实战，严禁划入 skipZones）；',
-            '   ③ 片尾彻底停止一切亲密与 NTR 冲突后的平淡收尾。',
-            '   自检：skipZones.reason 严禁出现“口交/深喉/调教/插入/潮吹/颜射/做爱/羞辱/便器”等实战或调教词（例如“精子便器/言语羞辱”属高能调教而非文戏）。'
+            '分类边界（宁缺毋滥，严禁靠文字猜动作烈度凑数）：',
+            'A. skipZones（最多 1 条，仅限片头“一键直达开干”，绝不标中段或片尾）：',
+            '   - 仅识别从片头 0s 起、尚未开始真实亲密/口交/抚摸前的纯日常对话与职场/校园铺垫（endSeconds 即“正式开干起点”）；',
+            '   - 若开场 45 秒内已切入亲密，或台词早早出现“乳头/阴茎/小穴/潮吹/好湿/要射了”等色情挑逗，直接填 []；',
+            '   - 严禁标注任何中段(seconds>60)或片尾区间进 skipZones！',
+            'B. highlights（0-6 条，仅收录两类铁证跳转点）：',
+            '   ① 评论实名点名/推荐的时间点（看过真实画面的观众认证）；',
+            '   ② 字幕台词铁证命中的具体玩法或用户性癖偏好（如口交/深喉、高张力 NTR 丈夫撞破/夫前犯、淫语羞辱、跳蛋/调教、舔肛、潮吹/求内射等；命中有几个给几个，无铁证可只给 1-3 条甚至 []）；',
+            '   ③ 若片尾存在丈夫回家/撞破等 NTR 终幕冲突，结尾 NTR 必占至少 1 个名额，绝不漏掉。'
         ].join('\n');
 
     const aiLang = I18n.getAiLanguageSpec();
     const schemaJsonExample = hasSub
-        ? '{ "highlights": [{ "seconds": 120, "endSeconds": 180, "subLine": 12, "confidence": "high", "tag": "标签", "reason": "18字内完整短句", "sources": ["crowd","comment","sub"], "score": 92 }], "skipZones": [{ "seconds": 0, "endSeconds": 90, "kind": "dialogue", "reason": "16字内纯文戏原因" }], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": 420, "note": "12字内短评" }], "brief": { "highlights": "看点1句话", "warnings": "基于上文highlights/skipZones的真实避坑1句话", "consensus": "口碑共识1句话" } }'
-        : '{ "highlights": [{ "seconds": 120, "endSeconds": 180, "confidence": "high", "tag": "标签", "reason": "18字内完整短句", "sources": ["comment"], "score": 92 }], "skipZones": [], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": null, "note": "12字内短评" }], "brief": { "highlights": "看点1句话", "warnings": "避坑1句话", "consensus": "口碑共识1句话" } }';
+        ? '{ "highlights": [{ "seconds": 430, "endSeconds": 510, "subLine": 12, "confidence": "high", "tag": "标签", "reason": "18字内完整短句", "sources": ["comment","sub"], "score": 92 }], "skipZones": [{ "seconds": 0, "endSeconds": 420, "kind": "dialogue", "reason": "16字内片头铺垫" }], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": 430, "note": "12字内短评" }], "brief": { "highlights": "真实卖点/状态1句话", "warnings": "劝退雷点与开场废话1句话", "consensus": "值不值得看口碑1句话" } }'
+        : '{ "highlights": [{ "seconds": 720, "endSeconds": 780, "confidence": "high", "tag": "标签", "reason": "18字内完整短句", "sources": ["comment"], "score": 92 }], "skipZones": [], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": null, "note": "12字内短评" }], "brief": { "highlights": "真实卖点1句话", "warnings": "劝退雷点1句话", "consensus": "值不值得看口碑1句话" } }';
 
     const messages = [
         {
             role: 'system',
             content: [
-                '<role>你是严谨的 AV 场景定位分析引擎，按信号真实强度帮用户定位高能节点并隔离纯平淡文戏，宁缺毋滥。</role>',
+                '<role>你是直白务实的 AV 场景定位分析引擎：帮用户 3 秒评论扫雷、一键跳过片头前戏直达开干，并按性癖偏好捞出铁证玩法节点，宁缺毋滥。</role>',
                 `<language>必须全程使用「${aiLang.promptName}」输出所有文字字段。</language>`,
                 '<rubric>',
                 effectiveVibes.length > 0
-                    ? `维度加权：优先围绕【${effectiveVibes.join('、')}】按高潮强度筛选；仅 score>=75 才收录。`
-                    : '强度标尺：按真实高潮强度(score 0-100)筛选，仅 score>=75 收录。',
+                    ? `性癖加权：优先精准匹配【${effectiveVibes.join('、')}】；仅 score>=75 且有铁证才收录。`
+                    : '铁证标尺：按评论实名推荐与字幕玩法铁证(score 0-100)收录，仅 score>=75 且有确凿依据才收录。',
                 actionVsPlainRubric,
                 '</rubric>',
                 '<grounding>',
                 groundingRule,
-                '反幻觉硬约束（含生理角色隔离）：1) 结合片名/标签定基调（纯口交禁脑补内射，仅含舔屁眼/舐肛时严禁脑补成“肛交/双穴插入”，无肛交标签禁写肛交）；2) 挑逗/否定句禁当已发生；3) 严禁把评论后半段的体位名称强套到前半段普通字幕上；4) 严格区分男女生理结构与施受角色（舔阴/舔小穴/阴蒂/湿润阴户是男方舔女方私处，绝禁写成“女方舔男方阴部/阴户”；口交/深喉/龟头/肉棒则是舔弄男方）；5) highlights 数量按真实高能密度自然浮动 0-8条，严禁拿前戏或普通对话凑数，且长片各幕核心实战均应各占名额。',
+                '反幻觉硬约束：1) 结合片名/标签定基调（纯口交禁脑补内射，仅含舔屁眼/舐肛禁脑补肛交/双穴，无肛交标签禁写肛交）；2) 挑逗/否定句禁当已发生；3) 严禁把评论后半段的体位名称强套到前半段普通字幕上；4) 严格区分男女生理结构与施受角色（舔阴/舔小穴/阴蒂/湿润阴户是男方舔女方私处，绝禁写成“女方舔男方阴部/阴户”；口交/深喉/龟头/肉棒则是舔弄男方）；5) highlights 仅输出 0-6 条铁证节点，严禁拿前戏或普通对话凑数。',
                 '</grounding>',
                 '<output_contract>',
-                '请严格按【先定位 highlights → 再划分 skipZones → 再标注 commentTags → 最后基于前三项客观总结 brief】的因果顺序输出合法 JSON（禁止 Markdown 围栏，禁止半截截断句子）：',
-                '1. highlights: 0-8条(tag用2-4字无斜杠，reason<=18字完整短句);',
-                '2. skipZones: 0-4条(kind="dialogue"表纯文戏、"pacing"表非色情过场，reason<=16字完整短句且不与highlights重叠);',
+                '请严格按【先判断片头 skipZones → 再定位铁证 highlights → 再标注 commentTags → 最后基于前三项客观总结 brief】的因果顺序输出合法 JSON（禁止 Markdown 围栏，禁止半截截断句子）：',
+                '1. highlights: 0-6条(tag用2-4字无斜杠，reason<=18字完整短句；绝禁把片头“前戏铺垫/职场对话/未开干”放进 highlights);',
+                '2. skipZones: 0-1条且仅限片头(seconds 必须为 0 或 <=60，kind="dialogue"，reason<=16字描述开场前戏铺垫且不与highlights重叠；只要片头>=45秒为日常/校园/职场闲聊铺垫就务必填入 skipZones，无明显开场前戏或无字幕时填 []);',
                 '3. commentTags: 最多8条(note<=12字，泛评 inferredSeconds 填 null);',
-                '4. brief: 必须与上面 highlights/skipZones 保持事实一致；禁用原始秒数（改用“前8分钟”等自然分钟表达），禁把开场时长夸大或把正常实战调教说成拖沓；brief.warnings 只能基于上文真实输出的 skipZones 归纳，严禁提及任何未列入上文 skipZones 的过场/文戏/换装/收尾时段（例如 skipZones 只有开场2分钟时，绝禁写成“前15分钟”或额外编造“中段/片尾过场”）。',
+                '4. brief: 3秒扫雷总结，必须与上面 highlights/skipZones 一致；禁用原始秒数；warnings 只能写实打实雷点（男优/颜值/打码/开头前戏时长等），严禁提及任何未在 skipZones 中出现的中段或片尾过场（skipZones 为空时绝禁凭空编造“前几分钟/中段过场”）。',
                 schemaJsonExample,
                 '</output_contract>'
             ].join('\n')
@@ -1425,7 +1181,6 @@ export async function buildHighlightGraphWithLlm({
                 built.metaText,
                 dur > 0 ? `总时长: ${Math.round(dur)}秒 (${formatMmSs(dur)})` : '',
                 vibePromptText,
-                `社区回放波峰: ${crowdPromptText}`,
                 '</work>',
                 built.compressedSub ? `<subtitles>\n${built.compressedSub}\n</subtitles>` : '<subtitles>(暂无字幕)</subtitles>',
                 altCompressed ? `<alt_subtitles label="副字幕交叉参考" title="${normalizeInlineText(altTitle).slice(0, 40) || '备选轨'}">\n${altCompressed}\n</alt_subtitles>` : '',
@@ -1464,10 +1219,6 @@ export async function buildHighlightGraphWithLlm({
             return dur > 0 ? Math.min(Math.floor(dur), n) : n;
         };
 
-        const crowdTsList = (Array.isArray(crowdPeaks) ? crowdPeaks : [])
-            .map((p) => Number(p?.seconds))
-            .filter((s) => Number.isFinite(s) && s >= 0);
-
         const rawHighlights = [];
         for (const item of Array.isArray(parsed.highlights) ? parsed.highlights : []) {
             const conf = String(item?.confidence || '').trim().toLowerCase();
@@ -1481,8 +1232,8 @@ export async function buildHighlightGraphWithLlm({
                     return '';
                 }).filter(Boolean)))
                 : [];
-            // 无字幕时禁止伪造 'sub' 来源高光
-            const sources = rawSources.filter((s) => (hasSub || s !== 'sub') && (hasCrowd || s !== 'crowd'));
+            // 停用低样本热度来源；无字幕时禁止伪造 'sub' 来源高光
+            const sources = rawSources.filter((s) => (hasSub || s !== 'sub') && s !== 'crowd');
             if (!hasSub && rawSources.includes('sub') && sources.length === 0) {
                 continue;
             }
@@ -1497,131 +1248,106 @@ export async function buildHighlightGraphWithLlm({
             if (fromSubLine !== null && subLineNum === 0 && rawItemSec !== null && Math.abs(rawItemSec - fromSubLine) > 180) {
                 fromSubLine = null;
             }
-            if (fromSubLine !== null && rawItemSec !== null && Math.abs(rawItemSec - fromSubLine) > 60 && (sources.includes('comment') || sources.includes('crowd'))) {
-                const anchored = commentTsList.some((cts) => Math.abs(cts - rawItemSec) <= 15)
-                    || crowdTsList.some((ps) => Math.abs(ps - rawItemSec) <= 15);
+            if (fromSubLine !== null && rawItemSec !== null && Math.abs(rawItemSec - fromSubLine) > 60 && sources.includes('comment')) {
+                const anchored = commentTsList.some((cts) => Math.abs(cts - rawItemSec) <= 15);
                 if (anchored) fromSubLine = null;
             }
             const sec = fromSubLine !== null ? clampSec(fromSubLine) : rawItemSec;
             if (sec === null) continue;
-            // 无字幕时，高光必须有真实评论时间戳或真实热度波峰支撑（<= 120s 容差），严禁凭剧情简介脑补时间点
+            // 无字幕时，高光必须有真实评论时间戳支撑（<= 120s 容差）；有字幕仅 sub 来源时，时间不得早于首条字幕前 10s
             if (!hasSub) {
                 const backedByComment = commentTsList.some((cts) => Math.abs(cts - sec) <= 120);
-                const backedByCrowd = hasCrowd && crowdTsList.some((ps) => Math.abs(ps - sec) <= 120);
-                if (!backedByComment && !backedByCrowd) continue;
+                if (!backedByComment) continue;
+            } else if (!sources.includes('comment') && effectiveCues.length > 0) {
+                const firstCueStart = Number(effectiveCues[0]?.start);
+                if (Number.isFinite(firstCueStart) && sec < firstCueStart - 10) continue;
             }
             const tagAndReason = `${item?.tag || ''}${item?.reason || ''}`;
             const isActionOrNtrClimax = /(?:口交|深喉|口爆|颜射|内射|潮吹|插入|高潮|NTR|ntr|当面|撞破|无视丈夫|偷情)/.test(tagAndReason);
-            if (dur >= 600 && sec >= dur - 90 && !sources.includes('comment') && !sources.includes('crowd') && !isActionOrNtrClimax && /(?:结局|片尾|收尾|尾声|定格)/.test(tagAndReason)) {
+            if (/未开干|纯对话|纯文戏|纯铺垫/.test(tagAndReason) || (!isActionOrNtrClimax && /前戏铺垫|职场对话|日常寒暄/.test(tagAndReason))) {
+                continue;
+            }
+            if (dur >= 600 && sec >= dur - 90 && !sources.includes('comment') && !isActionOrNtrClimax && /(?:结局|片尾|收尾|尾声|定格)/.test(tagAndReason)) {
                 continue;
             }
             const endSecRaw = clampSec(item?.endSeconds);
             const endSeconds = (endSecRaw !== null && endSecRaw > sec && (endSecRaw - sec) <= 1800) ? endSecRaw : null;
             const tag = normalizeInlineText(item?.tag || '').slice(0, 6).replace(/[/|、]+$/, '') || '高能';
             let reason = trimSentence(item?.reason || '', 42);
-            if (/(?:舔阴|舔陰|阴户|小穴|阴蒂|陰戶|陰蒂)/.test(tag + reason) && /男方(?:的)?(?:阴部|阴户|小穴|阴蒂|私处|下体)/.test(reason)) {
+            if (/(?:舔阴|舔陰|舔穴|阴户|小穴|阴蒂|陰戶|陰蒂)/.test(tag + reason) && /(?:男方|男生|男性|男子)(?:的)?(?:阴部|阴户|小穴|阴蒂|私处|下体)/.test(reason)) {
+                const toMale = { '女方': '男方', '女生': '男生', '女性': '男性', '女子': '男子', '她': '他' };
+                const toFemale = { '男方': '女方', '男生': '女生', '男性': '女性', '男子': '女子' };
                 reason = reason
-                    .replace(/女方([^。；，]*?)男方(?:的)?(阴部|阴户|小穴|阴蒂|私处|下体)/g, '男方$1女方$2')
-                    .replace(/男方(?:的)?(阴户|小穴|阴蒂|阴部|私处)/g, '女方$1');
+                    .replace(/(女方|女生|女性|女子|她)([^。；，]*?)(男方|男生|男性|男子)(?:的)?(阴部|阴户|小穴|阴蒂|私处|下体)/g, (_, subF, mid, subM, organ) => `${toMale[subF] || '男方'}${mid}${toFemale[subM] || '女方'}${organ}`)
+                    .replace(/(男方|男生|男性|男子)(?:的)?(阴户|小穴|阴蒂|阴部|私处|下体)/g, (_, subM, organ) => `${toFemale[subM] || '女方'}${organ}`);
             }
             const score = Math.max(1, Math.min(100, Math.round(Number(item?.score) || 80)));
             if (score < 50) continue;
             rawHighlights.push({ seconds: sec, endSeconds, tag, reason, sources, score });
         }
-        // 邻近 40 秒内去重合并；若去重后超过 8 条且片长 >= 30 分钟，则按三幕各优先保留高分名额后再按全局高分补齐至 8 条
+        // 邻近 40 秒内去重合并，保留高分铁证跳转点（宁缺毋滥，上限 6 条）
         rawHighlights.sort((a, b) => b.score - a.score);
         const dedupedHighlights = [];
         for (const h of rawHighlights) {
             if (dedupedHighlights.some((kept) => Math.abs(kept.seconds - h.seconds) < 40)) continue;
             dedupedHighlights.push(h);
         }
-        let highlights = [];
-        if (dedupedHighlights.length > 8 && dur >= 1800) {
-            const actBounds = [dur / 3, (dur * 2) / 3];
-            const picked = new Set();
-            for (let actIdx = 0; actIdx < 3; actIdx++) {
-                const actStart = actIdx === 0 ? 0 : actBounds[actIdx - 1];
-                const actEnd = actIdx < 2 ? actBounds[actIdx] : Infinity;
-                let actQuota = 0;
-                for (const h of dedupedHighlights) {
-                    if (h.seconds >= actStart && h.seconds < actEnd) {
-                        picked.add(h);
-                        actQuota += 1;
-                        if (actQuota >= 2) break;
-                    }
-                }
-            }
-            for (const h of dedupedHighlights) {
-                if (picked.size >= 8) break;
-                picked.add(h);
-            }
-            highlights = Array.from(picked).slice(0, 8);
-        } else {
-            highlights = dedupedHighlights.slice(0, 8);
-        }
-        highlights.sort((a, b) => a.seconds - b.seconds);
+        const highlights = dedupedHighlights.slice(0, 6).sort((a, b) => a.seconds - b.seconds);
 
         const skipZones = [];
         const droppedActionSkipZones = [];
-        // 无高可信字幕时：既无时间点评论支撑又无文本依据时严禁脑补任何 skipZones；即便有波峰/评论，也严禁猜测片尾区间（避免把 NTR 结局高潮误标为片尾文戏）
-        const canAcceptNoSubSkip = commentTsList.length > 0;
+        // 聚焦「一键直达开干」：仅允许有高可信字幕时标注 1 条片头纯铺垫区间（seconds<=60，归一化从 0 起），彻底丢弃一切中段/片尾跳过区间
         const SKIP_ACTION_NOISE_RE = /(?:口交|深喉|调教|抽插|插入|做爱|性爱|性交|潮吹|颜射|内射|高潮|轮奸|串刺|吞精|口爆|羞辱|便器)/;
         const EROTIC_CUE_IN_SKIP_RE = /(?:乳头|乳頭|奶头|奶頭|阴茎|陰莖|肉棒|鸡巴|雞巴|龟头|龜頭|小穴|骚穴|騷穴|阴户|陰戶|阴蒂|陰蒂|淫水|爱液|愛液|潮吹|颜射|顏射|内射|內射|射精|要射了|快要射了|不行射了|射出来|射出來|勃起|深喉|口交|插进来|插進來|用力插|高潮了|好爽|好湿|好濕|好硬|好紧|好緊|舔鸡巴|舔老二|玩弄老二)/;
-        for (const z of (hasSub || canAcceptNoSubSkip) && Array.isArray(parsed.skipZones) ? parsed.skipZones : []) {
-            const sec = clampSec(z?.seconds);
-            if (sec === null) continue;
+        for (const z of Array.isArray(parsed.skipZones) ? parsed.skipZones : []) {
+            const rawStart = clampSec(z?.seconds);
+            if (rawStart === null) continue;
             let endRaw = clampSec(z?.endSeconds);
-            if (endRaw === null || endRaw <= sec) continue;
-            const minWidth = sec > 60 ? 90 : 15;
-            if ((endRaw - sec) < minWidth) continue;
-            if (dur > 0 && sec >= Math.floor(dur) - 15) continue;
-            if (!hasSub) {
-                if (Array.isArray(z?.sources) && z.sources.includes('inferred')) continue;
-                if ((endRaw - sec) < 300) continue;
-                if (dur >= 600 && endRaw >= Math.floor(dur) - 600) continue;
+            if (endRaw === null || endRaw <= rawStart) continue;
+            if (!hasSub || skipZones.length >= 1 || rawStart > 60) {
+                droppedActionSkipZones.push({ seconds: rawStart, endSeconds: endRaw });
+                continue;
             }
+            const sec = rawStart <= 30 ? 0 : rawStart;
+            if (dur > 0 && endRaw >= Math.floor(dur) - 60) continue;
             const reason = trimSentence(z?.reason || '', 32);
-            if (!reason || /(?:字幕|L\d+|跳跃|推测|若无)/i.test(reason)) continue;
-            // 严禁把正在口交/深喉/调教/插入/羞辱的实战段以“节奏拖沓/过渡/铺垫”误标入 skipZones
+            if (!reason || /(?:字幕|L\d+|跳跃|推测|若无)/i.test(reason)) {
+                droppedActionSkipZones.push({ seconds: sec, endSeconds: endRaw });
+                continue;
+            }
+            // 严禁把正在口交/深喉/调教/插入/羞辱的实战段误标入 skipZones
             if (SKIP_ACTION_NOISE_RE.test(reason)) {
                 droppedActionSkipZones.push({ seconds: sec, endSeconds: endRaw });
                 continue;
             }
-            // 原字幕物理交叉核查：skipZone 内若实际出现色情部位/实战爆发台词，开场段截断至爆发前 10s，中段实战错标直接丢弃
-            if (hasSub && Array.isArray(effectiveCues) && effectiveCues.length > 0) {
+            // 原字幕物理交叉核查：若片头区间内出现色情/实战爆发词，自动截断至爆发前 10s
+            if (Array.isArray(effectiveCues) && effectiveCues.length > 0) {
                 const eroticHits = effectiveCues.filter((c) => {
                     const cs = Number(c?.start);
                     const ce = Number(c?.end);
                     if (!Number.isFinite(cs)) return false;
+                    const cueText = String(c?.text || '').trim();
+                    // 忽略片头前 30s 括号剧名/简介花字条（如 "(小恶魔...玩弄老二"），避免误伤真实课堂/日常铺垫
+                    if (cs < 30 && /^[(（]/.test(cueText)) return false;
                     const cEnd = Number.isFinite(ce) && ce > cs ? ce : cs + 4;
-                    return cs <= endRaw + 5 && cEnd >= sec - 5 && EROTIC_CUE_IN_SKIP_RE.test(String(c?.text || ''));
+                    return cs <= endRaw + 5 && cEnd >= sec - 5 && EROTIC_CUE_IN_SKIP_RE.test(cueText);
                 });
                 if (eroticHits.length > 0) {
-                    if (sec > 60) {
-                        droppedActionSkipZones.push({ seconds: sec, endSeconds: endRaw });
-                        continue;
-                    }
                     const firstEroticStart = Math.min(...eroticHits.map((c) => Number(c.start)));
                     endRaw = Math.floor(firstEroticStart) - 10;
-                    if ((endRaw - sec) < minWidth) {
-                        droppedActionSkipZones.push({ seconds: sec, endSeconds: clampSec(z?.endSeconds) || endRaw });
-                        continue;
-                    }
                 }
+            }
+            if ((endRaw - sec) < 30) {
+                droppedActionSkipZones.push({ seconds: sec, endSeconds: clampSec(z?.endSeconds) || endRaw });
+                continue;
             }
             const overlapsHighlight = highlights.some((h) => {
                 const hEnd = h.endSeconds || (h.seconds + 30);
                 return h.seconds <= endRaw + 20 && hEnd >= sec - 20;
             });
             if (overlapsHighlight) continue;
-            const rawKind = String(z?.kind || '').trim().toLowerCase();
-            const kind = (rawKind === 'dialogue' || /文戏|对话|对白|铺垫|剧情|寒暄|日常|独白/.test(reason))
-                ? 'dialogue'
-                : 'pacing';
-            skipZones.push({ seconds: sec, endSeconds: endRaw, kind, reason });
-            if (skipZones.length >= 4) break;
+            skipZones.push({ seconds: sec, endSeconds: endRaw, kind: 'dialogue', reason });
         }
-        skipZones.sort((a, b) => a.seconds - b.seconds);
 
         const normalizeSentiment = (rawSent) => {
             const s = String(rawSent || '').trim().toLowerCase();
@@ -1645,7 +1371,7 @@ export async function buildHighlightGraphWithLlm({
                         inferredSeconds = clampSec(target.resolvedTs[0].seconds);
                     }
                 }
-            } else if ((!hasSub && !hasCrowd) || (inferredSeconds !== null && inferredSeconds <= 5)) {
+            } else if (!hasSub || (inferredSeconds !== null && inferredSeconds <= 5)) {
                 inferredSeconds = null;
             }
             const note = trimSentence(ct?.note || '', 18);

@@ -18,8 +18,7 @@ import {
     ICON_STAR,
     ICON_STAR_FILLED,
     ICON_SLIDERS,
-    ICON_LYRICS,
-    ICON_SPARKLES
+    ICON_LYRICS
 } from '../../constants/icons.js';
 import { UISurfaceMachine, SURFACE_TYPES } from '../state/UISurfaceMachine.js';
 import { SubtitleEngine } from './SubtitleEngine.js';
@@ -39,9 +38,6 @@ import {
     buildHighlightedCueFragment,
     findHighlightRanges
 } from './SubtitlePlotAnalyzer.js';
-import { LlmService } from '../../services/LlmService.js';
-import { analyzeSubtitleChaptersWithLlm, compressCuesForLlm, getCachedSubtitleChapters } from '../../services/LlmTasks.js';
-import { AvMetadataService } from '../../services/AvMetadataService.js';
 import { AiDebugLogger } from '../../services/AiDebugLogger.js';
 
 const FONT_SIZES = ['small', 'medium', 'large'];
@@ -293,7 +289,6 @@ export class SubtitleManager {
         this.lyricsCountEl = null;
         this.lyricsAnchorsBar = null;
         this.lyricsFilterBtn = null;
-        this.lyricsAiBtn = null;
         this._lyricsFollow = true;
         this._lyricsAutoScrollUntil = 0;
         this._lyricIndex = -1;
@@ -301,8 +296,6 @@ export class SubtitleManager {
         this._visitedCues = new Set();
         this._suppressRowClickUntil = 0;
         this._plotAnalysis = null;
-        this._aiChapters = [];
-        this._aiAnalyzing = false;
         this._lyricsOnlyHighlights = false;
 
         this._lastRenderedText = '';
@@ -420,7 +413,6 @@ export class SubtitleManager {
         this.activeItem = null;
         this.onlineResults = [];
         this._plotAnalysis = null;
-        this._aiChapters = [];
         this._altTrackForLlm = null;
         this._lyricsOnlyHighlights = false;
         this.bundle = { code: next, activeId: '', favoriteId: '', items: [], updatedAt: 0 };
@@ -853,7 +845,6 @@ export class SubtitleManager {
         this.activeItem = prepared;
         this.bundle.activeId = prepared.id;
         this._plotAnalysis = null;
-        this._aiChapters = [];
         this._lyricsOnlyHighlights = false;
         this._lastRenderedText = '__dirty__';
         this._updateSetting('subtitleEnabled', true);
@@ -1496,24 +1487,10 @@ export class SubtitleManager {
         filterBtn.textContent = text('subtitlePlotFilter', '看点');
         filterBtn.addEventListener('click', () => this._toggleLyricsHighlightFilter());
 
-        const aiBtn = document.createElement('button');
-        aiBtn.type = 'button';
-        aiBtn.className = 'mp-sub-ai-btn is-hidden';
-        aiBtn.innerHTML = `${ICON_SPARKLES}<span>${text('subtitleAiChapters', 'AI 分幕')}</span>`;
-        aiBtn.addEventListener('click', () => this._runAiChapters());
-
-        const aiRefreshBtn = document.createElement('button');
-        aiRefreshBtn.type = 'button';
-        aiRefreshBtn.className = 'mp-sub-ai-refresh-btn is-hidden';
-        aiRefreshBtn.innerHTML = ICON_REFRESH;
-        aiRefreshBtn.title = '强制重新分幕（忽略缓存）';
-        aiRefreshBtn.setAttribute('aria-label', '强制重新分幕');
-        aiRefreshBtn.addEventListener('click', () => this._runAiChapters({ forceRefresh: true }));
-
         const count = document.createElement('span');
         count.className = 'tm-subtitle-lyrics-count';
 
-        head.append(backBtn, title, filterBtn, aiBtn, aiRefreshBtn, count);
+        head.append(backBtn, title, filterBtn, count);
 
         const anchorsBar = document.createElement('div');
         anchorsBar.className = 'mp-sub-anchors-bar is-hidden';
@@ -1543,8 +1520,6 @@ export class SubtitleManager {
         this.lyricsCountEl = count;
         this.lyricsAnchorsBar = anchorsBar;
         this.lyricsFilterBtn = filterBtn;
-        this.lyricsAiBtn = aiBtn;
-        this.lyricsAiRefreshBtn = aiRefreshBtn;
         return view;
     }
 
@@ -1601,7 +1576,6 @@ export class SubtitleManager {
         this._visitedCues = new Set();
         this._lyricsOnlyHighlights = false;
         this._renderLyrics();
-        this._loadCachedAiChapters();
         this.listEl?.classList.add('is-hidden');
         this.lyricsView.classList.remove('is-hidden');
         this._syncLyricHighlight({ force: true });
@@ -1619,7 +1593,7 @@ export class SubtitleManager {
         this.lyricsFilterBtn?.classList.toggle('is-active', this._lyricsOnlyHighlights);
         const highlights = this._plotAnalysis?.highlightCueIndices;
         const anchorIndices = new Set(
-            (this._aiChapters?.length ? this._aiChapters : this._plotAnalysis?.anchors || [])
+            (this._plotAnalysis?.anchors || [])
                 .map((a) => a.cueIndex)
                 .filter((i) => Number.isInteger(i) && i >= 0)
         );
@@ -1636,17 +1610,7 @@ export class SubtitleManager {
     _renderAnchorsBar() {
         const bar = this.lyricsAnchorsBar;
         if (!bar) return;
-        const aiList = Array.isArray(this._aiChapters) ? this._aiChapters : [];
-        const localList = this._plotAnalysis?.available ? this._plotAnalysis.anchors : [];
-        const activeList = aiList.length
-            ? aiList.map((ch) => ({
-                  start: Number(ch.seconds) || 0,
-                  cueIndex: this._resolveAnchorIndex(Number(ch.seconds) || 0),
-                  tag: ch.tag || '看点',
-                  preview: ch.headline || '',
-                  source: 'ai'
-              }))
-            : localList;
+        const activeList = this._plotAnalysis?.available ? this._plotAnalysis.anchors : [];
 
         if (!activeList.length) {
             bar.classList.add('is-hidden');
@@ -1657,7 +1621,7 @@ export class SubtitleManager {
         const pills = activeList.map((anchor) => {
             const pill = document.createElement('button');
             pill.type = 'button';
-            pill.className = `mp-sub-anchor-pill${anchor.source === 'ai' ? ' is-ai' : ''}`;
+            pill.className = 'mp-sub-anchor-pill';
             if (anchor.preview) pill.title = anchor.preview;
 
             const ts = document.createElement('span');
@@ -1685,28 +1649,6 @@ export class SubtitleManager {
 
         bar.replaceChildren(...pills);
         bar.classList.remove('is-hidden');
-        this.lyricsAiRefreshBtn?.classList.toggle(
-            'is-hidden',
-            !(LlmService.isFeatureEnabled('featureSubChapters') && aiList.length > 0)
-        );
-    }
-
-    async _loadCachedAiChapters() {
-        if (!this.avcode || !this.cues.length || !LlmService.isFeatureEnabled('featureSubChapters')) return;
-        const targetCode = this.avcode;
-        try {
-            const metadata = AvMetadataService.getCachedOrDom(targetCode);
-            const cached = await getCachedSubtitleChapters({
-                avcode: targetCode,
-                cues: this.cues,
-                subtitleQuality: this.getSubtitleQuality(),
-                metadata
-            });
-            if (this.avcode !== targetCode || !cached?.hit || !Array.isArray(cached.chapters)) return;
-            this._aiChapters = cached.chapters;
-            this._renderAnchorsBar();
-            this._syncAnchorCueRows();
-        } catch (_) {}
     }
 
     /** 获取当前已挂载字幕的质量评估结果 */
@@ -1719,57 +1661,9 @@ export class SubtitleManager {
         return quality;
     }
 
-    async _runAiChapters({ forceRefresh = false } = {}) {
-        if (this._aiAnalyzing || !this.cues.length) return;
-        if (!LlmService.isFeatureEnabled('featureSubChapters')) {
-            Toast('请先在设置中启用 AI 服务与字幕分幕', 2400, 'info');
-            return;
-        }
-        this._aiAnalyzing = true;
-        this.lyricsAiBtn?.classList.add('is-loading');
-        if (this.lyricsAiRefreshBtn) this.lyricsAiRefreshBtn.disabled = true;
-        try {
-            const metadata = await AvMetadataService.getMetadata(this.avcode).catch(() => null);
-            const altTrack = this.getAltTrackForLlm();
-            const res = await analyzeSubtitleChaptersWithLlm({
-                avcode: this.avcode,
-                cues: this.cues,
-                subtitleQuality: this.getSubtitleQuality(),
-                altCues: altTrack?.cues || null,
-                altTitle: altTrack?.title || '',
-                title: this.activeItem?.title || '',
-                metadata,
-                forceRefresh
-            });
-            if (res && res.ok && Array.isArray(res.chapters) && res.chapters.length) {
-                this._aiChapters = res.chapters;
-                this._renderAnchorsBar();
-                this._syncAnchorCueRows();
-                Toast(res.fromCache ? '已读取 AI 分幕缓存' : `已提炼 ${res.chapters.length} 个剧情分幕`, 2000, 'success');
-            } else {
-                Toast(res?.error || 'AI 分幕未返回结果，已保留本地看点', 2600, 'info');
-            }
-        } catch (err) {
-            Toast(LlmService.redactSecrets(err?.message || 'AI 分析失败'), 2400, 'error');
-        } finally {
-            this._aiAnalyzing = false;
-            this.lyricsAiBtn?.classList.remove('is-loading');
-            if (this.lyricsAiRefreshBtn) this.lyricsAiRefreshBtn.disabled = false;
-        }
-    }
-
-    refreshAiAvailability() {
-        const enabled = LlmService.isFeatureEnabled('featureSubChapters');
-        this.lyricsAiBtn?.classList.toggle('is-hidden', !enabled);
-        this.lyricsAiRefreshBtn?.classList.toggle('is-hidden', !(enabled && this._aiChapters?.length));
-        if (enabled && this.cues.length && !this._aiChapters?.length) {
-            this._loadCachedAiChapters();
-        }
-    }
-
     _syncAnchorCueRows() {
         const anchorIndices = new Set(
-            (this._aiChapters?.length ? this._aiChapters : this._plotAnalysis?.anchors || [])
+            (this._plotAnalysis?.anchors || [])
                 .map((a) => (Number.isInteger(a.cueIndex) ? a.cueIndex : this._resolveAnchorIndex(Number(a.seconds) || 0)))
                 .filter((i) => Number.isInteger(i) && i >= 0)
         );
@@ -1813,11 +1707,10 @@ export class SubtitleManager {
 
         this.lyricsFilterBtn?.classList.toggle('is-hidden', !hasHighlights);
         this.lyricsFilterBtn?.classList.toggle('is-active', Boolean(this._lyricsOnlyHighlights && hasHighlights));
-        this.lyricsAiBtn?.classList.toggle('is-hidden', !LlmService.isFeatureEnabled('featureSubChapters'));
 
         const displayMode = this.settings.subtitleDisplayMode || 'primary';
         const anchorIndices = new Set(
-            (this._aiChapters?.length ? this._aiChapters : plotAnalysis.anchors || [])
+            (plotAnalysis.anchors || [])
                 .map((a) => (Number.isInteger(a.cueIndex) ? a.cueIndex : this._resolveAnchorIndex(Number(a.seconds) || 0)))
                 .filter((i) => Number.isInteger(i) && i >= 0)
         );

@@ -22,7 +22,7 @@ import {
 import { SubtitleRepository } from '../player/subtitles/SubtitleRepository.js';
 import { AvMetadataService } from './AvMetadataService.js';
 import { LlmService } from './LlmService.js';
-import { buildHighlightGraphWithLlm, analyzeSubtitleChaptersWithLlm } from './LlmTasks.js';
+import { buildHighlightGraphWithLlm, summarizeCommentsWithLlm } from './LlmTasks.js';
 import { AiDebugLogger } from './AiDebugLogger.js';
 
 export const BATCH_CODES_STORAGE_KEY = 'mp_ai_batch_test_codes';
@@ -382,7 +382,6 @@ export class AiBatchTestRunner {
                 const altTitle = subRes?.altTrack?.title || '';
 
                 let hlOutcome = 'llm_disabled';
-                let subChOutcome = 'llm_disabled';
 
                 if (llmEnabled && !abortRequested) {
                     const hl = await buildHighlightGraphWithLlm({
@@ -402,22 +401,15 @@ export class AiBatchTestRunner {
                         ? `ok(${hl.graph?.highlights?.length ?? 0})`
                         : (hl.skipped ? `skip:${hl.error}` : `err:${hl.error}`);
 
-                    if (cues.length > 0 && !abortRequested) {
-                        const ch = await analyzeSubtitleChaptersWithLlm({
+                    if (hl.skipped && comments.length > 0 && !abortRequested) {
+                        const briefRes = await summarizeCommentsWithLlm({
                             avcode: code,
-                            cues,
-                            subtitleQuality,
-                            altCues,
-                            altTitle,
-                            title: metaRes?.title || '',
+                            comments,
+                            videoDuration: estDuration,
                             metadata: metaRes,
                             forceRefresh: forceFresh
-                        }).catch((err) => ({ ok: false, error: err?.message || 'CH_ERR' }));
-                        subChOutcome = ch.ok
-                            ? `ok(${ch.chapters?.length ?? 0})`
-                            : (ch.skipped ? `skip:${ch.error}` : `err:${ch.error}`);
-                    } else {
-                        subChOutcome = 'no_sub';
+                        }).catch((err) => ({ ok: false, error: err?.message || 'BRIEF_ERR' }));
+                        hlOutcome = briefRes.ok ? 'brief_ok' : `brief_err:${briefRes.error || 'unknown'}`;
                     }
                 }
 
@@ -430,7 +422,6 @@ export class AiBatchTestRunner {
                     subSqi: subtitleQuality?.sqi ?? null,
                     commentsCount: comments.length,
                     hlOutcome,
-                    subChOutcome,
                     uploadedOk: Boolean(upload?.ok),
                     uploadPath: upload?.path || '',
                     uploadError: upload?.error || upload?.reason || ''

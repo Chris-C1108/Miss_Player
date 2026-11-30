@@ -74,7 +74,6 @@ const { SyncManager } = await import('../src/sync/SyncManager.js');
 
 const {
     compressCuesForLlm,
-    analyzeSubtitleChaptersWithLlm,
     summarizeCommentsWithLlm,
     getCachedCommentBrief,
     autoTagMarkerWithLlm,
@@ -331,9 +330,9 @@ describe('Phase 3: Secret Redaction, Refusal Detection, JSON Parsing & Connectio
                 statusText: 'OK',
                 responseHeaders: 'Content-Type: application/json\r\n',
                 responseText: JSON.stringify({
-                    sub_chapters: {
+                    comment_brief: {
                         hash,
-                        data: { summary: '远端同步概览', chapters: [{ seconds: 10, tag: '开场', headline: '对话开始' }] },
+                        data: { highlights: '远端同步卖点', warnings: '暂无明显雷点', consensus: '口碑不错', timestamps: [] },
                         updatedAt: 1700000000000
                     }
                 }),
@@ -341,10 +340,10 @@ describe('Phase 3: Secret Redaction, Refusal Detection, JSON Parsing & Connectio
             });
         };
 
-        const hit = await LlmCache.getCached('ssis-888', 'sub_chapters', hash);
+        const hit = await LlmCache.getCached('ssis-888', 'comment_brief', hash);
         assert.equal(hit.hit, true);
         assert.equal(hit.source, 'webdav');
-        assert.equal(hit.data.summary, '远端同步概览');
+        assert.equal(hit.data.highlights, '远端同步卖点');
     });
 
     it('testConnection supports /models 200, 404 fallback to chat ping, 401 failure, and network failure', async () => {
@@ -550,82 +549,6 @@ describe('Phase 3: LlmTasks Prompts, Compression, Caching & Validation', () => {
         assert.ok(sampled.length <= 420);
         assert.ok(sampled.includes('[00:00] 第000句'));
         assert.ok(sampled.includes('第119句'));
-    });
-
-    it('analyzeSubtitleChaptersWithLlm parses & clamps chapters, hits cache on second call, and handles refusal', async () => {
-        const cues = [
-            { start: 10, end: 15, text: '开场寒暄' },
-            { start: 120, end: 130, text: '情绪逐渐升温' },
-            { start: 290, end: 300, text: '故事迎来看点高潮' }
-        ];
-
-        mockGmResponder = (opts) => {
-            opts.onload({
-                status: 200,
-                responseText: JSON.stringify({
-                    choices: [{
-                        message: {
-                            content: '<think>分析一下</think>\n```json\n' + JSON.stringify({
-                                summary: '主角情感从克制到爆发的完整过程',
-                                chapters: [
-                                    { seconds: 9999, tag: '超长节点标签裁剪', headline: '结尾情绪收束与余韵描述很长超过二十八个字符的话会被安全截断掉' },
-                                    { seconds: -12, tag: '开场', headline: '初遇对话铺垫' },
-                                    { seconds: 125, tag: '转折', headline: '情绪迅速推进' }
-                                ]
-                            }) + '\n```'
-                        }
-                    }]
-                }),
-                finalUrl: opts.url
-            });
-        };
-
-        const first = await analyzeSubtitleChaptersWithLlm({
-            avcode: 'ssis-001',
-            cues,
-            title: '测试影片'
-        });
-        assert.equal(first.ok, true);
-        assert.equal(first.fromCache, false);
-        assert.equal(first.chapters.length, 3);
-        assert.equal(first.chapters[0].seconds, 0);
-        assert.equal(first.chapters[1].seconds, 125);
-        assert.equal(first.chapters[2].seconds, 300);
-        assert.ok(first.chapters[2].tag.length <= 6);
-        assert.ok(first.chapters[2].headline.length <= 28);
-        assert.equal(gmCallLog.length, 1);
-
-        // Second call must hit cache (0 additional network calls)
-        const second = await analyzeSubtitleChaptersWithLlm({
-            avcode: 'SSIS-001',
-            cues,
-            title: '测试影片'
-        });
-        assert.equal(second.ok, true);
-        assert.equal(second.fromCache, true);
-        assert.deepEqual(second.chapters, first.chapters);
-        assert.equal(gmCallLog.length, 1);
-
-        // Refusal handling on forceRefresh
-        mockGmResponder = (opts) => {
-            opts.onload({
-                status: 200,
-                responseText: JSON.stringify({
-                    choices: [{
-                        message: { content: '作为AI，我无法处理此类请求。' }
-                    }]
-                }),
-                finalUrl: opts.url
-            });
-        };
-        const refused = await analyzeSubtitleChaptersWithLlm({
-            avcode: 'SSIS-001',
-            cues,
-            forceRefresh: true
-        });
-        assert.equal(refused.ok, false);
-        assert.equal(refused.refused, true);
-        assert.equal(refused.error, '模型安全策略拒绝解析');
     });
 
     it('summarizeCommentsWithLlm deduplicates, prioritizes timestamped comments, and returns structured brief', async () => {
@@ -981,11 +904,15 @@ describe('Phase 3: S2AiSectionBuilder UI & Compliance Guards', () => {
             assert.equal(toastLog.at(-1)?.msg, '接口连通正常');
             assert.equal(toastLog.at(-1)?.type, 'success');
 
-            // Toggle feature switches & verify LlmService.isFeatureEnabled
-            LlmService.saveConfig({ enabled: true, baseUrl: 'https://apihub.agnes-ai.com/v1', model: 'agnes-3.0-flash', featureSubChapters: false });
-            assert.equal(LlmService.isFeatureEnabled('featureSubChapters'), false);
+            // Merged guide switch ("AI 选片导览") & removed "AI 智能分幕与总结"
+            const rowTitles = card.querySelectorAll('.mp-s2-row-title').map((el) => el.textContent);
+            assert.ok(rowTitles.includes('AI 选片导览'));
+            assert.equal(rowTitles.some((t) => /分幕/.test(t)), false);
+            LlmService.saveConfig({ enabled: true, baseUrl: 'https://apihub.agnes-ai.com/v1', model: 'agnes-3.0-flash', featureCommentBrief: false, featureHighlightFusion: false });
+            assert.equal(LlmService.isFeatureEnabled('featureCommentBrief'), false);
+            assert.equal(LlmService.isFeatureEnabled('featureHighlightFusion'), false);
+            LlmService.saveConfig({ featureCommentBrief: true, featureHighlightFusion: true });
             assert.equal(LlmService.isFeatureEnabled('featureCommentBrief'), true);
-            LlmService.saveConfig({ featureSubChapters: true });
 
             // Failure test updates pill to err and shows error toast
             mockGmResponder = (opts) => {

@@ -3345,7 +3345,7 @@ export class CommentPanel {
             subtitleQuality: subMgr?.getSubtitleQuality?.() || null,
             altCues: Array.isArray(altTrack?.cues) ? altTrack.cues : null,
             altTitle: altTrack?.title || '',
-            crowdPeaks: heatmapMgr?.getCrowdPeaks?.(6) || [],
+            crowdPeaks: [],
             videoDuration: dur || 0,
             vibeTags: Array.isArray(cfg?.vibeTags) ? cfg.vibeTags : [],
             heatmapMgr
@@ -3418,7 +3418,7 @@ export class CommentPanel {
         const isActive = this.activeCommentSource === 'ai';
         return `
             <div id="tm-comment-section-ai" class="tm-comment-section ${isActive ? 'is-active-source' : 'is-hidden-source'}" data-site="ai">
-                <div class="tm-comment-section-hdr"><span class="tm-comment-section-title">AI 简报</span></div>
+                <div class="tm-comment-section-hdr"><span class="tm-comment-section-title">AI 选片导览</span></div>
                 <div class="tm-comment-section-body mp-ai-screen-body"></div>
             </div>
         `;
@@ -3585,7 +3585,7 @@ export class CommentPanel {
             }
             const comments = this._collectAllLoadedComments();
             const ctx = this._collectHighlightFusionContext();
-            if (!comments.length && !ctx.cues.length && !ctx.crowdPeaks.length) {
+            if (!comments.length && !ctx.cues.length) {
                 this._aiBriefError = '暂无可供分析的评论或字幕内容';
                 Toast(this._aiBriefError, 2000, 'info');
                 return;
@@ -3606,7 +3606,7 @@ export class CommentPanel {
                     altCues: ctx.altCues,
                     altTitle: ctx.altTitle,
                     comments,
-                    crowdPeaks: ctx.crowdPeaks,
+                    crowdPeaks: [],
                     videoDuration: ctx.videoDuration,
                     vibeTags: ctx.vibeTags,
                     metadata,
@@ -3617,7 +3617,7 @@ export class CommentPanel {
                     this._renderAiBriefCard(fusionRes.graph.brief, fusionRes.graph, { subtitlePendingUpgrade });
                     return;
                 }
-                if (fusionRes?.skipped) {
+                if (fusionRes?.skipped && !comments.length) {
                     this._aiBriefError = fusionRes.error || '可用定位线索不足，已跳过 AI 分析以避免幻觉';
                     return;
                 }
@@ -3692,7 +3692,7 @@ export class CommentPanel {
             loadingCard.className = 'mp-ai-brief-card mp-ai-screen-empty';
             const msg = document.createElement('div');
             msg.className = 'mp-ai-screen-loading-text';
-            msg.textContent = '正在等待评论/字幕就绪并生成多模态 AI 简报…';
+            msg.textContent = '正在汇总评论与字幕，生成选片导览…';
             loadingCard.appendChild(msg);
             bodyEl.replaceChildren(statusBar, loadingCard);
             return;
@@ -3704,11 +3704,11 @@ export class CommentPanel {
             emptyCard.className = 'mp-ai-brief-card mp-ai-screen-empty';
             const desc = document.createElement('div');
             desc.className = 'mp-ai-screen-empty-desc';
-            desc.textContent = this._aiBriefError || '向右滑出的 -1 屏：融合多站点评论、字幕对白与热度波峰，生成看点、避坑与可跳转时间轴。';
+            desc.textContent = this._aiBriefError || '汇总跨站评论 3 秒扫雷避坑、一键跳过片头前戏，并按你的性癖偏好从字幕中精准捞点。';
             const genBtn = document.createElement('button');
             genBtn.type = 'button';
             genBtn.className = 'mp-ai-brief-generate-btn';
-            genBtn.textContent = this._aiBriefError ? '重新生成 AI 简报' : '生成 AI 简报';
+            genBtn.textContent = this._aiBriefError ? '重新生成导览' : '生成 AI 导览';
             genBtn.addEventListener('click', () => this.generateAiBrief({ forceRefresh: Boolean(this._aiBriefError) }));
             emptyCard.append(desc, genBtn);
             bodyEl.replaceChildren(statusBar, emptyCard);
@@ -3724,9 +3724,7 @@ export class CommentPanel {
 
         const title = document.createElement('span');
         title.className = 'mp-ai-brief-title';
-        title.textContent = graph?.highlights?.length
-            ? 'AI 高能融合简报'
-            : (__('commentAiBrief') || 'AI 简报');
+        title.textContent = 'AI 选片导览';
 
         const headActions = document.createElement('div');
         headActions.className = 'mp-ai-brief-head-actions';
@@ -3762,6 +3760,22 @@ export class CommentPanel {
             notice.className = 'mp-ai-brief-notice';
             notice.textContent = '字幕仍在加载，已先基于评论生成；字幕就绪后将自动补全剧情';
             children.push(notice);
+        }
+
+        if (Array.isArray(graph?.skipZones) && graph.skipZones.length > 0) {
+            const zone = graph.skipZones[0];
+            const jumpTo = Number(zone?.endSeconds);
+            if (Number.isFinite(jumpTo) && jumpTo > 0) {
+                const skipRow = document.createElement('div');
+                skipRow.className = 'mp-ai-brief-skip-row';
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'mp-ai-brief-skip-chip';
+                chip.textContent = `跳过前戏 · 直达 ${formatSeconds(jumpTo)} 开干${zone.reason ? ' · ' + zone.reason : ''}`;
+                chip.addEventListener('click', () => this.handleTimeClick(jumpTo, chip));
+                skipRow.appendChild(chip);
+                children.push(skipRow);
+            }
         }
 
         const rowsWrap = document.createElement('div');
@@ -3800,27 +3814,6 @@ export class CommentPanel {
                 tsRow.appendChild(chip);
             });
             if (tsRow.children.length > 0) children.push(tsRow);
-        }
-
-        if (Array.isArray(graph?.skipZones) && graph.skipZones.length > 0) {
-            const skipRow = document.createElement('div');
-            skipRow.className = 'mp-ai-brief-skip-row';
-            graph.skipZones.forEach((zone) => {
-                const startSec = Number(zone?.seconds);
-                const jumpTo = Number(zone?.endSeconds);
-                if (!Number.isFinite(jumpTo) || jumpTo <= 0) return;
-                const chip = document.createElement('button');
-                chip.type = 'button';
-                chip.className = 'mp-ai-brief-skip-chip';
-                const kindTag = zone.kind === 'dialogue' ? '纯文戏' : '避坑';
-                const spanText = Number.isFinite(startSec) && startSec >= 0
-                    ? `${formatSeconds(startSec)}-${formatSeconds(jumpTo)}`
-                    : `跳至 ${formatSeconds(jumpTo)}`;
-                chip.textContent = `${kindTag} ${spanText} · 跳过${zone.reason ? ' · ' + zone.reason : ''}`;
-                chip.addEventListener('click', () => this.handleTimeClick(jumpTo, chip));
-                skipRow.appendChild(chip);
-            });
-            if (skipRow.children.length > 0) children.push(skipRow);
         }
 
         card.replaceChildren(...children);

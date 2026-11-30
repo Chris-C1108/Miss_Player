@@ -5,7 +5,7 @@
  * 1. 受控于独立开关 `aiDebugEnabled`（默认关闭，开启后零侵入记录全链路诊断状态）
  * 2. 按影片番号（Session 维度）聚合三大诊断视角：
  *    - contextReadiness: 元数据 (L0/L1/L2)、字幕选优与激活轨、评论采集与 _waitForContextsReady 就绪门控
- *    - aiExecutions: 四大 AI 任务 (sub_chapters / comment_brief / highlight_graph / auto_tag) 的缓存命中、完整采样上下文与模型输入/输出
+ *    - aiExecutions: 三大 AI 任务 (highlight_graph / comment_brief / auto_tag) 的缓存命中、完整采样上下文与模型输入/输出
  *    - timeline: 按时间偏移排列的关键状态里程碑
  * 3. 严格通过 LlmService.redactSecrets 脱敏密钥，序列化防重放上传至用户指定的 WebDAV 目录
  */
@@ -176,7 +176,6 @@ function buildUploadPayload(session) {
             baseUrl: cfg.baseUrl || '',
             model: cfg.model || '',
             timeoutMs: cfg.timeoutMs,
-            featureSubChapters: Boolean(cfg.featureSubChapters),
             featureCommentBrief: Boolean(cfg.featureCommentBrief),
             featureHighlightFusion: Boolean(cfg.featureHighlightFusion),
             featureAutoTag: Boolean(cfg.featureAutoTag),

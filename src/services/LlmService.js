@@ -20,7 +20,6 @@ export const LLM_KEY_BASE_URL = 'mp_llm_base_url';
 export const LLM_KEY_API_KEY = 'mp_llm_api_key';
 export const LLM_KEY_MODEL = 'mp_llm_model';
 export const LLM_KEY_TIMEOUT_MS = 'mp_llm_timeout_ms';
-export const LLM_KEY_FEAT_SUB_CHAPTERS = 'mp_llm_feat_sub_chapters';
 export const LLM_KEY_FEAT_COMMENT_BRIEF = 'mp_llm_feat_comment_brief';
 export const LLM_KEY_FEAT_AUTO_TAG = 'mp_llm_feat_auto_tag';
 export const LLM_KEY_AUTO_TAG_ON_MARK = 'mp_llm_auto_tag_on_mark';
@@ -445,7 +444,6 @@ export class LlmService {
             providers,
             activeProviderId,
             timeoutMs: clampTimeout(getValue(LLM_KEY_TIMEOUT_MS, DEFAULT_TIMEOUT_MS), DEFAULT_TIMEOUT_MS),
-            featureSubChapters: parseBooleanValue(getValue(LLM_KEY_FEAT_SUB_CHAPTERS, true), true),
             featureCommentBrief: parseBooleanValue(getValue(LLM_KEY_FEAT_COMMENT_BRIEF, true), true),
             featureAutoTag: parseBooleanValue(getValue(LLM_KEY_FEAT_AUTO_TAG, true), true),
             autoTagOnMark: parseBooleanValue(getValue(LLM_KEY_AUTO_TAG_ON_MARK, false), false),
@@ -464,7 +462,7 @@ export class LlmService {
         };
 
         for (const [k, def] of [
-            ['enabled', false], ['featureSubChapters', true], ['featureCommentBrief', true],
+            ['enabled', false], ['featureCommentBrief', true],
             ['featureAutoTag', true], ['autoTagOnMark', false], ['featureHighlightFusion', true], ['aiDebugEnabled', false]
         ]) {
             if (k in patch) next[k] = parseBooleanValue(patch[k], def);
@@ -520,7 +518,7 @@ export class LlmService {
         for (const [storageKey, val] of [
             [LLM_KEY_ENABLED, next.enabled], [LLM_KEY_BASE_URL, next.baseUrl], [LLM_KEY_API_KEY, next.apiKey],
             [LLM_KEY_MODEL, next.model], [LLM_KEY_TIMEOUT_MS, next.timeoutMs],
-            [LLM_KEY_FEAT_SUB_CHAPTERS, next.featureSubChapters], [LLM_KEY_FEAT_COMMENT_BRIEF, next.featureCommentBrief],
+            [LLM_KEY_FEAT_COMMENT_BRIEF, next.featureCommentBrief],
             [LLM_KEY_FEAT_AUTO_TAG, next.featureAutoTag], [LLM_KEY_AUTO_TAG_ON_MARK, next.autoTagOnMark],
             [LLM_KEY_FEAT_HIGHLIGHT_FUSION, next.featureHighlightFusion], [LLM_KEY_VIBE_TAGS, next.vibeTags],
             [LLM_KEY_AI_DEBUG_ENABLED, next.aiDebugEnabled], [LLM_KEY_AI_DEBUG_WEBDAV_DIR, next.aiDebugDir],
@@ -564,7 +562,7 @@ export class LlmService {
 
     /**
      * 判断特定 AI 子功能是否开启（同时依赖 AI 总开关及至少一个有效提供商就绪）
-     * @param {'featureSubChapters'|'featureCommentBrief'|'featureAutoTag'|'autoTagOnMark'|'featureHighlightFusion'} [featureKey]
+     * @param {'featureCommentBrief'|'featureAutoTag'|'autoTagOnMark'|'featureHighlightFusion'} [featureKey]
      * @returns {boolean}
      */
     static isFeatureEnabled(featureKey = '') {
