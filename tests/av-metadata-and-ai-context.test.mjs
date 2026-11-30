@@ -1827,6 +1827,65 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             gmResponder = prevGm;
         }
 
+        // 1c. Regression for MIDE-310 / IPX-192: 3-act balanced quota (>8 highlights), Traditional/Simplified erotic cue drop in mid-film skipZones + warnings cleanup, and anatomical role fix
+        const mideCues = Array.from({ length: 160 }, (_, i) => {
+            const start = i * 45;
+            let text = `普通劇情對白片段 ${i}_${(i * 19) % 89}`;
+            if (start >= 3670 && start <= 3850) {
+                text = start === 3735 ? '陰莖都這麼大了，老師乳頭好舒服' : '再深一點好爽';
+            }
+            return { start, end: start + 6, text };
+        });
+        gmResponder = (opts) => opts.onload?.({
+            status: 200,
+            responseText: JSON.stringify({
+                choices: [{
+                    message: {
+                        content: JSON.stringify({
+                            brief: { highlights: '全片高能不断', warnings: '57:33-65:49 丝袜掉落寒暄纯文戏建议跳过', consensus: '口碑佳' },
+                            highlights: [
+                                { seconds: 600, endSeconds: 700, tag: '前段口交', reason: '早段卫生间挑逗口交', sources: ['sub'], score: 82 },
+                                { seconds: 1500, endSeconds: 1620, tag: '前段手淫', reason: '讲台秘密手淫诱惑', sources: ['sub'], score: 83 },
+                                { seconds: 2900, endSeconds: 3050, tag: '中段骑乘', reason: '中段高强度骑乘冲刺', sources: ['sub'], score: 84 },
+                                { seconds: 4200, endSeconds: 4320, tag: '中段舔阴', reason: '女方用舌头深度刺激男方阴部致高潮', sources: ['sub'], score: 85 },
+                                { seconds: 5100, endSeconds: 5250, tag: '后段体位', reason: '后半段高速抽插', sources: ['sub'], score: 90 },
+                                { seconds: 5400, endSeconds: 5550, tag: '后段深喉', reason: '连续深喉吞咽', sources: ['sub'], score: 91 },
+                                { seconds: 5700, endSeconds: 5850, tag: '后段后入', reason: '后入强力顶撞', sources: ['sub'], score: 92 },
+                                { seconds: 6000, endSeconds: 6150, tag: '高潮潮吹', reason: '剧烈喷水痉挛', sources: ['sub'], score: 93 },
+                                { seconds: 6300, endSeconds: 6450, tag: '颜射收尾', reason: '浓精颜射特写', sources: ['sub'], score: 94 },
+                                { seconds: 6600, endSeconds: 6800, tag: '内射连发', reason: '终场内射连发', sources: ['sub'], score: 95 }
+                            ],
+                            skipZones: [
+                                { seconds: 0, endSeconds: 300, kind: 'dialogue', reason: '开场纯课堂铺垫' },
+                                { seconds: 3453, endSeconds: 3949, kind: 'dialogue', reason: '丝袜掉落引发的寒暄过场' }
+                            ],
+                            commentTags: []
+                        })
+                    }
+                }]
+            })
+        });
+        try {
+            const mideRes = await buildHighlightGraphWithLlm({
+                avcode: 'MIDE-310-REG',
+                cues: mideCues,
+                comments: [],
+                videoDuration: 7200,
+                forceRefresh: true
+            });
+            assert.equal(mideRes.ok, true);
+            assert.equal(mideRes.graph.highlights.length, 8);
+            assert.ok(mideRes.graph.highlights.some((h) => h.seconds < 2400), '长片超出8条时必须通过三幕配额保留前1/3高能节点');
+            assert.ok(mideRes.graph.highlights.some((h) => h.seconds >= 2400 && h.seconds < 4800), '长片超出8条时必须通过三幕配额保留中1/3高能节点');
+            const cunnilingusHl = mideRes.graph.highlights.find((h) => h.seconds === 4200);
+            assert.ok(cunnilingusHl && /男方.*女方阴部/.test(cunnilingusHl.reason), `生理结构错置应自动纠偏，实际: ${cunnilingusHl?.reason}`);
+            assert.equal(mideRes.graph.skipZones.length, 1, '内含繁体色情词(陰莖/乳頭)的中段伪文戏 skipZone 必须被硬核截断丢弃');
+            assert.equal(mideRes.graph.skipZones[0].seconds, 0);
+            assert.ok(!mideRes.graph.brief.warnings.includes('57:33'), `已被拦截的伪 skipZone 时间点不得继续残留在 brief.warnings 中，实际: ${mideRes.graph.brief.warnings}`);
+        } finally {
+            gmResponder = prevGm;
+        }
+
         // 2. HeatmapManager renders skipZones interval bands + bottom rail & resolves scrub tooltip labels
         class MockSvgEl {
             constructor(tag) {

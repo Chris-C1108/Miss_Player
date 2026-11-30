@@ -16,7 +16,7 @@ import { AiDebugLogger } from './AiDebugLogger.js';
 import { scoreSubtitleQuality } from '../player/subtitles/SubtitleQualityScorer.js';
 import { I18n } from '../constants/i18n.js';
 
-export const AI_PROMPT_VERSION = 'v3.10';
+export const AI_PROMPT_VERSION = 'v3.11';
 
 /**
  * 计算带 Prompt 版本、全局语言总控与当前模型 ID 的确定性缓存摘要，保证调优或切换模型/语言后旧缓存自动失效
@@ -1377,12 +1377,12 @@ export async function buildHighlightGraphWithLlm({
         : [
             '分类边界（highlights 与 skipZones 严格互斥，严禁把实战动作写成“节奏拖沓”）：',
             'A. 必入 highlights（高能武戏，绝不入 skipZones）：',
-            '   ① 一切真实肉体实战（口交/深喉/调教/抽插/潮吹/颜射/内射），即使长达20-30分钟或中间有2-5分钟少台词（专注动作属实战延续）也属实战；请按早/中/晚全片进程覆盖首要高能节点，勿跳过前半程实战直接从45分钟起步；',
-            '   ② “武戏中的色情对话”（边做边挑逗/淫语羞辱/喘息互动）；',
-            '   ③ 高张力 NTR 实战高潮（如片尾丈夫回家/撞破时妻子仍卖力口交求插、无视丈夫的冲突对白——绝非“片尾无高能独白”）。',
+            '   ① 一切真实肉体实战（口交/深喉/调教/抽插/潮吹/颜射/内射），即使长达20-30分钟或中间有2-5分钟少台词（专注动作属实战延续）也属实战；长片必须按【前1/3 · 中1/3 · 后1/3】三幕全片均衡覆盖首要高能节点，严禁把全部名额堆进后半程而遗漏前半程实战或片尾高潮；',
+            '   ② “武戏中的色情对话”（边做边挑逗/淫语羞辱/喘息互动/乳头与阴茎敏感互动）；',
+            '   ③ 高张力 NTR 实战高潮（如片尾丈夫回家/撞破时妻子仍卖力口交求插、无视丈夫的冲突对白——绝非“片尾无高能独白”；若片尾存在夫前犯/丈夫撞破等 NTR 终幕高潮，结尾 NTR 必占至少 1 个 highlights 名额，严禁在后半程中段提前占满名额）。',
             'B. 仅此类纯非色情区间可入 skipZones（上限4条，无则 []）：',
             '   ① 片头尚未开始真实亲密/口交前的纯平淡文戏与职场铺垫（即使对白带口语脏话或回忆玩笑“出差/合同/卖屁股”，只要未开始亲密仍属片头文戏）；',
-            '   ② 两场实战之间明确无性行为、无调教、持续 >=90秒 的日常寒暄过场（<90秒喘息停顿直接忽略）；',
+            '   ② 两场实战之间明确无性行为、无调教、持续 >=90秒 且台词全程无任何身体敏感部位/性刺激词的日常寒暄过场（<90秒喘息停顿直接忽略，只要段内出现“乳头/阴茎/小穴/潮吹/好湿/好硬/要射了”等色情台词即属实战，严禁划入 skipZones）；',
             '   ③ 片尾彻底停止一切亲密与 NTR 冲突后的平淡收尾。',
             '   自检：skipZones.reason 严禁出现“口交/深喉/调教/插入/潮吹/颜射/做爱/羞辱/便器”等实战或调教词（例如“精子便器/言语羞辱”属高能调教而非文戏）。'
         ].join('\n');
@@ -1406,14 +1406,14 @@ export async function buildHighlightGraphWithLlm({
                 '</rubric>',
                 '<grounding>',
                 groundingRule,
-                '反幻觉硬约束：1) 结合片名/标签定基调（纯口交禁脑补内射，孤立词禁脑补肛交/双穴）；2) 挑逗/否定句禁当已发生；3) 严禁把评论后半段的体位名称强套到前半段普通字幕上；4) highlights 数量按真实高能密度自然浮动 0-8条，严禁拿前戏或普通对话凑数。',
+                '反幻觉硬约束（含生理角色隔离）：1) 结合片名/标签定基调（纯口交禁脑补内射，仅含舔屁眼/舐肛时严禁脑补成“肛交/双穴插入”，无肛交标签禁写肛交）；2) 挑逗/否定句禁当已发生；3) 严禁把评论后半段的体位名称强套到前半段普通字幕上；4) 严格区分男女生理结构与施受角色（舔阴/舔小穴/阴蒂/湿润阴户是男方舔女方私处，绝禁写成“女方舔男方阴部/阴户”；口交/深喉/龟头/肉棒则是舔弄男方）；5) highlights 数量按真实高能密度自然浮动 0-8条，严禁拿前戏或普通对话凑数，且长片各幕核心实战均应各占名额。',
                 '</grounding>',
                 '<output_contract>',
                 '请严格按【先定位 highlights → 再划分 skipZones → 再标注 commentTags → 最后基于前三项客观总结 brief】的因果顺序输出合法 JSON（禁止 Markdown 围栏，禁止半截截断句子）：',
                 '1. highlights: 0-8条(tag用2-4字无斜杠，reason<=18字完整短句);',
                 '2. skipZones: 0-4条(kind="dialogue"表纯文戏、"pacing"表非色情过场，reason<=16字完整短句且不与highlights重叠);',
                 '3. commentTags: 最多8条(note<=12字，泛评 inferredSeconds 填 null);',
-                '4. brief: 必须与上面 highlights/skipZones 保持事实一致；禁用原始秒数（改用“前8分钟”等自然分钟表达），禁把开场时长夸大或把正常实战调教说成拖沓。',
+                '4. brief: 必须与上面 highlights/skipZones 保持事实一致；禁用原始秒数（改用“前8分钟”等自然分钟表达），禁把开场时长夸大或把正常实战调教说成拖沓；brief.warnings 只能基于上文真实输出的 skipZones 归纳，严禁提及任何未列入上文 skipZones 的过场/文戏/换装/收尾时段（例如 skipZones 只有开场2分钟时，绝禁写成“前15分钟”或额外编造“中段/片尾过场”）。',
                 schemaJsonExample,
                 '</output_contract>'
             ].join('\n')
@@ -1518,29 +1518,59 @@ export async function buildHighlightGraphWithLlm({
             const endSecRaw = clampSec(item?.endSeconds);
             const endSeconds = (endSecRaw !== null && endSecRaw > sec && (endSecRaw - sec) <= 1800) ? endSecRaw : null;
             const tag = normalizeInlineText(item?.tag || '').slice(0, 6).replace(/[/|、]+$/, '') || '高能';
-            const reason = trimSentence(item?.reason || '', 42);
+            let reason = trimSentence(item?.reason || '', 42);
+            if (/(?:舔阴|舔陰|阴户|小穴|阴蒂|陰戶|陰蒂)/.test(tag + reason) && /男方(?:的)?(?:阴部|阴户|小穴|阴蒂|私处|下体)/.test(reason)) {
+                reason = reason
+                    .replace(/女方([^。；，]*?)男方(?:的)?(阴部|阴户|小穴|阴蒂|私处|下体)/g, '男方$1女方$2')
+                    .replace(/男方(?:的)?(阴户|小穴|阴蒂|阴部|私处)/g, '女方$1');
+            }
             const score = Math.max(1, Math.min(100, Math.round(Number(item?.score) || 80)));
             if (score < 50) continue;
             rawHighlights.push({ seconds: sec, endSeconds, tag, reason, sources, score });
         }
-        // 邻近 40 秒内去重合并，保留高分高光（按全片进度充分呈现，上限 8 条）
+        // 邻近 40 秒内去重合并；若去重后超过 8 条且片长 >= 30 分钟，则按三幕各优先保留高分名额后再按全局高分补齐至 8 条
         rawHighlights.sort((a, b) => b.score - a.score);
-        const highlights = [];
+        const dedupedHighlights = [];
         for (const h of rawHighlights) {
-            if (highlights.some((kept) => Math.abs(kept.seconds - h.seconds) < 40)) continue;
-            highlights.push(h);
-            if (highlights.length >= 8) break;
+            if (dedupedHighlights.some((kept) => Math.abs(kept.seconds - h.seconds) < 40)) continue;
+            dedupedHighlights.push(h);
+        }
+        let highlights = [];
+        if (dedupedHighlights.length > 8 && dur >= 1800) {
+            const actBounds = [dur / 3, (dur * 2) / 3];
+            const picked = new Set();
+            for (let actIdx = 0; actIdx < 3; actIdx++) {
+                const actStart = actIdx === 0 ? 0 : actBounds[actIdx - 1];
+                const actEnd = actIdx < 2 ? actBounds[actIdx] : Infinity;
+                let actQuota = 0;
+                for (const h of dedupedHighlights) {
+                    if (h.seconds >= actStart && h.seconds < actEnd) {
+                        picked.add(h);
+                        actQuota += 1;
+                        if (actQuota >= 2) break;
+                    }
+                }
+            }
+            for (const h of dedupedHighlights) {
+                if (picked.size >= 8) break;
+                picked.add(h);
+            }
+            highlights = Array.from(picked).slice(0, 8);
+        } else {
+            highlights = dedupedHighlights.slice(0, 8);
         }
         highlights.sort((a, b) => a.seconds - b.seconds);
 
         const skipZones = [];
+        const droppedActionSkipZones = [];
         // 无高可信字幕时：既无时间点评论支撑又无文本依据时严禁脑补任何 skipZones；即便有波峰/评论，也严禁猜测片尾区间（避免把 NTR 结局高潮误标为片尾文戏）
         const canAcceptNoSubSkip = commentTsList.length > 0;
         const SKIP_ACTION_NOISE_RE = /(?:口交|深喉|调教|抽插|插入|做爱|性爱|性交|潮吹|颜射|内射|高潮|轮奸|串刺|吞精|口爆|羞辱|便器)/;
+        const EROTIC_CUE_IN_SKIP_RE = /(?:乳头|乳頭|奶头|奶頭|阴茎|陰莖|肉棒|鸡巴|雞巴|龟头|龜頭|小穴|骚穴|騷穴|阴户|陰戶|阴蒂|陰蒂|淫水|爱液|愛液|潮吹|颜射|顏射|内射|內射|射精|要射了|快要射了|不行射了|射出来|射出來|勃起|深喉|口交|插进来|插進來|用力插|高潮了|好爽|好湿|好濕|好硬|好紧|好緊|舔鸡巴|舔老二|玩弄老二)/;
         for (const z of (hasSub || canAcceptNoSubSkip) && Array.isArray(parsed.skipZones) ? parsed.skipZones : []) {
             const sec = clampSec(z?.seconds);
             if (sec === null) continue;
-            const endRaw = clampSec(z?.endSeconds);
+            let endRaw = clampSec(z?.endSeconds);
             if (endRaw === null || endRaw <= sec) continue;
             const minWidth = sec > 60 ? 90 : 15;
             if ((endRaw - sec) < minWidth) continue;
@@ -1550,15 +1580,40 @@ export async function buildHighlightGraphWithLlm({
                 if ((endRaw - sec) < 300) continue;
                 if (dur >= 600 && endRaw >= Math.floor(dur) - 600) continue;
             }
+            const reason = trimSentence(z?.reason || '', 32);
+            if (!reason || /(?:字幕|L\d+|跳跃|推测|若无)/i.test(reason)) continue;
+            // 严禁把正在口交/深喉/调教/插入/羞辱的实战段以“节奏拖沓/过渡/铺垫”误标入 skipZones
+            if (SKIP_ACTION_NOISE_RE.test(reason)) {
+                droppedActionSkipZones.push({ seconds: sec, endSeconds: endRaw });
+                continue;
+            }
+            // 原字幕物理交叉核查：skipZone 内若实际出现色情部位/实战爆发台词，开场段截断至爆发前 10s，中段实战错标直接丢弃
+            if (hasSub && Array.isArray(effectiveCues) && effectiveCues.length > 0) {
+                const eroticHits = effectiveCues.filter((c) => {
+                    const cs = Number(c?.start);
+                    const ce = Number(c?.end);
+                    if (!Number.isFinite(cs)) return false;
+                    const cEnd = Number.isFinite(ce) && ce > cs ? ce : cs + 4;
+                    return cs <= endRaw + 5 && cEnd >= sec - 5 && EROTIC_CUE_IN_SKIP_RE.test(String(c?.text || ''));
+                });
+                if (eroticHits.length > 0) {
+                    if (sec > 60) {
+                        droppedActionSkipZones.push({ seconds: sec, endSeconds: endRaw });
+                        continue;
+                    }
+                    const firstEroticStart = Math.min(...eroticHits.map((c) => Number(c.start)));
+                    endRaw = Math.floor(firstEroticStart) - 10;
+                    if ((endRaw - sec) < minWidth) {
+                        droppedActionSkipZones.push({ seconds: sec, endSeconds: clampSec(z?.endSeconds) || endRaw });
+                        continue;
+                    }
+                }
+            }
             const overlapsHighlight = highlights.some((h) => {
                 const hEnd = h.endSeconds || (h.seconds + 30);
                 return h.seconds <= endRaw + 20 && hEnd >= sec - 20;
             });
             if (overlapsHighlight) continue;
-            const reason = trimSentence(z?.reason || '', 32);
-            if (!reason || /(?:字幕|L\d+|跳跃|推测|若无)/i.test(reason)) continue;
-            // 严禁把正在口交/深喉/调教/插入/羞辱的实战段以“节奏拖沓/过渡/铺垫”误标入 skipZones
-            if (SKIP_ACTION_NOISE_RE.test(reason)) continue;
             const rawKind = String(z?.kind || '').trim().toLowerCase();
             const kind = (rawKind === 'dialogue' || /文戏|对话|对白|铺垫|剧情|寒暄|日常|独白/.test(reason))
                 ? 'dialogue'
@@ -1603,6 +1658,21 @@ export async function buildHighlightGraphWithLlm({
         }
 
         const rawBrief = parsed.brief && typeof parsed.brief === 'object' ? parsed.brief : {};
+        let normalizedWarnings = humanizeRawSecondsInBrief(rawBrief.warnings || '');
+        if (normalizedWarnings && droppedActionSkipZones.length > 0) {
+            const mentionedSec = [];
+            normalizedWarnings.replace(/(?:(\d{1,2}):)?(\d{1,2}):(\d{2})/g, (_, hh, mm, ss) => {
+                const total = (hh ? Number(hh) * 3600 : 0) + Number(mm) * 60 + Number(ss);
+                if (Number.isFinite(total)) mentionedSec.push(total);
+                return _;
+            });
+            const hitsDroppedZone = mentionedSec.some((t) => droppedActionSkipZones.some((dz) => t >= dz.seconds - 30 && t <= dz.endSeconds + 30));
+            if (hitsDroppedZone) {
+                normalizedWarnings = skipZones.length > 0
+                    ? `${skipZones.map((z) => `${formatMmSs(z.seconds)}-${formatMmSs(z.endSeconds)} ${z.reason}`).join('；')}`
+                    : '暂无明显雷点';
+            }
+        }
         const rawConsensus = normalizeInlineText(rawBrief.consensus || '');
         const consensus = (built.topComments.length === 0 && (!rawConsensus || /^(?:无|暂无)$/i.test(rawConsensus) || /纯口交无插入前情|肛交\/双穴/.test(rawConsensus)))
             ? aiLang.noCommentConsensus
@@ -1613,7 +1683,7 @@ export async function buildHighlightGraphWithLlm({
             commentInsights,
             brief: {
                 highlights: humanizeRawSecondsInBrief(rawBrief.highlights || '') || '已融合多模态信号识别核心高能片段',
-                warnings: humanizeRawSecondsInBrief(rawBrief.warnings || '') || '暂无明显雷点',
+                warnings: normalizedWarnings || '暂无明显雷点',
                 consensus,
                 timestamps: highlights.map((h) => ({ seconds: h.seconds, note: `${h.tag}${h.reason ? ' · ' + h.reason : ''}` }))
             }
