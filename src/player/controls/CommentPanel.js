@@ -742,9 +742,10 @@ export class CommentPanel {
             }
         });
 
-        // 监听控制栏标签变动事件，实时刷新评论区已收藏实心金星 (★) 及发评栏高光计数徽标
+        // 监听控制栏标签变动事件，实时刷新评论区已收藏实心金星 (★)、AI 简报导入态及发评栏高光计数徽标
         this._onTabsUpdatedBound = () => {
             this.updateFavoriteBadges();
+            this._syncAiBriefImportStates?.();
             if (this.composer && typeof this.composer.updateTagButtonBadge === 'function') {
                 this.composer.updateTagButtonBadge();
             }
@@ -1100,6 +1101,7 @@ export class CommentPanel {
                 this.renderCommentsList();
                 this.updateCommentsCount();
                 this.updateTabBar();
+                this._maybeAutoGenerateOnPlayerEnter();
                 // 缓存恢复但仍有 hasMore 的源站（如 JavDB 18+）后台补拉第 2~3 页
                 for (const sKey of ['javdb', 'jable']) {
                     const st = this.sites[sKey];
@@ -1223,6 +1225,8 @@ export class CommentPanel {
             // 自动联动展开：若排序第1位的 Jable 无评论，而排在后面的 JavDB / JAVLibrary 有评论，自动展开首个有评论的板块
             this._autoExpandBestSection();
             this.renderCommentsList();
+            this.updateTabBar();
+            this._maybeAutoGenerateOnPlayerEnter();
         } else {
             // 加载更多
             const promises = [];
@@ -3424,12 +3428,38 @@ export class CommentPanel {
         `;
     }
 
+    _collectActiveCommentSourceLabels() {
+        return Object.values(this.sites || {})
+            .filter((s) => Array.isArray(s?.comments) && s.comments.length > 0)
+            .map((s) => s.name || s.key)
+            .filter(Boolean);
+    }
+
+    /** 首次进入播放器且评论/字幕初始就绪后，静默检查 7 天缓存并按需自动生成 AI 导览 */
+    async _maybeAutoGenerateOnPlayerEnter() {
+        if (!LlmService.isFeatureEnabled('featureCommentBrief')) return;
+        if (this._aiBriefLoading || this._aiBriefData || this._aiBriefError) return;
+        const code = String(this.videoCode || '').trim().toUpperCase();
+        if (!code) return;
+        if (!this._autoAiAttemptedCodes) this._autoAiAttemptedCodes = new Set();
+        if (this._autoAiAttemptedCodes.has(code)) return;
+        this._autoAiAttemptedCodes.add(code);
+
+        const comments = this._collectAllLoadedComments();
+        await this._loadCachedAiBrief(comments);
+        if (String(this.videoCode || '').trim().toUpperCase() !== code) return;
+        if (this._aiBriefData || this._aiBriefLoading) return;
+        await this.generateAiBrief({ forceRefresh: false, silent: true });
+    }
+
     /** 切换到 "-1 屏" AI 简报时若尚无结果或错误，静默自动触发一次分析 */
     _maybeAutoGenerateOnEnterAiScreen() {
         if (!LlmService.isFeatureEnabled('featureCommentBrief')) return;
         if (this._aiBriefLoading || this._aiBriefData || this._aiBriefError) return;
-        const code = this.videoCode || '';
-        if (!code || this._autoAiAttemptedCodes.has(code)) return;
+        const code = String(this.videoCode || '').trim().toUpperCase();
+        if (!code) return;
+        if (!this._autoAiAttemptedCodes) this._autoAiAttemptedCodes = new Set();
+        if (this._autoAiAttemptedCodes.has(code)) return;
         this._autoAiAttemptedCodes.add(code);
         this.generateAiBrief();
     }
@@ -3443,14 +3473,17 @@ export class CommentPanel {
         await this._loadCachedAiBrief(comments);
         if (this._pendingAiSubtitleUpgrade === code && !this._aiBriefLoading) {
             this._pendingAiSubtitleUpgrade = '';
-            this.generateAiBrief();
+            this.generateAiBrief({ silent: true });
+        } else if (!this._aiBriefData && !this._aiBriefLoading) {
+            this._autoAiAttemptedCodes?.delete(code);
+            this._maybeAutoGenerateOnPlayerEnter();
         } else {
             this._hydrateAiSectionDom();
             this.updateTabBar();
         }
     }
 
-    async _waitForContextsReady() {
+    async _waitForContextsReady({ silent = false } = {}) {
         const waitStartedAt = Date.now();
         const subMgr = this.controlManager?.subtitleManager || this.playerCore?.controlManager?.subtitleManager || null;
         const enabledKeys = this.getEnabledCommentSources().map((s) => s.key);
@@ -3461,7 +3494,7 @@ export class CommentPanel {
         const waitTasks = [];
 
         if (waitedInitialComments || waitedSubSearch || subMgr?._autoPickPromise || subMgr?.waitUntilReady) {
-            Toast('正在等待评论与字幕采集就绪…', 2000, 'info');
+            if (!silent) Toast('正在等待评论与字幕采集就绪…', 2000, 'info');
             if (this._initialCommentsPromise) {
                 waitTasks.push(
                     Promise.race([
@@ -3549,7 +3582,10 @@ export class CommentPanel {
                 });
                 if (this.videoCode === targetCode && fusionHit?.hit && fusionHit.graph) {
                     this._applyHighlightGraphToComments(fusionHit.graph);
-                    this._renderAiBriefCard(fusionHit.graph.brief, fusionHit.graph);
+                    this._renderAiBriefCard(fusionHit.graph.brief, fusionHit.graph, {
+                        fromCache: true,
+                        cachedAt: fusionHit.cachedAt || 0
+                    });
                     return;
                 }
             }
@@ -3562,14 +3598,17 @@ export class CommentPanel {
             ) {
                 return;
             }
-            this._renderAiBriefCard(res.brief, null);
+            this._renderAiBriefCard(res.brief, null, {
+                fromCache: true,
+                cachedAt: res.cachedAt || 0
+            });
         } catch (_) {}
     }
 
-    async generateAiBrief({ forceRefresh = false } = {}) {
+    async generateAiBrief({ forceRefresh = false, silent = false } = {}) {
         if (this._aiBriefLoading) return;
         if (!LlmService.isFeatureEnabled('featureCommentBrief')) {
-            Toast('请先在设置中启用 AI 服务与评论简报', 2400, 'info');
+            if (!silent) Toast('请先在设置中启用 AI 服务与选片导览', 2400, 'info');
             return;
         }
         const targetCode = this.videoCode || '';
@@ -3580,16 +3619,17 @@ export class CommentPanel {
         try {
             let subStillPending = false;
             if (!forceRefresh) {
-                const gate = await this._waitForContextsReady();
+                const gate = await this._waitForContextsReady({ silent });
                 subStillPending = Boolean(gate?.subStillPending);
             }
             const comments = this._collectAllLoadedComments();
             const ctx = this._collectHighlightFusionContext();
             if (!comments.length && !ctx.cues.length) {
                 this._aiBriefError = '暂无可供分析的评论或字幕内容';
-                Toast(this._aiBriefError, 2000, 'info');
+                if (!silent) Toast(this._aiBriefError, 2000, 'info');
                 return;
             }
+            const commentSources = this._collectActiveCommentSourceLabels();
             const metadata = await AvMetadataService.getMetadata(targetCode, { forceRefresh }).catch(() => null);
             const subtitlePendingUpgrade = Boolean(!ctx.cues.length && subStillPending);
             if (subtitlePendingUpgrade && targetCode) {
@@ -3606,6 +3646,7 @@ export class CommentPanel {
                     altCues: ctx.altCues,
                     altTitle: ctx.altTitle,
                     comments,
+                    commentSources,
                     crowdPeaks: [],
                     videoDuration: ctx.videoDuration,
                     vibeTags: ctx.vibeTags,
@@ -3614,7 +3655,12 @@ export class CommentPanel {
                 });
                 if (fusionRes?.ok && fusionRes.graph) {
                     this._applyHighlightGraphToComments(fusionRes.graph);
-                    this._renderAiBriefCard(fusionRes.graph.brief, fusionRes.graph, { subtitlePendingUpgrade });
+                    this._renderAiBriefCard(fusionRes.graph.brief, fusionRes.graph, {
+                        subtitlePendingUpgrade,
+                        fromCache: Boolean(fusionRes.fromCache),
+                        cachedAt: fusionRes.cachedAt || 0
+                    });
+                    if (forceRefresh && !silent) Toast('已重新生成 AI 导览（缓存 7 天）', 2000, 'success');
                     return;
                 }
                 if (fusionRes?.skipped && !comments.length) {
@@ -3623,7 +3669,7 @@ export class CommentPanel {
                 }
                 if (fusionRes?.refused) {
                     this._aiBriefError = fusionRes.error || '模型拒绝解析';
-                    Toast(this._aiBriefError, 2400, 'info');
+                    if (!silent) Toast(this._aiBriefError, 2400, 'info');
                     return;
                 }
             }
@@ -3636,19 +3682,25 @@ export class CommentPanel {
             const res = await summarizeCommentsWithLlm({
                 avcode: targetCode,
                 comments,
+                commentSources,
                 videoDuration: dur || 0,
                 metadata,
                 forceRefresh
             });
             if (!res || !res.ok || !res.brief) {
                 this._aiBriefError = res?.error || '生成评论简报失败';
-                Toast(this._aiBriefError, 2400, 'info');
+                if (!silent) Toast(this._aiBriefError, 2400, 'info');
                 return;
             }
-            this._renderAiBriefCard(res.brief, null, { subtitlePendingUpgrade });
+            this._renderAiBriefCard(res.brief, null, {
+                subtitlePendingUpgrade,
+                fromCache: Boolean(res.fromCache),
+                cachedAt: res.cachedAt || 0
+            });
+            if (forceRefresh && !silent) Toast('已重新生成 AI 导览（缓存 7 天）', 2000, 'success');
         } catch (err) {
             this._aiBriefError = LlmService.redactSecrets(err?.message || '生成评论简报失败');
-            Toast(this._aiBriefError, 2400, 'error');
+            if (!silent) Toast(this._aiBriefError, 2400, 'error');
         } finally {
             this._aiBriefLoading = false;
             this._hydrateAiSectionDom();
@@ -3656,12 +3708,57 @@ export class CommentPanel {
         }
     }
 
-    _renderAiBriefCard(brief, graph = null, { subtitlePendingUpgrade = false } = {}) {
+    _renderAiBriefCard(brief, graph = null, { subtitlePendingUpgrade = false, fromCache = false, cachedAt = 0 } = {}) {
         if (!brief) return;
-        this._aiBriefData = { brief, graph, subtitlePendingUpgrade: Boolean(subtitlePendingUpgrade) };
+        this._aiBriefData = {
+            brief,
+            graph,
+            subtitlePendingUpgrade: Boolean(subtitlePendingUpgrade),
+            fromCache: Boolean(fromCache),
+            cachedAt: Number(cachedAt) || 0
+        };
         this._aiBriefError = '';
         this._hydrateAiSectionDom();
         this.updateTabBar();
+    }
+
+    _buildAiBasisText(basis, fromCache, fallbackCounts = {}) {
+        const parts = [];
+        const hasMeta = basis ? Boolean(basis.hasMetadata) : Boolean(fallbackCounts.hasMetadata);
+        const commCount = basis ? (Number(basis.commentsCount) || 0) : (Number(fallbackCounts.commentsCount) || 0);
+        const commSources = Array.isArray(basis?.commentSources) && basis.commentSources.length > 0
+            ? basis.commentSources
+            : (Array.isArray(fallbackCounts.commentSources) ? fallbackCounts.commentSources : []);
+        const subCount = basis ? (basis.hasSubtitles ? (Number(basis.cueCount) || 0) : 0) : (Number(fallbackCounts.cueCount) || 0);
+
+        if (hasMeta) parts.push(__('commentAiBasisMeta') || '影片基本信息');
+        if (commCount > 0) {
+            const srcSuffix = commSources.length > 0 ? ` · ${commSources.join('/')}` : '';
+            parts.push(`${__('commentAiBasisComments') || '采集评论'} (${commCount}条${srcSuffix})`);
+        }
+        if (subCount > 0) parts.push(`${__('commentAiBasisSubtitles') || '外挂字幕'} (${subCount}句)`);
+        if (fromCache) parts.push(__('commentAiCacheTag') || '7天缓存');
+        if (parts.length === 0) return '';
+        return `${__('commentAiBasisLabel') || '生成依据'}：${parts.join(' · ')}`;
+    }
+
+    _syncAiBriefImportStates() {
+        const bodyEl = this.commentsList?.querySelector('#tm-comment-section-ai .tm-comment-section-body');
+        if (!bodyEl) return;
+        const buttons = bodyEl.querySelectorAll('.mp-ai-brief-ts-import-btn');
+        if (!buttons || buttons.length === 0) return;
+
+        const savedTabs = (this.getTabs?.() || []).filter((t) => t && !t.isAiSuggestion);
+        const importLabel = __('commentAiImportOne') || '+ 导入';
+        const importedLabel = __('commentAiImported') || '已导入';
+
+        buttons.forEach((btn) => {
+            const sec = Number(btn.dataset?.secs);
+            if (!Number.isFinite(sec)) return;
+            const { isFavorited } = checkIsTimestampFavorited(sec, savedTabs, 5);
+            btn.classList.toggle('is-imported', Boolean(isFavorited));
+            btn.textContent = isFavorited ? importedLabel : importLabel;
+        });
     }
 
     /** 将 "-1 屏" AI 简报状态渲染进 #tm-comment-section-ai .tm-comment-section-body */
@@ -3715,7 +3812,7 @@ export class CommentPanel {
             return;
         }
 
-        const { brief, graph, subtitlePendingUpgrade } = data;
+        const { brief, graph, subtitlePendingUpgrade, fromCache } = data;
         const card = document.createElement('div');
         card.className = 'mp-ai-brief-card';
 
@@ -3729,15 +3826,42 @@ export class CommentPanel {
         const headActions = document.createElement('div');
         headActions.className = 'mp-ai-brief-head-actions';
 
-        if (Array.isArray(graph?.highlights) && graph.highlights.length > 0 && this.getLoopManager()) {
+        const tsItems = Array.isArray(graph?.highlights) && graph.highlights.length > 0
+            ? graph.highlights.map((h) => ({
+                seconds: Number(h?.seconds),
+                endSeconds: Number.isFinite(Number(h?.endSeconds)) ? Number(h.endSeconds) : null,
+                tag: h?.tag || '',
+                note: h?.reason || h?.tag || ''
+            })).filter((x) => Number.isFinite(x.seconds) && x.seconds >= 0)
+            : (Array.isArray(brief.timestamps)
+                ? brief.timestamps.map((t) => ({
+                    seconds: Number(t?.seconds),
+                    endSeconds: null,
+                    tag: '',
+                    note: t?.note || ''
+                })).filter((x) => Number.isFinite(x.seconds) && x.seconds >= 0)
+                : []);
+
+        if (tsItems.length > 0 && this.getLoopManager()) {
             const importBtn = document.createElement('button');
             importBtn.type = 'button';
             importBtn.className = 'mp-ai-brief-playlist-btn';
-            importBtn.textContent = `导入快览 (${graph.highlights.length})`;
-            importBtn.title = '作为推荐锚点导入进度条与快览/连播列表';
+            importBtn.textContent = `${__('commentAiImportAll') || '一键导入'} (${tsItems.length})`;
+            importBtn.title = '一键将 AI 提示时间点写入高光时刻胶囊清单';
             importBtn.addEventListener('click', () => {
-                const count = this.getLoopManager()?.loadAiVirtualPlaylist?.(graph.highlights) || 0;
-                Toast(count > 0 ? `已载入 ${count} 个 AI 推荐点至快览列表` : '推荐时间点已在高光列表中', 2200, 'success');
+                const lm = this.getLoopManager();
+                if (typeof lm?.importAllAiTimestampsToCapsules === 'function') {
+                    const res = lm.importAllAiTimestampsToCapsules(tsItems);
+                    this._syncAiBriefImportStates();
+                    Toast(
+                        res.added > 0 ? `已导入 ${res.added} 个高光至胶囊清单` : '全部时间点已在高光清单中',
+                        2200,
+                        res.added > 0 ? 'success' : 'info'
+                    );
+                } else {
+                    const count = lm?.loadAiVirtualPlaylist?.(tsItems) || 0;
+                    Toast(count > 0 ? `已载入 ${count} 个 AI 推荐点至快览列表` : '推荐时间点已在高光列表中', 2200, 'success');
+                }
             });
             headActions.appendChild(importBtn);
         }
@@ -3745,11 +3869,11 @@ export class CommentPanel {
         const refreshBtn = document.createElement('button');
         refreshBtn.type = 'button';
         refreshBtn.className = 'mp-ai-brief-refresh';
-        refreshBtn.innerHTML = ICON_REFRESH;
-        refreshBtn.title = '忽略缓存重新生成';
-        refreshBtn.setAttribute('aria-label', '重新生成 AI 简报');
+        refreshBtn.innerHTML = `${ICON_REFRESH}<span>${__('commentAiRegenerate') || '重新生成'}</span>`;
+        refreshBtn.title = '忽略 7 天缓存重新生成';
+        refreshBtn.setAttribute('aria-label', __('commentAiRegenerate') || '重新生成');
         refreshBtn.addEventListener('click', () => {
-            this.generateAiBrief({ forceRefresh: true });
+            this.generateAiBrief({ forceRefresh: true, silent: false });
         });
         headActions.appendChild(refreshBtn);
         head.append(title, headActions);
@@ -3800,24 +3924,81 @@ export class CommentPanel {
         });
         children.push(rowsWrap);
 
-        if (Array.isArray(brief.timestamps) && brief.timestamps.length > 0) {
+        if (tsItems.length > 0) {
             const tsRow = document.createElement('div');
             tsRow.className = 'mp-ai-brief-ts-row';
-            brief.timestamps.forEach((item) => {
-                const sec = Number(item?.seconds);
-                if (!Number.isFinite(sec) || sec < 0) return;
+            const loopMgrAvailable = Boolean(this.getLoopManager());
+            tsItems.forEach((item) => {
+                const wrap = document.createElement('div');
+                wrap.className = 'mp-ai-brief-ts-item';
+
                 const chip = document.createElement('button');
                 chip.type = 'button';
                 chip.className = 'mp-ai-brief-ts-chip';
-                chip.textContent = `${formatSeconds(sec)}${item.note ? ' · ' + item.note : ''}`;
-                chip.addEventListener('click', () => this.handleTimeClick(sec, chip));
-                tsRow.appendChild(chip);
+                const displayNote = item.tag && item.note && item.note !== item.tag
+                    ? `${item.tag} · ${item.note}`
+                    : (item.note || item.tag);
+                chip.textContent = `${formatSeconds(item.seconds)}${displayNote ? ' · ' + displayNote : ''}`;
+                chip.addEventListener('click', () => this.handleTimeClick(item.seconds, chip));
+                wrap.appendChild(chip);
+
+                if (loopMgrAvailable) {
+                    const addBtn = document.createElement('button');
+                    addBtn.type = 'button';
+                    addBtn.className = 'mp-ai-brief-ts-import-btn';
+                    addBtn.dataset.secs = String(item.seconds);
+                    addBtn.textContent = __('commentAiImportOne') || '+ 导入';
+                    addBtn.title = '导入到我的高光时刻胶囊清单';
+                    addBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        const lm = this.getLoopManager();
+                        if (typeof lm?.importAiTimestampToCapsules === 'function') {
+                            const res = lm.importAiTimestampToCapsules(item);
+                            this._syncAiBriefImportStates();
+                            Toast(
+                                res.ok
+                                    ? `已导入 ${formatSeconds(item.seconds)} 至高光清单`
+                                    : (res.duplicate ? '该时间点已在高光清单中' : '导入失败'),
+                                2000,
+                                res.ok ? 'success' : 'info'
+                            );
+                        } else if (typeof lm?.addTabFromTime === 'function') {
+                            lm.addTabFromTime(item.seconds, displayNote);
+                            this._syncAiBriefImportStates();
+                            Toast(`已导入 ${formatSeconds(item.seconds)} 至高光清单`, 2000, 'success');
+                        }
+                    });
+                    wrap.appendChild(addBtn);
+                }
+
+                tsRow.appendChild(wrap);
             });
             if (tsRow.children.length > 0) children.push(tsRow);
         }
 
+        const footer = document.createElement('div');
+        footer.className = 'mp-ai-brief-footer';
+        const basisText = this._buildAiBasisText(graph?.basis || brief?.basis, fromCache, {
+            hasMetadata: Boolean(AvMetadataService.getCachedOrDom(this.videoCode || '')),
+            commentsCount,
+            commentSources: this._collectActiveCommentSourceLabels(),
+            cueCount
+        });
+        if (basisText) {
+            const basisEl = document.createElement('div');
+            basisEl.className = 'mp-ai-brief-basis';
+            basisEl.textContent = basisText;
+            footer.appendChild(basisEl);
+        }
+        const disclaimerEl = document.createElement('div');
+        disclaimerEl.className = 'mp-ai-brief-disclaimer';
+        disclaimerEl.textContent = __('commentAiDisclaimer') || 'AI 生成结果仅供参考，未必百分百正确';
+        footer.appendChild(disclaimerEl);
+        children.push(footer);
+
         card.replaceChildren(...children);
         bodyEl.replaceChildren(statusBar, card);
+        this._syncAiBriefImportStates();
     }
 
     /**

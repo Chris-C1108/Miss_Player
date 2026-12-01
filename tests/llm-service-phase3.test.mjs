@@ -67,6 +67,7 @@ const {
     LLM_KEY_API_KEY,
     LLM_KEY_MODEL,
     LLM_KEY_TIMEOUT_MS,
+    LLM_CACHE_TTL_MS,
     filterAndSortTextModels
 } = await import('../src/services/LlmService.js');
 
@@ -333,7 +334,7 @@ describe('Phase 3: Secret Redaction, Refusal Detection, JSON Parsing & Connectio
                     comment_brief: {
                         hash,
                         data: { highlights: '远端同步卖点', warnings: '暂无明显雷点', consensus: '口碑不错', timestamps: [] },
-                        updatedAt: 1700000000000
+                        updatedAt: Date.now() - 1000
                     }
                 }),
                 finalUrl: opts.url
@@ -1167,5 +1168,68 @@ describe('Phase 3: S2AiSectionBuilder UI & Compliance Guards', () => {
             globalThis.document = prevDocument;
             globalThis.window.__missPlayerUIManager = prevUiManager;
         }
+    });
+
+    it('LlmCache enforces 7-day TTL and reuses matching envSig within window', async () => {
+        assert.equal(LLM_CACHE_TTL_MS, 7 * 24 * 60 * 60 * 1000);
+        SyncManager.saveWebDavConfig({
+            url: 'https://dav.example.com/dav/',
+            lanUrl: '',
+            user: 'tester',
+            pass: 'secret',
+            path: '/MissPlayer/',
+            autoSync: true
+        });
+
+        const sixDaysAgo = Date.now() - (6 * 24 * 60 * 60 * 1000);
+        const eightDaysAgo = Date.now() - (8 * 24 * 60 * 60 * 1000);
+        const h1 = LlmCache.hashContent('payload-v1');
+        const envSig = 'env-sig-abc';
+
+        mockGmResponder = (opts) => {
+            opts.onload({
+                status: 200,
+                statusText: 'OK',
+                responseHeaders: 'Content-Type: application/json\r\n',
+                responseText: JSON.stringify({
+                    comment_brief: {
+                        hash: h1,
+                        envSig,
+                        data: { highlights: '6天前缓存', warnings: '无', consensus: '好', timestamps: [] },
+                        updatedAt: sixDaysAgo
+                    }
+                }),
+                finalUrl: opts.url
+            });
+        };
+
+        // Within 7 days: hits via envSig even if contentHash differs
+        const hitWithin7d = await LlmCache.getCached('TTL-701', 'comment_brief', 'different-hash', { envSig });
+        assert.equal(hitWithin7d.hit, true);
+        assert.equal(hitWithin7d.data.highlights, '6天前缓存');
+        assert.equal(hitWithin7d.updatedAt, sixDaysAgo);
+
+        // Older than 7 days: rejected as expired
+        LlmCache.clearMemoryCache();
+        storageMap.clear();
+        mockGmResponder = (opts) => {
+            opts.onload({
+                status: 200,
+                statusText: 'OK',
+                responseHeaders: 'Content-Type: application/json\r\n',
+                responseText: JSON.stringify({
+                    comment_brief: {
+                        hash: h1,
+                        envSig,
+                        data: { highlights: '8天前过期缓存', warnings: '无', consensus: '好', timestamps: [] },
+                        updatedAt: eightDaysAgo
+                    }
+                }),
+                finalUrl: opts.url
+            });
+        };
+
+        const expiredHit = await LlmCache.getCached('TTL-702', 'comment_brief', h1, { envSig });
+        assert.equal(expiredHit.hit, false);
     });
 });

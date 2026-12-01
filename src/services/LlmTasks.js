@@ -540,39 +540,40 @@ function buildCommentsDigest(comments = [], metadata = null, videoDuration = 0) 
     return {
         digest,
         metaText,
-        contentHash: buildVersionedTaskHash('comment_brief', `${digest}\n---\n${metaText}`)
+        contentHash: buildVersionedTaskHash('comment_brief', `${digest}\n---\n${metaText}`),
+        envSig: buildVersionedTaskHash('comment_brief_env', 'comments')
     };
 }
 
 /**
  * 静默读取已缓存的评论简报（不触发模型调用）
  * @param {{ avcode: string, comments: Array, videoDuration?: number, metadata?: Object|null }} params
- * @returns {Promise<{ hit: boolean, brief?: Object }>}
+ * @returns {Promise<{ hit: boolean, brief?: Object, cachedAt?: number }>}
  */
 export async function getCachedCommentBrief({ avcode, comments, videoDuration = 0, metadata = null } = {}) {
     const code = normalizeInlineText(avcode).toUpperCase();
     const built = buildCommentsDigest(comments, metadata, videoDuration);
     if (!code || !built?.contentHash) return { hit: false };
-    const cached = await LlmCache.getCached(code, 'comment_brief', built.contentHash);
+    const cached = await LlmCache.getCached(code, 'comment_brief', built.contentHash, { envSig: built.envSig });
     if (cached.hit && cached.data) {
-        return { hit: true, brief: cached.data };
+        return { hit: true, brief: cached.data, cachedAt: cached.updatedAt || 0 };
     }
     return { hit: false };
 }
 
 /**
  * 提炼跨站评论口碑简报与高能时刻时间戳
- * @param {{ avcode: string, comments: Array, videoDuration?: number, metadata?: Object|null, forceRefresh?: boolean }} params
- * @returns {Promise<{ ok: boolean, fromCache?: boolean, brief?: Object, refused?: boolean, error?: string }>}
+ * @param {{ avcode: string, comments: Array, commentSources?: string[], videoDuration?: number, metadata?: Object|null, forceRefresh?: boolean }} params
+ * @returns {Promise<{ ok: boolean, fromCache?: boolean, cachedAt?: number, brief?: Object, refused?: boolean, error?: string }>}
  */
-export async function summarizeCommentsWithLlm({ avcode, comments, videoDuration = 0, metadata = null, forceRefresh = false } = {}) {
+export async function summarizeCommentsWithLlm({ avcode, comments, commentSources = [], videoDuration = 0, metadata = null, forceRefresh = false } = {}) {
     const startedAt = Date.now();
     const built = buildCommentsDigest(comments, metadata, videoDuration);
     if (!built) {
         return { ok: false, refused: false, error: '暂无可用于提炼的评论内容' };
     }
 
-    const { digest, metaText, contentHash } = built;
+    const { digest, metaText, contentHash, envSig } = built;
     const durationNum = Math.max(0, Number(videoDuration) || 0);
     const inputContext = {
         hasMetadata: Boolean(metaText),
@@ -584,7 +585,7 @@ export async function summarizeCommentsWithLlm({ avcode, comments, videoDuration
     };
 
     if (!forceRefresh) {
-        const cached = await LlmCache.getCached(avcode, 'comment_brief', contentHash);
+        const cached = await LlmCache.getCached(avcode, 'comment_brief', contentHash, { envSig });
         if (cached.hit && cached.data) {
             AiDebugLogger.recordAiExecution(avcode, {
                 taskType: 'comment_brief',
@@ -599,6 +600,7 @@ export async function summarizeCommentsWithLlm({ avcode, comments, videoDuration
             return {
                 ok: true,
                 fromCache: true,
+                cachedAt: cached.updatedAt || 0,
                 brief: cached.data
             };
         }
@@ -669,14 +671,23 @@ export async function summarizeCommentsWithLlm({ avcode, comments, videoDuration
             .sort((a, b) => a.seconds - b.seconds)
             .slice(0, 10);
 
+        const generatedAt = Date.now();
         const brief = {
             highlights: normalizeInlineText(parsed.highlights || '') || '暂无明显看点',
             warnings: normalizeInlineText(parsed.warnings || '') || '暂无明显雷点',
             consensus: normalizeInlineText(parsed.consensus || '') || '暂无明显口碑共识',
-            timestamps
+            timestamps,
+            basis: {
+                hasMetadata: Boolean(metaText),
+                commentsCount: Array.isArray(comments) ? comments.length : 0,
+                commentSources: Array.isArray(commentSources) ? commentSources.filter(Boolean) : [],
+                hasSubtitles: false,
+                cueCount: 0,
+                generatedAt
+            }
         };
 
-        await LlmCache.setCached(avcode, 'comment_brief', contentHash, brief);
+        await LlmCache.setCached(avcode, 'comment_brief', contentHash, brief, { envSig });
 
         AiDebugLogger.recordAiExecution(avcode, {
             taskType: 'comment_brief',
@@ -699,6 +710,7 @@ export async function summarizeCommentsWithLlm({ avcode, comments, videoDuration
         return {
             ok: true,
             fromCache: false,
+            cachedAt: generatedAt,
             brief
         };
     } catch (err) {
@@ -983,6 +995,7 @@ function buildFusionInputs({ cues = [], comments = [], crowdPeaks = [], videoDur
         'highlight_graph',
         `${compressedSub}\n---\n${commentLines.join('\n')}\n---\n${vibeKey}\n---\n${metaText}`
     );
+    const envSig = buildVersionedTaskHash('highlight_env', `${vibeKey}|${compressedSub ? 'sub' : 'nosub'}`);
 
     return {
         compressedSub,
@@ -992,14 +1005,15 @@ function buildFusionInputs({ cues = [], comments = [], crowdPeaks = [], videoDur
         crowdSig: '',
         vibeKey,
         metaText,
-        contentHash
+        contentHash,
+        envSig
     };
 }
 
 /**
  * 静默读取缓存的 AI 选片导览图谱（0 请求消耗）
  * @param {Object} params
- * @returns {Promise<{ hit: boolean, graph?: Object }>}
+ * @returns {Promise<{ hit: boolean, graph?: Object, cachedAt?: number }>}
  */
 export async function getCachedHighlightGraph({ avcode, cues = [], subtitleQuality = null, comments = [], crowdPeaks = [], videoDuration = 0, vibeTags = [], metadata = null } = {}) {
     const code = normalizeInlineText(avcode).toUpperCase();
@@ -1008,13 +1022,13 @@ export async function getCachedHighlightGraph({ avcode, cues = [], subtitleQuali
         return { hit: false };
     }
     const effectiveCues = ctxValue.isSubTrustworthy ? cues : [];
-    const { topComments, compressedSub, contentHash } = buildFusionInputs({ cues: effectiveCues, comments, videoDuration, vibeTags, metadata });
+    const { topComments, compressedSub, contentHash, envSig } = buildFusionInputs({ cues: effectiveCues, comments, videoDuration, vibeTags, metadata });
     if (!compressedSub && topComments.length === 0) {
         return { hit: false };
     }
-    const cached = await LlmCache.getCached(code, 'highlight_graph', contentHash);
+    const cached = await LlmCache.getCached(code, 'highlight_graph', contentHash, { envSig });
     if (cached.hit && cached.data) {
-        return { hit: true, graph: cached.data };
+        return { hit: true, graph: cached.data, cachedAt: cached.updatedAt || 0 };
     }
     return { hit: false };
 }
@@ -1023,7 +1037,7 @@ export async function getCachedHighlightGraph({ avcode, cues = [], subtitleQuali
  * 选片导览引擎 (v4.0)：
  * 聚焦评论 3 秒扫雷 + 一键跳过片头前戏 + 评论/XP 铁证玩法捞点（停用低样本热力波峰输入）
  * @param {Object} params
- * @returns {Promise<{ ok: boolean, skipped?: boolean, fromCache?: boolean, graph?: Object, refused?: boolean, error?: string }>}
+ * @returns {Promise<{ ok: boolean, skipped?: boolean, fromCache?: boolean, cachedAt?: number, graph?: Object, refused?: boolean, error?: string }>}
  */
 export async function buildHighlightGraphWithLlm({
     avcode,
@@ -1032,6 +1046,7 @@ export async function buildHighlightGraphWithLlm({
     altCues = null,
     altTitle = '',
     comments = [],
+    commentSources = [],
     crowdPeaks = [],
     videoDuration = 0,
     vibeTags = null,
@@ -1095,7 +1110,7 @@ export async function buildHighlightGraphWithLlm({
     };
 
     if (!forceRefresh && safeCode) {
-        const cached = await LlmCache.getCached(safeCode, 'highlight_graph', built.contentHash);
+        const cached = await LlmCache.getCached(safeCode, 'highlight_graph', built.contentHash, { envSig: built.envSig });
         if (cached.hit && cached.data) {
             AiDebugLogger.recordAiExecution(safeCode, {
                 taskType: 'highlight_graph',
@@ -1107,7 +1122,7 @@ export async function buildHighlightGraphWithLlm({
                 inputContext,
                 llmResponse: { parsedOutput: cached.data }
             });
-            return { ok: true, fromCache: true, graph: cached.data };
+            return { ok: true, fromCache: true, cachedAt: cached.updatedAt || 0, graph: cached.data };
         }
     }
 
@@ -1403,6 +1418,7 @@ export async function buildHighlightGraphWithLlm({
         const consensus = (built.topComments.length === 0 && (!rawConsensus || /^(?:无|暂无)$/i.test(rawConsensus) || /纯口交无插入前情|肛交\/双穴/.test(rawConsensus)))
             ? aiLang.noCommentConsensus
             : (rawConsensus || '可配合进度条推荐节点快速跳转');
+        const generatedAt = Date.now();
         const graph = {
             highlights,
             skipZones,
@@ -1412,11 +1428,21 @@ export async function buildHighlightGraphWithLlm({
                 warnings: normalizedWarnings || '暂无明显雷点',
                 consensus,
                 timestamps: highlights.map((h) => ({ seconds: h.seconds, note: `${h.tag}${h.reason ? ' · ' + h.reason : ''}` }))
+            },
+            basis: {
+                hasMetadata: Boolean(built.metaText),
+                commentsCount: Array.isArray(comments) ? comments.length : 0,
+                sampledCommentsCount: built.topComments.length,
+                commentSources: Array.isArray(commentSources) ? commentSources.filter(Boolean) : [],
+                hasSubtitles: hasSub,
+                cueCount: Array.isArray(effectiveCues) ? effectiveCues.length : 0,
+                hasVibeTags: effectiveVibes.length > 0,
+                generatedAt
             }
         };
 
         if (safeCode) {
-            await LlmCache.setCached(safeCode, 'highlight_graph', built.contentHash, graph);
+            await LlmCache.setCached(safeCode, 'highlight_graph', built.contentHash, graph, { envSig: built.envSig });
         }
 
         AiDebugLogger.recordAiExecution(safeCode, {
@@ -1441,7 +1467,7 @@ export async function buildHighlightGraphWithLlm({
             }
         });
 
-        return { ok: true, fromCache: false, graph };
+        return { ok: true, fromCache: false, cachedAt: generatedAt, graph };
     } catch (err) {
         const isRefused = Boolean(err?.refused || err?.message === 'LLM_REFUSED');
         const safeErr = isRefused ? '模型安全策略拒绝解析' : LlmService.redactSecrets(err?.message || '高能融合分析失败');

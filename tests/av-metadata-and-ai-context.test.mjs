@@ -2,6 +2,16 @@ import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { registerHooks } from 'node:module';
+
+registerHooks({
+    load(url, context, nextLoad) {
+        if (url.split('?')[0].endsWith('.css')) {
+            return { format: 'module', shortCircuit: true, source: 'export default "";' };
+        }
+        return nextLoad(url, context);
+    }
+});
 
 const storageMap = new Map();
 globalThis.localStorage = {
@@ -2011,6 +2021,390 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             assert.deepEqual(hm.getAiMarkerAtTime(1900), { type: 'highlight', label: '淫语骑乘' });
             assert.equal(hm.getAiMarkerAtTime(900), null);
         } finally {
+            globalThis.document = prevDoc;
+        }
+    });
+
+    it('records factual basis on AI outputs, imports capsules persistently via LoopManager, and auto-generates silently in CommentPanel', async () => {
+        LlmService.saveConfig({
+            enabled: true,
+            baseUrl: 'https://apihub.agnes-ai.com/v1',
+            model: 'agnes-3.0-flash',
+            apiKey: 'sk-test-v4'
+        });
+
+        // 1. Both summarizeCommentsWithLlm & buildHighlightGraphWithLlm record factual basis + cachedAt and regenerate on forceRefresh
+        let callIdx = 0;
+        const prevGm = gmResponder;
+        gmResponder = (opts) => {
+            callIdx += 1;
+            const body = JSON.parse(opts.data || '{}');
+            const sys = body.messages?.[0]?.content || '';
+            const payload = sys.includes('skipZones')
+                ? {
+                    skipZones: [{ startSeconds: 0, endSeconds: 420, kind: 'dialogue', reason: '纯剧情前戏' }],
+                    highlights: [{ seconds: 780, endSeconds: 830, tag: '骑乘', reason: '第1次高能', score: 0.9 }],
+                    vibeScore: 8.5,
+                    vibeSummary: `第${callIdx}次图谱分析`,
+                    commentInsights: []
+                }
+                : {
+                    highlights: `第${callIdx}次实测卖点`,
+                    warnings: '无明显雷点',
+                    consensus: '节奏紧凑推荐',
+                    timestamps: [{ seconds: 780, note: '高能骑乘' }]
+                };
+            opts.onload({
+                status: 200,
+                statusText: 'OK',
+                responseHeaders: 'Content-Type: application/json\r\n',
+                responseText: JSON.stringify({ choices: [{ message: { content: JSON.stringify(payload) } }] }),
+                finalUrl: opts.url
+            });
+        };
+
+        try {
+            const sampleComments = [
+                { id: 'c1', author: 'A', likes: 12, text: '13:00 开始超顶', rawText: '13:00 开始超顶', timestamps: [{ seconds: 780 }] }
+            ];
+            const briefFirst = await summarizeCommentsWithLlm({
+                avcode: 'V4-101',
+                comments: sampleComments,
+                commentSources: ['Jable', 'JavDB'],
+                videoDuration: 3600,
+                metadata: { title: 'Test Movie', actors: ['Alice'] }
+            });
+            assert.equal(briefFirst.ok, true);
+            assert.equal(briefFirst.fromCache, false);
+            assert.ok(briefFirst.cachedAt > 0);
+            assert.equal(briefFirst.brief.basis.commentsCount, 1);
+            assert.deepEqual(briefFirst.brief.basis.commentSources, ['Jable', 'JavDB']);
+            assert.equal(briefFirst.brief.basis.hasMetadata, true);
+            assert.equal(briefFirst.brief.basis.hasSubtitles, false);
+
+            // Second call hits 7-day cache even without recomputing
+            const briefCached = await summarizeCommentsWithLlm({
+                avcode: 'V4-101',
+                comments: sampleComments,
+                commentSources: ['Jable', 'JavDB'],
+                videoDuration: 3600,
+                metadata: { title: 'Test Movie', actors: ['Alice'] }
+            });
+            assert.equal(briefCached.fromCache, true);
+            assert.equal(briefCached.brief.highlights, '第1次实测卖点');
+
+            // forceRefresh: true bypasses 7-day cache and produces a fresh reply
+            const briefRefreshed = await summarizeCommentsWithLlm({
+                avcode: 'V4-101',
+                comments: sampleComments,
+                commentSources: ['Jable', 'JavDB'],
+                videoDuration: 3600,
+                metadata: { title: 'Test Movie', actors: ['Alice'] },
+                forceRefresh: true
+            });
+            assert.equal(briefRefreshed.fromCache, false);
+            assert.equal(briefRefreshed.brief.highlights, '第2次实测卖点');
+
+            // Highlight graph captures cueCount, commentSources, and metadata basis
+            const graphRes = await buildHighlightGraphWithLlm({
+                avcode: 'V4-202',
+                cues: [
+                    { start: 10, end: 15, text: '欢迎回家' },
+                    { start: 780, end: 790, text: '不行要去了' }
+                ],
+                comments: sampleComments,
+                commentSources: ['MissAV'],
+                videoDuration: 3600,
+                metadata: { title: 'Graph Movie' },
+                vibeTags: ['骑乘'],
+                forceRefresh: true
+            });
+            assert.equal(graphRes.ok, true);
+            assert.equal(graphRes.graph.basis.hasSubtitles, true);
+            assert.equal(graphRes.graph.basis.cueCount, 2);
+            assert.equal(graphRes.graph.basis.commentsCount, 1);
+            assert.deepEqual(graphRes.graph.basis.commentSources, ['MissAV']);
+            assert.equal(graphRes.graph.basis.hasVibeTags, true);
+        } finally {
+            gmResponder = prevGm;
+        }
+
+        // 2. LoopManager persistent AI capsule import removes colliding isAiSuggestion, deduplicates ±5s, and saves real tabs
+        const { LoopManager } = await import('../src/player/managers/LoopManager.js');
+        const { CommentPanel } = await import('../src/player/controls/CommentPanel.js');
+
+        const prevCustomEvent = globalThis.CustomEvent;
+        const prevDispatch = globalThis.window.dispatchEvent;
+        const prevUiManager = globalThis.window.__missPlayerUIManager;
+        const prevRaf = globalThis.requestAnimationFrame;
+        const prevDoc = globalThis.document;
+        const dispatched = [];
+        const toastMessages = [];
+        globalThis.CustomEvent = class CustomEvent {
+            constructor(type, init = {}) {
+                this.type = type;
+                this.detail = init.detail;
+            }
+        };
+        globalThis.window.dispatchEvent = (ev) => {
+            dispatched.push(ev);
+            return true;
+        };
+        globalThis.window.__missPlayerUIManager = {
+            showRollingToast: (msg, dur, type) => toastMessages.push({ msg, dur, type })
+        };
+        globalThis.requestAnimationFrame = () => 1;
+
+        class MockDomEl {
+            constructor(tag = 'div') {
+                this.tagName = tag.toUpperCase();
+                this.className = '';
+                this.id = '';
+                this._textContent = '';
+                this._innerHTML = '';
+                this.dataset = {};
+                this.attributes = {};
+                this.style = {};
+                this.children = [];
+                this.parentNode = null;
+                this.listeners = {};
+                this.classList = {
+                    add: (...cls) => {
+                        const s = new Set(this.className.split(/\s+/).filter(Boolean));
+                        cls.forEach((c) => s.add(c));
+                        this.className = Array.from(s).join(' ');
+                    },
+                    remove: (...cls) => {
+                        const s = new Set(this.className.split(/\s+/).filter(Boolean));
+                        cls.forEach((c) => s.delete(c));
+                        this.className = Array.from(s).join(' ');
+                    },
+                    toggle: (c, force) => {
+                        const has = this.classList.contains(c);
+                        const next = force !== undefined ? Boolean(force) : !has;
+                        if (next) this.classList.add(c);
+                        else this.classList.remove(c);
+                        return next;
+                    },
+                    contains: (c) => this.className.split(/\s+/).filter(Boolean).includes(c)
+                };
+            }
+            get textContent() {
+                if (this._textContent) return this._textContent;
+                if (this.children.length > 0) return this.children.map((c) => c.textContent).join('');
+                return this._innerHTML.replace(/<[^>]+>/g, '');
+            }
+            set textContent(v) {
+                this._textContent = String(v ?? '');
+                this.children = [];
+                this._innerHTML = '';
+            }
+            get innerHTML() { return this._innerHTML; }
+            set innerHTML(v) {
+                const raw = String(v ?? '');
+                this._innerHTML = raw;
+                if (raw.includes('tm-comment-section-body')) {
+                    const sec = new MockDomEl('div');
+                    sec.id = 'tm-comment-section-ai';
+                    const body = new MockDomEl('div');
+                    body.className = 'tm-comment-section-body mp-ai-screen-body';
+                    sec.appendChild(body);
+                    this.children = [sec];
+                } else {
+                    this.children = [];
+                }
+            }
+            setAttribute(k, v) { this.attributes[k] = String(v); }
+            getAttribute(k) { return this.attributes[k] ?? null; }
+            appendChild(ch) { ch.parentNode = this; this.children.push(ch); return ch; }
+            append(...nodes) {
+                nodes.forEach((n) => {
+                    if (typeof n === 'string') {
+                        const span = new MockDomEl('span');
+                        span.textContent = n;
+                        this.appendChild(span);
+                    } else if (n) {
+                        this.appendChild(n);
+                    }
+                });
+            }
+            replaceChildren(...nodes) {
+                this.children = [];
+                this._innerHTML = '';
+                this._textContent = '';
+                this.append(...nodes);
+            }
+            addEventListener(evt, fn) {
+                if (!this.listeners[evt]) this.listeners[evt] = [];
+                this.listeners[evt].push(fn);
+            }
+            dispatch(evt) {
+                const ev = { type: evt, target: this, stopPropagation() {}, preventDefault() {} };
+                (this.listeners[evt] || []).forEach((fn) => fn(ev));
+            }
+            click() { this.dispatch('click'); }
+            querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+            querySelectorAll(sel) {
+                const groups = sel.trim().split(/\s+/).filter(Boolean);
+                const matchToken = (node, grp) => {
+                    if (grp.startsWith('#')) return node.id === grp.slice(1);
+                    return grp.split('.').filter(Boolean).every((c) => node.classList.contains(c));
+                };
+                let scope = [this];
+                for (const grp of groups) {
+                    const nextScope = [];
+                    const walk = (node) => {
+                        for (const ch of node.children) {
+                            if (matchToken(ch, grp)) nextScope.push(ch);
+                            walk(ch);
+                        }
+                    };
+                    scope.forEach(walk);
+                    scope = nextScope;
+                }
+                return scope;
+            }
+        }
+
+        const mockDoc = {
+            body: new MockDomEl('body'),
+            head: new MockDomEl('head'),
+            documentElement: new MockDomEl('html'),
+            getElementById: () => null,
+            createElement: (tag) => new MockDomEl(tag),
+            querySelector: () => null,
+            querySelectorAll: () => []
+        };
+        globalThis.document = mockDoc;
+
+        try {
+            I18n.setGlobalLang('zh-CN');
+            const lm = Object.create(LoopManager.prototype);
+            let saveCalls = 0;
+            lm.videoCode = 'V4-101';
+            lm.playerCore = { targetVideo: { duration: 3600 } };
+            lm.tabs = [
+                { id: 'ai_tmp_1', startTime: 782, endTime: null, comment: '临时AI點', color: '#999', isAiSuggestion: true }
+            ];
+            lm._allocateColorForTime = () => '#8fa399';
+            lm._sortTabs = () => { lm.tabs.sort((a, b) => a.startTime - b.startTime); };
+            lm._saveTabs = () => {
+                saveCalls += 1;
+                globalThis.window.dispatchEvent(new globalThis.CustomEvent('mp_tabs_updated', {
+                    detail: { videoCode: lm.videoCode, tabs: lm.tabs }
+                }));
+            };
+            lm.renderTabs = () => {};
+            lm._updateBottomSheet = () => {};
+
+            const firstImp = lm.importAiTimestampToCapsules({
+                seconds: 780,
+                endSeconds: 830,
+                tag: '骑乘',
+                note: '第1次高能'
+            });
+            assert.equal(firstImp.ok, true);
+            assert.equal(lm.tabs.length, 1, '导入后应替换掉同位置临时 isAiSuggestion 节点，只保留真实持久化胶囊');
+            assert.equal(lm.tabs[0].isAiSuggestion, undefined);
+            assert.equal(lm.tabs[0].startTime, 780);
+            assert.equal(lm.tabs[0].endTime, 830);
+            assert.equal(saveCalls, 1);
+
+            const dupImp = lm.importAiTimestampToCapsules({ seconds: 783, tag: '骑乘', note: '邻近去重' });
+            assert.equal(dupImp.ok, false);
+            assert.equal(dupImp.duplicate, true);
+
+            const batchImp = lm.importAllAiTimestampsToCapsules([
+                { seconds: 781, tag: '骑乘', note: '已存在±5s内应跳过' },
+                { seconds: 1450, tag: '冲刺', note: '高潮阶段' },
+                { seconds: 1452, tag: '冲刺', note: '同批内±5s去重' }
+            ]);
+            assert.deepEqual(batchImp, { added: 1, skipped: 2 });
+            assert.equal(lm.tabs.length, 2);
+            assert.ok(dispatched.some((e) => e.type === 'mp_tabs_updated'));
+
+            // 3. CommentPanel: auto-generation on player enter + regenerate/import UI + factual basis & disclaimer
+            const panel = Object.create(CommentPanel.prototype);
+            panel.videoCode = 'V4-101';
+            panel.activeCommentSource = 'ai';
+            panel.commentsList = new MockDomEl('div');
+            panel.commentsList.innerHTML = '<div id="tm-comment-section-ai"><div class="tm-comment-section-body mp-ai-screen-body"></div></div>';
+            panel.sites = {
+                jable: { key: 'jable', name: 'Jable', comments: [{ id: 'c1', text: '13:00 高能', timestamps: [{ seconds: 780 }] }] },
+                javdb: { key: 'javdb', name: 'JavDB', comments: [] }
+            };
+            panel.controlManager = { subtitleManager: { cues: [{ start: 10, end: 14, text: '测试台词' }] } };
+            panel.playerCore = { controlManager: panel.controlManager, targetVideo: { duration: 3600 } };
+            panel.getLoopManager = () => lm;
+            panel.getTabs = () => lm.tabs;
+            panel.updateTabBar = () => {};
+            panel.renderCommentsList = () => {};
+            panel._loadCachedAiBrief = async () => { panel._aiBriefData = null; };
+
+            const genCalls = [];
+            panel.generateAiBrief = async (opts = {}) => {
+                genCalls.push(opts);
+                panel._aiBriefData = {
+                    fromCache: !opts.forceRefresh,
+                    cachedAt: Date.now(),
+                    brief: {
+                        highlights: '自动生成的卖点',
+                        warnings: '无明显雷点',
+                        consensus: '节奏佳',
+                        timestamps: [{ seconds: 780, note: '骑乘' }, { seconds: 2100, note: '中出收尾' }],
+                        basis: {
+                            hasMetadata: false,
+                            commentsCount: 1,
+                            commentSources: ['Jable'],
+                            hasSubtitles: true,
+                            cueCount: 1
+                        }
+                    },
+                    graph: null,
+                    subtitlePendingUpgrade: false
+                };
+                panel._hydrateAiSectionDom();
+            };
+
+            await panel._maybeAutoGenerateOnPlayerEnter();
+            assert.equal(genCalls.length, 1);
+            assert.equal(genCalls[0].silent, true, '首次进入播放器应静默触发，不弹打扰性 Toast');
+
+            const refreshBtn = panel.commentsList.querySelector('.mp-ai-brief-refresh');
+            assert.ok(refreshBtn && refreshBtn.textContent.includes('重新生成'), '应展示明确的「重新生成」文本按钮');
+            refreshBtn.click();
+            assert.equal(genCalls.length, 2);
+            assert.deepEqual(genCalls[1], { forceRefresh: true, silent: false });
+
+            const importAllBtn = panel.commentsList.querySelector('.mp-ai-brief-playlist-btn');
+            assert.ok(importAllBtn && importAllBtn.textContent.includes('一键导入 (2)'), '顶部按钮应升级为「一键导入 (N)」');
+
+            const tsImportBtns = panel.commentsList.querySelectorAll('.mp-ai-brief-ts-import-btn');
+            assert.equal(tsImportBtns.length, 2, '每个时间点旁应提供独立的「+ 导入」按钮');
+            assert.equal(tsImportBtns[0].textContent, '已导入', '780s 已在持久化胶囊中，应实时显示「已导入」');
+            assert.equal(tsImportBtns[1].textContent, '+ 导入', '2100s 未导入，应显示「+ 导入」');
+
+            tsImportBtns[1].click();
+            assert.equal(lm.tabs.length, 3, '点击单个「+ 导入」应直接写入 LoopManager 胶囊清单');
+            assert.equal(tsImportBtns[1].textContent, '已导入');
+
+            const basisEl = panel.commentsList.querySelector('.mp-ai-brief-basis');
+            const disclaimerEl = panel.commentsList.querySelector('.mp-ai-brief-disclaimer');
+            assert.ok(
+                basisEl &&
+                basisEl.textContent.includes('生成依据') &&
+                basisEl.textContent.includes('采集评论 (1条 · Jable)') &&
+                basisEl.textContent.includes('外挂字幕 (1句)'),
+                '应展示真实的生成依据摘要'
+            );
+            assert.ok(disclaimerEl && disclaimerEl.textContent.includes('仅供参考'), '底部必须包含 AI 免责声明');
+            assert.ok(toastMessages.some((t) => t.msg.includes('已导入')), '手动点击单个导入应弹出成功提示');
+        } finally {
+            I18n.setGlobalLang('auto');
+            globalThis.CustomEvent = prevCustomEvent;
+            globalThis.window.dispatchEvent = prevDispatch;
+            globalThis.window.__missPlayerUIManager = prevUiManager;
+            globalThis.requestAnimationFrame = prevRaf;
             globalThis.document = prevDoc;
         }
     });

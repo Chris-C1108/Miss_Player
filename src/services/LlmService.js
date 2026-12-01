@@ -32,6 +32,7 @@ export const LLM_KEY_PROVIDERS = 'mp_llm_providers';
 export const LLM_KEY_ACTIVE_PROVIDER_ID = 'mp_llm_active_provider_id';
 
 export const DEFAULT_AI_DEBUG_DIR = 'logs/ai-debug';
+export const LLM_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const AI_PROVIDER_PRESETS = [
     {
@@ -986,13 +987,14 @@ export class LlmCache {
     }
 
     /**
-     * 读取 AI 任务缓存（IndexedDB 优先 -> 内存兜底 -> WebDAV 跨端回填，受 Cache Epoch 失效门控保护）
+     * 读取 AI 任务缓存（IndexedDB 优先 -> 内存兜底 -> WebDAV 跨端回填，受 Cache Epoch 与 7 天 TTL 有效期门控保护）
      * @param {string} avcode
      * @param {string} taskType
      * @param {string} contentHash
-     * @returns {Promise<{ hit: boolean, source?: string, data: any }>}
+     * @param {{ ttlMs?: number, envSig?: string }} [options]
+     * @returns {Promise<{ hit: boolean, source?: string, data: any, updatedAt?: number }>}
      */
-    static async getCached(avcode, taskType, contentHash) {
+    static async getCached(avcode, taskType, contentHash, { ttlMs = LLM_CACHE_TTL_MS, envSig = '' } = {}) {
         const code = String(avcode || '').trim().toUpperCase();
         if (!code || !taskType) {
             return { hit: false, data: null };
@@ -1000,19 +1002,30 @@ export class LlmCache {
 
         const cacheKey = buildCacheKey(code, taskType);
         const epoch = this.getCacheEpoch();
-        const isNotStale = (rec) => !(epoch > 0 && (Number(rec?.updatedAt) || 0) < epoch);
+        const now = Date.now();
+        const isFresh = (rec) => {
+            const ts = Number(rec?.updatedAt) || 0;
+            if (!ts) return false;
+            if (epoch > 0 && ts < epoch) return false;
+            if (ttlMs > 0 && (now - ts) > ttlMs) return false;
+            return true;
+        };
+        const matches = (rec) => Boolean(
+            rec && rec.data && isFresh(rec) &&
+            (rec.hash === contentHash || (envSig && rec.envSig && rec.envSig === envSig))
+        );
 
         try {
             const rec = await idbGet(STORES.MEDIA, cacheKey);
-            if (rec && rec.hash === contentHash && rec.data && isNotStale(rec)) {
+            if (matches(rec)) {
                 memoryCache.set(cacheKey, rec);
-                return { hit: true, source: 'idb', data: rec.data };
+                return { hit: true, source: 'idb', data: rec.data, updatedAt: Number(rec.updatedAt) };
             }
         } catch (_) {}
 
         const memRec = memoryCache.get(cacheKey);
-        if (memRec && memRec.hash === contentHash && memRec.data && isNotStale(memRec)) {
-            return { hit: true, source: 'memory', data: memRec.data };
+        if (matches(memRec)) {
+            return { hit: true, source: 'memory', data: memRec.data, updatedAt: Number(memRec.updatedAt) };
         }
 
         const cfg = SyncManager.getWebDavConfig();
@@ -1020,18 +1033,19 @@ export class LlmCache {
             try {
                 const remote = await WebDavClient.downloadFile(cfg, `ai-cache/${code}.json`);
                 const remoteEntry = remote && typeof remote === 'object' ? remote[taskType] : null;
-                if (remoteEntry && remoteEntry.hash === contentHash && remoteEntry.data && isNotStale(remoteEntry)) {
+                if (matches(remoteEntry)) {
                     const data = remoteEntry.data;
                     const rec = {
-                        hash: contentHash,
+                        hash: remoteEntry.hash || contentHash,
+                        envSig: String(remoteEntry.envSig || envSig || ''),
                         data,
-                        updatedAt: Number(remoteEntry.updatedAt) || Date.now()
+                        updatedAt: Number(remoteEntry.updatedAt) || now
                     };
                     memoryCache.set(cacheKey, rec);
                     try {
                         await idbSet(STORES.MEDIA, cacheKey, rec);
                     } catch (_) {}
-                    return { hit: true, source: 'webdav', data };
+                    return { hit: true, source: 'webdav', data, updatedAt: rec.updatedAt };
                 }
             } catch (_) {}
         }
@@ -1045,15 +1059,17 @@ export class LlmCache {
      * @param {string} taskType
      * @param {string} contentHash
      * @param {any} data
+     * @param {{ envSig?: string }} [options]
      * @returns {Promise<boolean>}
      */
-    static async setCached(avcode, taskType, contentHash, data) {
+    static async setCached(avcode, taskType, contentHash, data, { envSig = '' } = {}) {
         const code = String(avcode || '').trim().toUpperCase();
         if (!code || !taskType) return false;
 
         const cacheKey = buildCacheKey(code, taskType);
         const rec = {
             hash: contentHash,
+            envSig: String(envSig || ''),
             data,
             updatedAt: Date.now()
         };
@@ -1079,6 +1095,7 @@ export class LlmCache {
                         ...existing,
                         [taskType]: {
                             hash: contentHash,
+                            envSig: rec.envSig,
                             data,
                             updatedAt: rec.updatedAt
                         }

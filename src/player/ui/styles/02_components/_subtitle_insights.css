@@ -318,8 +318,7 @@
     color: #ffffff;
 }
 
-.mp-ai-brief-close,
-.mp-ai-brief-refresh {
+.mp-ai-brief-close {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -329,6 +328,23 @@
     border-radius: 9999px;
     background-color: rgba(255, 255, 255, 0.08);
     color: rgba(255, 255, 255, 0.72);
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.mp-ai-brief-refresh {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 9px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 9999px;
+    background-color: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.84);
+    font-size: 11px;
+    font-weight: 600;
     cursor: pointer;
     transition: background-color 0.15s ease, color 0.15s ease;
 }
@@ -437,15 +453,26 @@
     padding-top: 2px;
 }
 
+.mp-ai-brief-ts-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    padding: 2px;
+    border-radius: 9999px;
+    border: 1px solid rgba(10, 132, 255, 0.24);
+    background-color: rgba(10, 132, 255, 0.08);
+}
+
 .mp-ai-brief-ts-chip {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    height: 24px;
-    padding: 0 9px;
+    height: 22px;
+    padding: 0 8px;
+    border: none;
     border-radius: 9999px;
-    border: 1px solid rgba(10, 132, 255, 0.34);
-    background-color: rgba(10, 132, 255, 0.14);
+    background-color: transparent;
     color: #64b5ff;
     font-size: 11px;
     font-weight: 600;
@@ -455,8 +482,57 @@
 }
 
 .mp-ai-brief-ts-chip:hover {
-    background-color: rgba(10, 132, 255, 0.24);
+    background-color: rgba(10, 132, 255, 0.2);
     color: #ffffff;
+}
+
+.mp-ai-brief-ts-import-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 9999px;
+    border: 1px solid rgba(255, 159, 10, 0.36);
+    background-color: rgba(255, 159, 10, 0.14);
+    color: #ffd180;
+    font-size: 10.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mp-ai-brief-ts-import-btn:hover {
+    background-color: rgba(255, 159, 10, 0.28);
+    border-color: rgba(255, 159, 10, 0.6);
+    color: #ffffff;
+}
+
+.mp-ai-brief-ts-import-btn.is-imported {
+    border-color: rgba(48, 209, 88, 0.35);
+    background-color: rgba(48, 209, 88, 0.14);
+    color: #6ee7b7;
+}
+
+.mp-ai-brief-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin-top: 2px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 10.5px;
+    line-height: 1.45;
+}
+
+.mp-ai-brief-basis {
+    color: rgba(255, 255, 255, 0.56);
+    overflow-wrap: break-word;
+}
+
+.mp-ai-brief-disclaimer {
+    color: rgba(255, 255, 255, 0.38);
 }
 
 /* -------------------------------------------------------------------------

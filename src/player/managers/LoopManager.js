@@ -1108,6 +1108,99 @@ export class LoopManager {
         return added;
     }
 
+    /**
+     * 规范化拼接 AI 建议标签与短评备注，避免重复前缀
+     * @param {string} [tag]
+     * @param {string} [note]
+     * @returns {string}
+     */
+    _formatAiImportComment(tag = '', note = '') {
+        const cleanTag = String(tag || '').trim().replace(/^#+/, '').trim();
+        let cleanNote = String(note || '').trim();
+        if (cleanTag && cleanNote.startsWith(`${cleanTag} · `)) {
+            cleanNote = cleanNote.slice(cleanTag.length + 3).trim();
+        }
+        return `${cleanTag ? `#${cleanTag} ` : ''}${cleanNote}`.trim();
+    }
+
+    /**
+     * 将单条 AI 推荐时间点真实持久化导入用户高光胶囊清单（支持 ±5s 去重）
+     * @param {{ seconds: number, endSeconds?: number|null, tag?: string, note?: string }} [item]
+     * @returns {{ ok: boolean, duplicate: boolean, tab: Object|null }}
+     */
+    importAiTimestampToCapsules({ seconds, endSeconds = null, tag = '', note = '' } = {}) {
+        const sec = Number(seconds);
+        if (!Number.isFinite(sec) || sec < 0) {
+            return { ok: false, duplicate: false, tab: null };
+        }
+        if (!this.tabs) this.tabs = [];
+
+        const existing = this.tabs.find((t) => t && !t.isAiSuggestion && Math.abs(t.startTime - sec) <= 5);
+        if (existing) {
+            return { ok: false, duplicate: true, tab: existing };
+        }
+
+        this.tabs = this.tabs.filter((t) => !(t?.isAiSuggestion && Math.abs(t.startTime - sec) <= 5));
+        const endNum = Number(endSeconds);
+        const hasInterval = Number.isFinite(endNum) && endNum > sec + 3;
+        const comment = this._formatAiImportComment(tag, note);
+        const tab = this.addTabFromTime(hasInterval ? [sec, endNum] : sec, comment);
+        this._updateBottomSheet?.();
+        return { ok: true, duplicate: false, tab };
+    }
+
+    /**
+     * 批量将 AI 推荐时间点持久化导入用户高光胶囊清单（±5s 去重，单次统一落盘与同步）
+     * @param {Array<{ seconds: number, endSeconds?: number|null, tag?: string, note?: string, reason?: string }>} [items]
+     * @returns {{ added: number, skipped: number }}
+     */
+    importAllAiTimestampsToCapsules(items = []) {
+        if (!Array.isArray(items) || items.length === 0) {
+            return { added: 0, skipped: 0 };
+        }
+        if (!this.tabs) this.tabs = [];
+
+        const now = Date.now();
+        let added = 0;
+        let skipped = 0;
+
+        for (const item of items) {
+            const sec = Number(item?.seconds);
+            if (!Number.isFinite(sec) || sec < 0) {
+                skipped += 1;
+                continue;
+            }
+            if (this.tabs.some((t) => t && !t.isAiSuggestion && Math.abs(t.startTime - sec) <= 5)) {
+                skipped += 1;
+                continue;
+            }
+
+            this.tabs = this.tabs.filter((t) => !(t?.isAiSuggestion && Math.abs(t.startTime - sec) <= 5));
+            const endNum = Number(item?.endSeconds);
+            const hasInterval = Number.isFinite(endNum) && endNum > sec + 3;
+            const comment = this._formatAiImportComment(item?.tag, item?.note ?? item?.reason ?? '');
+            this.tabs.push({
+                id: this._generateId(),
+                type: hasInterval ? 'interval' : 'highlight',
+                startTime: sec,
+                ...(hasInterval ? { endTime: endNum } : {}),
+                color: this._allocateColorForTime(sec),
+                comment,
+                createdAt: now,
+                updatedAt: now
+            });
+            added += 1;
+        }
+
+        if (added > 0) {
+            this._saveTabs();
+            this._sortTabs();
+            this.renderTabs();
+            this._updateBottomSheet?.();
+        }
+        return { added, skipped };
+    }
+
     async _maybeAutoTagNewTab(tab) {
         if (!tab || String(tab.comment || '').trim()) return;
         const cfg = LlmService.getConfig();

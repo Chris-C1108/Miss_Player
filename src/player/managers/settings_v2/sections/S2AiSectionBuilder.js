@@ -124,7 +124,7 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
 
     const enableRow = createToggleRow({
         title: '启用 AI 服务',
-        subtext: '用于评论扫雷、跳过前戏、性癖捞点与收藏打标，手动触发不自动消耗',
+        subtext: '首次进入播放器自动生成（缓存 7 天），支持随时手动重新生成',
         checked: Boolean(cfg.enabled),
         onChange: persistConfig
     });
