@@ -937,8 +937,8 @@ test('SubtitleRender 字幕挂载与时间轴渲染', async (t) => {
                             message: {
                                 content: JSON.stringify({
                                     results: [
-                                        { idx: 0, score: 22, tier: 'low', isMismatch: true, reason: '译文错乱跑题' },
-                                        { idx: 1, score: 96, tier: 'high', isMismatch: false, reason: '精翻自然流畅' }
+                                        { idx: 0, score: 22, tier: 'low', isMismatch: true, mismatchEvidence: '含星际舰队科幻跑题台词', reason: '译文错乱跑题' },
+                                        { idx: 1, score: 96, tier: 'high', isMismatch: false, mismatchEvidence: '', reason: '精翻自然流畅' }
                                     ]
                                 })
                             }

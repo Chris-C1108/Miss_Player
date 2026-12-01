@@ -6,7 +6,7 @@
 // @name:ja            Miss Player | シアターモード (片手プレーヤー)
 // @name:vi            Miss Player | Chế Độ Rạp Hát (Trình Phát Một Tay)
 // @namespace          loadingi.local
-// @version            5.7.125-beta.003
+// @version            5.7.125-beta.005
 // @author             Chris_C
 // @description        MissAV去广告|单手模式|MissAV自动展开详情|MissAV自动高画质|MissAV重定向支持|MissAV自动登录|定制播放器|多语言支持 支持 jable po*nhub 等通用
 // @description:en     MissAV ad-free|one-handed mode|MissAV auto-expand details|MissAV auto high quality|MissAV redirect support|MissAV auto login|custom player|multilingual support for jable po*nhub etc.
@@ -214,7 +214,7 @@
 		}
 	};
 	var mediaSniffer = new MediaSniffer();
-	_css(":root{--brand-pink:#fe628e;--brand-pink-rgb:254, 98, 142}miss-player-root{display:contents!important}html.tm-player-active,body.tm-player-active{overscroll-behavior:none;scrollbar-width:none;-ms-overflow-style:none;width:100%}html.tm-player-active{-webkit-overflow-scrolling:touch;height:auto;min-height:100%;position:static;overflow:hidden auto}body.tm-player-active{-webkit-overflow-scrolling:touch;height:auto;min-height:calc(100vh + 240px);position:static;overflow:hidden visible}@media (hover:hover) and (pointer:fine) and (min-width:1024px){html.tm-player-active,body.tm-player-active{height:100%;min-height:100%;top:0;bottom:0;left:0;right:0;position:fixed!important;overflow:hidden!important}}html.tm-player-active .tm-floating-button,body.tm-player-active .tm-floating-button{display:none!important}html.tm-player-active::-webkit-scrollbar{display:none!important}body.tm-player-active::-webkit-scrollbar{display:none!important}body.tm-player-active header,body.tm-player-active .header,body.tm-player-active navbar,body.tm-player-active .navbar,body.tm-player-active #header-top,body.tm-player-active .top-nav,body.tm-player-active [class*=header--sticky],body.tm-player-active [class*=navbar-fixed],body.tm-player-active aside[aria-label*=Peach],body.tm-player-active aside[data-panel-mode]{pointer-events:none!important}body.tm-player-active #peach-jav-action,body.tm-player-active [id*=peach-jav]{display:none!important}body.tm-swiping-down{-webkit-user-select:none!important;user-select:none!important;touch-action:none!important}body.tm-settings-active{touch-action:pan-y!important}.tm-floating-button{left:calc(50% + var(--mp-fab-offset-x,0px));right:auto;bottom:calc(max(20px, env(safe-area-inset-bottom,20px)) + var(--mp-fab-offset-y,0px));width:56px;height:56px;color:var(--brand-pink,#fe628e);box-shadow:none;box-sizing:border-box;z-index:2147483647;cursor:pointer;-webkit-appearance:none;appearance:none;pointer-events:auto;touch-action:manipulation;border-radius:50%;justify-content:center;align-items:center;margin:0;padding:0;transition:transform .25s cubic-bezier(.16,1,.3,1),filter .25s cubic-bezier(.16,1,.3,1),bottom .25s cubic-bezier(.16,1,.3,1),right .25s cubic-bezier(.16,1,.3,1),left .25s cubic-bezier(.16,1,.3,1);display:flex;overflow:visible;transform:translate(-50%);background:0 0!important;border:none!important;outline:none!important;position:fixed!important}.tm-floating-button svg{width:48px;height:48px;filter:drop-shadow(0 0 10px rgba(var(--brand-pink-rgb,254, 98, 142), .9));transition:filter .25s cubic-bezier(.16,1,.3,1);animation:3s ease-in-out infinite breathing-glow}.tm-floating-button:hover{transform:translate(-50%)scale(1.08)}.tm-floating-button:hover svg{filter:drop-shadow(0 0 20px rgba(var(--brand-pink-rgb,254, 98, 142), 1))}.tm-floating-button:active{transform:translate(-50%)scale(.96)}@keyframes breathing-glow{0%,to{filter:drop-shadow(0 0 8px rgba(var(--brand-pink-rgb,254, 98, 142), .7))}50%{filter:drop-shadow(0 0 22px rgba(var(--brand-pink-rgb,254, 98, 142), 1))}}@media screen and (min-width:600px) and (min-height:600px),(pointer:fine){.tm-floating-button{left:auto;right:calc(max(24px, env(safe-area-inset-right,24px)) + var(--mp-fab-offset-x,0px));bottom:calc(max(24px, env(safe-area-inset-bottom,24px)) + var(--mp-fab-offset-y,0px));transform:none}.tm-floating-button:hover{transform:scale(1.08)}.tm-floating-button:active{transform:scale(.96)}}@media screen and (max-width:1024px),(pointer:coarse){body.tm-player-active .tm-custom-modal-overlay input,body.tm-player-active .tm-custom-modal-overlay textarea{font-size:16px!important}}body.tm-player-active dialog[open]{filter:none;backdrop-filter:none;-webkit-backdrop-filter:none;backdrop-filter:none;contain:none;border:none;width:100vw;max-width:100vw;height:100vh;max-height:100vh;margin:0;padding:0;overflow:hidden;transform:none}body.tm-player-active dialog[open]>:not(miss-player-root):not(.tm-floating-button){pointer-events:none!important}dialog[open]:has(.tm-floating-button){contain:none!important}dialog#stage:has(.tm-floating-button){contain:none!important}dialog[open] .tm-floating-button,dialog#stage .tm-floating-button{z-index:2147483647;pointer-events:auto;opacity:1;visibility:visible}.mp-ltx-play-btn{z-index:2;backdrop-filter:blur(12px)saturate(180%);-webkit-backdrop-filter:blur(12px)saturate(180%);color:#fe628e;cursor:pointer;background:#0f1013c2;border:1px solid #ffffff29;border-radius:50%;place-items:center;width:30px;height:30px;padding:0;transition:transform .15s,background-color .15s,border-color .15s;display:grid;position:absolute;bottom:8px;left:8px}.mp-ltx-play-btn:after{content:\"\";position:absolute;top:-6px;bottom:-6px;left:-6px;right:-6px}.mp-ltx-play-btn:hover{color:#fff;background:#fe628e38;border-color:#fe628eb8;transform:scale(1.08)}.mp-ltx-play-btn:active{transform:scale(.94)}.mp-ltx-play-btn.is-loading{cursor:progress;pointer-events:none;border-color:#fe628e;animation:.9s ease-in-out infinite mp-ltx-pulse}.mp-ltx-play-icon{justify-content:center;align-items:center;width:14px;height:14px;display:inline-flex;transform:translate(1px)}.mp-ltx-play-icon svg{width:14px;height:14px}.card.selectable .mp-ltx-play-btn{opacity:.2;pointer-events:none}@media (max-width:760px){.mp-ltx-play-btn{width:34px;height:34px}}@keyframes mp-ltx-pulse{0%,to{box-shadow:0 0 #fe628e80}50%{box-shadow:0 0 0 6px #fe628e00}}.mp-ltx-modal-play-btn{color:#fff;cursor:pointer;background:#fe628e29;border:1px solid #fe628e73;border-radius:999px;align-items:center;gap:5px;height:28px;margin-left:auto;padding:0 10px;font-size:12px;font-weight:600;display:inline-flex}.mp-ltx-popover{z-index:2147483647;backdrop-filter:blur(20px)saturate(180%);-webkit-backdrop-filter:blur(20px)saturate(180%);color:#e8e8ec;background:#17181deb;border:1px solid #ffffff24;border-radius:14px;flex-direction:column;gap:8px;width:224px;padding:10px;font-family:-apple-system,BlinkMacSystemFont,SF Pro Text,sans-serif;display:flex;position:fixed;box-shadow:0 14px 36px #0000008c}.mp-ltx-popover-head{border-bottom:1px solid #ffffff14;align-items:center;gap:6px;padding-bottom:6px;display:flex}.mp-ltx-popover-code{color:#fe628e;letter-spacing:.03em;font-size:12px;font-weight:700}.mp-ltx-popover-mode{color:#8c8f9a;margin-left:auto;font-size:11px}.mp-ltx-popover-close{color:#8c8f9a;cursor:pointer;background:0 0;border:0;place-items:center;padding:2px;display:grid}.mp-ltx-popover-item{color:#e8e8ec;cursor:pointer;text-align:left;background:#ffffff0a;border:1px solid #ffffff14;border-radius:9px;align-items:center;gap:8px;width:100%;padding:8px 10px;font-size:12px;font-weight:600;display:flex}.mp-ltx-popover-item.is-primary{color:#fff;background:#fe628e2e;border-color:#fe628e73}.mp-ltx-popover-ico{justify-content:center;align-items:center;width:15px;height:15px;display:inline-flex}.mp-ltx-popover-ico img{border-radius:4px;width:15px;height:15px}.mp-ltx-popover-sources{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;display:grid}.mp-ltx-popover-chip{color:#cfd2dc;cursor:pointer;background:#ffffff0d;border:1px solid #ffffff14;border-radius:8px;padding:6px 8px;font-size:11px;font-weight:600}.mp-ltx-popover-chip:hover{color:#fff;background:#7aa7ff33;border-color:#7aa7ff80}.mp-ltx-hover-tip{z-index:2147483646;pointer-events:none;backdrop-filter:blur(16px)saturate(180%);-webkit-backdrop-filter:blur(16px)saturate(180%);color:#e8e8ec;background:#121318f0;border:1px solid #ffffff24;border-radius:10px;flex-direction:column;gap:2px;max-width:240px;padding:7px 10px;font-family:-apple-system,BlinkMacSystemFont,SF Pro Text,sans-serif;display:flex;position:fixed;box-shadow:0 10px 28px #00000080}.mp-ltx-hover-title{color:#fff;white-space:nowrap;text-overflow:ellipsis;font-size:12px;font-weight:600;line-height:1.35;overflow:hidden}.mp-ltx-hover-site{color:#fe628e;font-weight:700}.mp-ltx-hover-sub{color:#9a9da8;white-space:nowrap;text-overflow:ellipsis;font-size:11px;line-height:1.3;overflow:hidden}.mp-ltx-toast{z-index:2147483647;pointer-events:none;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:#f3f4f8;background:#14151aeb;border:1px solid #ffffff24;border-radius:999px;padding:8px 14px;font-family:-apple-system,BlinkMacSystemFont,SF Pro Text,sans-serif;font-size:12px;font-weight:600;position:fixed;top:16px;left:50%;transform:translate(-50%);box-shadow:0 8px 24px #00000073}");
+	_css(":root{--brand-pink:#fe628e;--brand-pink-rgb:254, 98, 142}miss-player-root{display:contents!important}html.tm-player-active,body.tm-player-active{overscroll-behavior:none;scrollbar-width:none;-ms-overflow-style:none;width:100%}html.tm-player-active{-webkit-overflow-scrolling:touch;height:auto;min-height:100%;position:static;overflow:hidden auto}body.tm-player-active{-webkit-overflow-scrolling:touch;height:auto;min-height:calc(100vh + 240px);position:static;overflow:hidden visible}@media (hover:hover) and (pointer:fine) and (min-width:1024px){html.tm-player-active,body.tm-player-active{height:100%;min-height:100%;top:0;bottom:0;left:0;right:0;position:fixed!important;overflow:hidden!important}}html.tm-player-active .tm-floating-button,body.tm-player-active .tm-floating-button{display:none!important}html.tm-player-active::-webkit-scrollbar{display:none!important}body.tm-player-active::-webkit-scrollbar{display:none!important}body.tm-player-active header,body.tm-player-active .header,body.tm-player-active navbar,body.tm-player-active .navbar,body.tm-player-active #header-top,body.tm-player-active .top-nav,body.tm-player-active [class*=header--sticky],body.tm-player-active [class*=navbar-fixed],body.tm-player-active aside[aria-label*=Peach],body.tm-player-active aside[data-panel-mode]{pointer-events:none!important}body.tm-player-active #peach-jav-action,body.tm-player-active [id*=peach-jav]{display:none!important}body.tm-swiping-down{-webkit-user-select:none!important;user-select:none!important;touch-action:none!important}body.tm-settings-active{touch-action:pan-y!important}.tm-floating-button{left:calc(50% + var(--mp-fab-offset-x,0px));right:auto;bottom:calc(max(20px, env(safe-area-inset-bottom,20px)) + var(--mp-fab-offset-y,0px));width:56px;height:56px;color:var(--brand-pink,#fe628e);box-shadow:none;box-sizing:border-box;z-index:2147483647;cursor:pointer;-webkit-appearance:none;appearance:none;pointer-events:auto;touch-action:manipulation;border-radius:50%;justify-content:center;align-items:center;margin:0;padding:0;transition:transform .25s cubic-bezier(.16,1,.3,1),filter .25s cubic-bezier(.16,1,.3,1),bottom .25s cubic-bezier(.16,1,.3,1),right .25s cubic-bezier(.16,1,.3,1),left .25s cubic-bezier(.16,1,.3,1);display:flex;overflow:visible;transform:translate(-50%);background:0 0!important;border:none!important;outline:none!important;position:fixed!important}.tm-floating-button svg{width:48px;height:48px;filter:drop-shadow(0 0 10px rgba(var(--brand-pink-rgb,254, 98, 142), .9));transition:filter .25s cubic-bezier(.16,1,.3,1);animation:3s ease-in-out infinite breathing-glow}.tm-floating-button:hover{transform:translate(-50%)scale(1.08)}.tm-floating-button:hover svg{filter:drop-shadow(0 0 20px rgba(var(--brand-pink-rgb,254, 98, 142), 1))}.tm-floating-button:active{transform:translate(-50%)scale(.96)}@keyframes breathing-glow{0%,to{filter:drop-shadow(0 0 8px rgba(var(--brand-pink-rgb,254, 98, 142), .7))}50%{filter:drop-shadow(0 0 22px rgba(var(--brand-pink-rgb,254, 98, 142), 1))}}@media screen and (min-width:600px) and (min-height:600px),(pointer:fine){.tm-floating-button{left:auto;right:calc(max(24px, env(safe-area-inset-right,24px)) + var(--mp-fab-offset-x,0px));bottom:calc(max(24px, env(safe-area-inset-bottom,24px)) + var(--mp-fab-offset-y,0px));transform:none}.tm-floating-button:hover{transform:scale(1.08)}.tm-floating-button:active{transform:scale(.96)}}@media screen and (max-width:1024px),(pointer:coarse){body.tm-player-active .tm-custom-modal-overlay input,body.tm-player-active .tm-custom-modal-overlay textarea{font-size:16px!important}}body.tm-player-active dialog[open]{filter:none;backdrop-filter:none;-webkit-backdrop-filter:none;backdrop-filter:none;contain:none;border:none;width:100vw;max-width:100vw;height:100vh;max-height:100vh;margin:0;padding:0;overflow:hidden;transform:none}body.tm-player-active dialog[open]>:not(miss-player-root):not(.tm-floating-button){pointer-events:none!important}dialog[open]:has(.tm-floating-button){contain:none!important}dialog#stage:has(.tm-floating-button){contain:none!important}dialog[open] .tm-floating-button,dialog#stage .tm-floating-button{z-index:2147483647;pointer-events:auto;opacity:1;visibility:visible}");
 	function formatTime(seconds) {
 		if (isNaN(seconds) || seconds < 0) return "0:00";
 		const hours = Math.floor(seconds / 3600);
@@ -2002,7 +2002,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.125-beta.003";
+		return "5.7.125-beta.005";
 	}
 	var EventCollector = class {
 		constructor() {
@@ -2609,6 +2609,7 @@
 			subtitlePlotFilter: "Highlights",
 			subtitleBilingualTag: "Dual",
 			subtitleAiHighBadge: "AI Pick",
+			subtitleAiMismatchBadge: "Mismatch",
 			commentAiBrief: "AI Brief",
 			commentAiHighlights: "Highlights",
 			commentAiWarnings: "Notes",
@@ -2866,6 +2867,7 @@
 			subtitlePlotFilter: "看点",
 			subtitleBilingualTag: "双语",
 			subtitleAiHighBadge: "AI严选",
+			subtitleAiMismatchBadge: "内容存疑",
 			commentAiBrief: "AI 简报",
 			commentAiHighlights: "看点",
 			commentAiWarnings: "避坑",
@@ -3103,6 +3105,7 @@
 			subtitlePlotFilter: "看點",
 			subtitleBilingualTag: "雙語",
 			subtitleAiHighBadge: "AI嚴選",
+			subtitleAiMismatchBadge: "內容存疑",
 			commentAiBrief: "AI 簡報",
 			commentAiHighlights: "看點",
 			commentAiWarnings: "避坑",
@@ -3338,6 +3341,7 @@
 			subtitlePlotFilter: "見どころ",
 			subtitleBilingualTag: "二言語",
 			subtitleAiHighBadge: "AI厳選",
+			subtitleAiMismatchBadge: "内容不一致",
 			commentAiBrief: "AI 要約",
 			commentAiHighlights: "見どころ",
 			commentAiWarnings: "注意点",
@@ -3572,6 +3576,7 @@
 			subtitlePlotFilter: "Điểm nhấn",
 			subtitleBilingualTag: "Song ngữ",
 			subtitleAiHighBadge: "AI chọn",
+			subtitleAiMismatchBadge: "Không khớp",
 			commentAiBrief: "Tóm tắt AI",
 			commentAiHighlights: "Điểm nhấn",
 			commentAiWarnings: "Lưu ý",
@@ -5624,7 +5629,7 @@
 	var SETTING_TIMESTAMPS_KEY = "mp_setting_timestamps";
 	var CURRENT_SCHEMA_VERSION = 2;
 	var MAX_TOMBSTONE_AGE = 2592e6;
-	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.125-beta.003";
+	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.125-beta.005";
 	function getOrCreateClientId() {
 		let storedId = getValue(CLIENT_ID_KEY, "");
 		if (storedId) return storedId;
@@ -6577,9 +6582,9 @@
 	var PEACH_KEY_ORIGINS = "mp_peach_origins";
 	var PEACH_KEY_TOKEN = "mp_peach_token";
 	var PEACH_KEY_STRM_DIR = "mp_peach_strm_dir";
-	var PEACH_KEY_REMOTE_SCRAPER$1 = "mp_peach_remote_scraper";
-	var PEACH_KEY_GATEWAY_BASE$1 = "mp_peach_gateway_base";
-	var PEACH_KEY_GATEWAY_TOKEN$1 = "mp_peach_gateway_token";
+	var PEACH_KEY_REMOTE_SCRAPER = "mp_peach_remote_scraper";
+	var PEACH_KEY_GATEWAY_BASE = "mp_peach_gateway_base";
+	var PEACH_KEY_GATEWAY_TOKEN = "mp_peach_gateway_token";
 	var PEACH_KEY_ENABLED = "mp_peach_enabled";
 	var PEACH_KEY_DISMISSED_LIB_ADVICE = "mp_peach_dismissed_lib_advice";
 	var PEACH_DEFAULT_STRM_DIR = "/Media/STRM/";
@@ -6690,9 +6695,9 @@
 			const base = getValue(PEACH_KEY_BASE, "");
 			const token = getValue(PEACH_KEY_TOKEN, "");
 			const strmDir = getValue(PEACH_KEY_STRM_DIR, PEACH_DEFAULT_STRM_DIR);
-			const remoteScraper = getValue(PEACH_KEY_REMOTE_SCRAPER$1, "");
+			const remoteScraper = getValue(PEACH_KEY_REMOTE_SCRAPER, "");
 			const gatewayBase = getValue("mp_peach_gateway_base", "") || remoteScraper || "";
-			const gatewayToken = getValue(PEACH_KEY_GATEWAY_TOKEN$1, "dev");
+			const gatewayToken = getValue(PEACH_KEY_GATEWAY_TOKEN, "dev");
 			const enabled = Boolean(getValue(PEACH_KEY_ENABLED, false));
 			const origins = this.getOrigins();
 			const webdavMode = getValue(PEACH_KEY_WEBDAV_MODE, PEACH_WEBDAV_MODE_SYNC_DEFAULT);
@@ -6727,9 +6732,9 @@
 				if (clean) this.addOrigin(clean, { skipSync: true });
 			}
 			if (typeof token === "string") setValue(PEACH_KEY_TOKEN, token.trim());
-			if (typeof remoteScraper === "string") setValue(PEACH_KEY_REMOTE_SCRAPER$1, remoteScraper.trim());
-			if (typeof gatewayBase === "string") setValue(PEACH_KEY_GATEWAY_BASE$1, gatewayBase.trim());
-			if (typeof gatewayToken === "string") setValue(PEACH_KEY_GATEWAY_TOKEN$1, gatewayToken.trim());
+			if (typeof remoteScraper === "string") setValue(PEACH_KEY_REMOTE_SCRAPER, remoteScraper.trim());
+			if (typeof gatewayBase === "string") setValue(PEACH_KEY_GATEWAY_BASE, gatewayBase.trim());
+			if (typeof gatewayToken === "string") setValue(PEACH_KEY_GATEWAY_TOKEN, gatewayToken.trim());
 			if (typeof strmDir === "string") {
 				let normalized = strmDir.trim();
 				if (!normalized.startsWith("/")) normalized = "/" + normalized;
@@ -10941,7 +10946,7 @@
 	var JB_API_BASE = "https://jdforrepam.com/api";
 	var memoryCache = new Map();
 	var inflightMap = new Map();
-	function normalizeCode$1(raw) {
+	function normalizeCode(raw) {
 		return cleanAvCode(String(raw || "").trim()) || String(raw || "").trim().toUpperCase();
 	}
 	function cleanText(raw, maxLen = 400) {
@@ -10968,7 +10973,7 @@
 		}
 	}
 	function textMatchesCode(haystack, avcode) {
-		const code = normalizeCode$1(avcode);
+		const code = normalizeCode(avcode);
 		if (!code || !haystack) return false;
 		const upper = String(haystack).toUpperCase();
 		if (upper.includes(code)) return true;
@@ -10987,14 +10992,14 @@
 		return cleanText(title, 140);
 	}
 	function isFc2OrUncensoredCode(avcode) {
-		const code = normalizeCode$1(avcode);
+		const code = normalizeCode(avcode);
 		if (!code) return false;
 		return /^(?:FC2(?:[-_]PPV)?[-_]?\d+|1PONDO?[-_]?\d+|CARIB(?:BEAN)?[-_]?\d+|HEYZO[-_]?\d+|PACO(?:PAPA)?[-_]?\d+|TOKYO[-_]?HOT|\d{6}[-_]\d{3})/i.test(code);
 	}
 	function mergeAvMetadata(...items) {
 		const valid = items.filter((item) => item && typeof item === "object");
 		const result = {
-			avcode: normalizeCode$1(valid.find((i) => i.avcode)?.avcode || ""),
+			avcode: normalizeCode(valid.find((i) => i.avcode)?.avcode || ""),
 			title: "",
 			synopsis: "",
 			actresses: [],
@@ -11048,7 +11053,7 @@
 		return false;
 	}
 	function extractMetadataFromDocument(doc, avcode, hostname = "") {
-		const code = normalizeCode$1(avcode);
+		const code = normalizeCode(avcode);
 		if (!doc || !code) return null;
 		const urlStr = String(doc?.location?.href || "");
 		const h1Text = cleanText(doc.querySelector?.("h1")?.textContent || "", 200);
@@ -11113,7 +11118,7 @@
 	function parseJavBusDetailHtml(html, avcode) {
 		const doc = parseHtmlDoc(html);
 		if (!doc) return null;
-		const code = normalizeCode$1(avcode);
+		const code = normalizeCode(avcode);
 		const rawTitle = doc.querySelector?.("h3")?.textContent || doc.title || "";
 		if (!textMatchesCode(rawTitle, code) && !textMatchesCode(doc.body?.textContent || "", code)) return null;
 		const actresses = [];
@@ -11156,7 +11161,7 @@
 	function parseJavDbDetailHtml(html, avcode) {
 		const doc = parseHtmlDoc(html);
 		if (!doc) return null;
-		const code = normalizeCode$1(avcode);
+		const code = normalizeCode(avcode);
 		const rawTitle = doc.querySelector?.("h2.title strong, h2.title")?.textContent || doc.title || "";
 		const actresses = [];
 		const tags = [];
@@ -11208,7 +11213,7 @@
 	function parseFc2HubDetailHtml(html, avcode) {
 		const doc = parseHtmlDoc(html);
 		if (!doc) return null;
-		const code = normalizeCode$1(avcode);
+		const code = normalizeCode(avcode);
 		const titleEl = doc.querySelector?.(".fc2-title, h1");
 		const rawTitle = cleanText(titleEl?.textContent || "", 180);
 		if (!rawTitle) return null;
@@ -11369,7 +11374,7 @@
 			return { clearedCount };
 		}
 		static getCachedOrDom(avcode) {
-			const code = normalizeCode$1(avcode);
+			const code = normalizeCode(avcode);
 			if (!code) return null;
 			const mem = memoryCache.get(code);
 			const dom = typeof document !== "undefined" ? extractMetadataFromDocument(document, code, typeof window !== "undefined" ? window.location?.hostname : "") : null;
@@ -11377,7 +11382,7 @@
 			return dom;
 		}
 		static async getMetadata(avcode, { forceRefresh = false } = {}) {
-			const code = normalizeCode$1(avcode);
+			const code = normalizeCode(avcode);
 			if (!code) return null;
 			const startedAt = Date.now();
 			const emitMetaDebug = (tier, meta, extra = {}) => {
@@ -15275,7 +15280,7 @@
 			countdownApplied
 		};
 	}
-	var AI_PROMPT_VERSION = "v4.2";
+	var AI_PROMPT_VERSION = "v4.3";
 	function buildVersionedTaskHash(taskType, payloadStr) {
 		const model = LlmService.getConfig().model || "";
 		const langCode = I18n.getAiLanguageSpec().code;
@@ -15285,6 +15290,19 @@
 	var LOW_INFO_PLEA_RE = /^(?:[嗯啊哦哈呜唔呀呐嘿呃喂]+|[不别停等算]+(?:了吧|了|啊|呀|哦)?|等等|停下来|不要|别碰我|好舒服|我做不到|对不起|没关系|是的|我知道了)[,，.。!！?？\s…~～]*$/;
 	var WHISPER_NOISE_LINE_RE = /谢谢观看|感谢(?:您|大家)?的?(?:观看|收看|收听|支持)|请订阅|欢迎订阅|优优独播|WhisperJAV|字幕由/i;
 	var WHISPER_GREETING_TOKEN_RE = /(?:你好|谢谢|非常感谢|你太棒了|干得好|女士[，,]?\s*你好吗|我很好|Chico|奇科)/g;
+	var EROTIC_CUE_RE = /(?:乳头|乳頭|奶头|奶頭|阴茎|陰莖|肉棒|鸡巴|雞巴|龟头|龜頭|小穴|骚穴|騷穴|阴户|陰戶|阴蒂|陰蒂|淫水|爱液|愛液|潮吹|颜射|顏射|内射|內射|射精|要射了|快要射了|不行射了|射出来|射出來|勃起|深喉|口交|插进来|插進來|用力插|高潮了|舔鸡巴|舔老二|玩弄老二)/;
+	var CONTACT_CUE_RE = /(?:抓胸|摸胸|揉胸|摸臀|抠逼|摳逼|脱衣|脫衣|脱掉|脫掉|舔我|含住|含着|别摸|別摸|别碰|別碰|吸奶|舌吻|强吻)/;
+	var isIntimateOrContactCue = (txt) => EROTIC_CUE_RE.test(txt) || CONTACT_CUE_RE.test(txt);
+	function parseFlexibleIndex(raw) {
+		if (raw === null || raw === void 0 || raw === "" || typeof raw === "boolean") return null;
+		if (typeof raw === "number") return Number.isInteger(raw) && raw >= 0 ? raw : null;
+		const str = String(raw).trim();
+		if (!str) return null;
+		const match = str.match(/^(?:[LTlt]#?\s*)?(\d+)$/);
+		if (!match) return null;
+		const n = Number(match[1]);
+		return Number.isInteger(n) && n >= 0 ? n : null;
+	}
 	var ALL_SEMANTIC_TAGS = SEMANTIC_TAG_TAXONOMY.flatMap((group) => Array.isArray(group?.tags) ? group.tags : []);
 	var ALLOWED_TAG_SET = new Set(ALL_SEMANTIC_TAGS);
 	function formatMmSs(totalSeconds) {
@@ -15354,7 +15372,7 @@
 		}
 		return best;
 	}
-	function selectCompressedEntries(cues, { maxChars = 13e3, indexed = false } = {}) {
+	function selectCompressedEntries(cues, { maxChars = 13e3, indexed = false, linePrefix = "L" } = {}) {
 		if (!Array.isArray(cues) || cues.length === 0 || maxChars <= 0) return {
 			text: "",
 			lineSeconds: new Map()
@@ -15398,11 +15416,12 @@
 			}
 			merged.push({ ...item });
 		}
+		const prefix = String(linePrefix || "L").trim() || "L";
 		const lineSeconds = new Map();
 		const lines = merged.map((item, idx) => {
 			const sec = Math.round(item.start);
 			lineSeconds.set(idx, sec);
-			if (indexed) return `[L${idx}|t=${sec}s|${formatMmSs(sec)}] ${item.text}`;
+			if (indexed) return `[${prefix}${idx}|t=${sec}s|${formatMmSs(sec)}] ${item.text}`;
 			return `[${formatLegacyMmSs(sec)}] ${item.text}`;
 		});
 		const fullText = lines.join("\n");
@@ -15503,6 +15522,66 @@
 			text: sampleLinesToBudget(Array.from(selectedIdx).sort((a, b) => a - b).map((idx) => lines[idx]), maxChars),
 			lineSeconds
 		};
+	}
+	function buildOpeningSignalSummary(cues = [], maxWindowSec = 1500) {
+		if (!Array.isArray(cues) || cues.length === 0) return "";
+		const intimateBuckets = new Map();
+		const softSignalBuckets = new Map();
+		let maxMinuteSeen = -1;
+		for (const cue of cues) {
+			const sec = Number(cue?.start);
+			if (!Number.isFinite(sec) || sec < 0 || sec > maxWindowSec) continue;
+			const txt = normalizeInlineText(cue?.primaryText || cue?.text || "");
+			if (!txt || WHISPER_NOISE_LINE_RE.test(txt)) continue;
+			const minute = Math.floor(sec / 60);
+			if (minute > maxMinuteSeen) maxMinuteSeen = minute;
+			if (isIntimateOrContactCue(txt)) intimateBuckets.set(minute, (intimateBuckets.get(minute) || 0) + 1);
+			else if (MOAN_FILLER_RE.test(txt) && txt.length <= 12 || LOW_INFO_PLEA_RE.test(txt) && txt.length <= 16) softSignalBuckets.set(minute, (softSignalBuckets.get(minute) || 0) + 1);
+		}
+		if (maxMinuteSeen < 0) return "";
+		const activeMinutes = [];
+		for (let m = 0; m <= maxMinuteSeen; m++) {
+			const intimate = intimateBuckets.get(m) || 0;
+			const soft = softSignalBuckets.get(m) || 0;
+			if (intimate >= 1 || soft >= 3) activeMinutes.push({
+				minute: m,
+				intimate,
+				soft
+			});
+		}
+		if (activeMinutes.length === 0) return "";
+		const firstSignalMin = activeMinutes[0].minute;
+		const ranges = [];
+		let cur = {
+			start: activeMinutes[0].minute,
+			end: activeMinutes[0].minute,
+			intimate: activeMinutes[0].intimate,
+			soft: activeMinutes[0].soft
+		};
+		for (let i = 1; i < activeMinutes.length; i++) {
+			const item = activeMinutes[i];
+			if (item.minute <= cur.end + 1) {
+				cur.end = item.minute;
+				cur.intimate += item.intimate;
+				cur.soft += item.soft;
+			} else {
+				ranges.push(cur);
+				cur = {
+					start: item.minute,
+					end: item.minute,
+					intimate: item.intimate,
+					soft: item.soft
+				};
+			}
+		}
+		ranges.push(cur);
+		const parts = [];
+		if (firstSignalMin > 0) parts.push(`00:00-${formatMmSs(firstSignalMin * 60)} 日常对话`);
+		ranges.slice(0, 3).forEach((r) => {
+			const label = r.intimate > 0 ? `接触/喘息密集(${r.intimate + r.soft}句)` : `喘息/求饶密集(${r.soft}句)`;
+			parts.push(`${formatMmSs(r.start * 60)}-${formatMmSs((r.end + 1) * 60)} ${label}`);
+		});
+		return `[片头信号密度(前${Math.min(25, maxMinuteSeen + 1)}分): ${parts.join(" | ")}]`;
 	}
 	function compressCuesForLlm(cues, { maxChars = 13e3 } = {}) {
 		return selectCompressedEntries(cues, {
@@ -15699,8 +15778,8 @@
 			return true;
 		});
 	}
-	function selectBalancedComments(comments = [], maxItems = 35, videoDuration = 0) {
-		const cleanList = filterNonSpamComments(comments);
+	function selectBalancedComments(comments = [], maxItems = 35, videoDuration = 0, { preFiltered = false } = {}) {
+		const cleanList = preFiltered ? Array.isArray(comments) ? comments : [] : filterNonSpamComments(comments);
 		if (cleanList.length === 0) return [];
 		const seen = new Set();
 		const tsPool = [];
@@ -15755,12 +15834,14 @@
 	}
 	function buildCommentsDigest(comments = [], metadata = null, videoDuration = 0) {
 		const cleanComments = filterNonSpamComments(comments);
-		const selected = selectBalancedComments(cleanComments, 35, videoDuration);
+		const selected = selectBalancedComments(cleanComments, 35, videoDuration, { preFiltered: true });
 		if (selected.length === 0) return null;
 		const selectedLines = [];
 		let totalChars = 0;
 		const MAX_CHARS = 5800;
+		const commentTsSet = new Set();
 		for (const item of selected) {
+			for (const t of item.resolvedTs || []) if (Number.isFinite(t?.seconds)) commentTsSet.add(t.seconds);
 			const line = `${formatCommentTsPrefix(item, "")}${item.text.slice(0, 220)}`;
 			const addedLen = line.length + (selectedLines.length > 0 ? 1 : 0);
 			if (totalChars + addedLen > MAX_CHARS) {
@@ -15775,6 +15856,7 @@
 		return {
 			digest,
 			metaText,
+			commentTsList: Array.from(commentTsSet),
 			filteredCommentsCount: cleanComments.length,
 			sampledCommentsCount: selected.length,
 			contentHash: buildVersionedTaskHash("comment_brief", `${digest}\n---\n${metaText}`),
@@ -15890,11 +15972,13 @@
 					error: "模型返回格式不符合简报要求"
 				};
 			}
+			const commentTsList = Array.isArray(built.commentTsList) ? built.commentTsList : [];
 			const rawTs = Array.isArray(parsed.timestamps) ? parsed.timestamps : [];
 			const timestamps = rawTs.map((ts) => {
 				const secRaw = Number(ts?.seconds ?? ts?.time);
 				if (!Number.isFinite(secRaw) || secRaw < 0) return null;
 				const seconds = durationNum > 0 ? Math.round(Math.min(durationNum, secRaw)) : Math.round(secRaw);
+				if (commentTsList.length === 0 || !commentTsList.some((cts) => Math.abs(cts - seconds) <= 25)) return null;
 				const note = sanitizeAiCopyTone(ts?.note || ts?.label || ts?.desc || "").slice(0, 16);
 				if (!note) return null;
 				return {
@@ -16021,7 +16105,7 @@
 			const res = await LlmService.chatCompletion({
 				messages,
 				temperature: .2,
-				maxTokens: 250
+				maxTokens: 600
 			});
 			const parsed = LlmService.parseJsonFromLlm(res.content);
 			if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
@@ -16190,14 +16274,16 @@
 	function buildFusionInputs({ cues = [], comments = [], crowdPeaks = [], videoDuration = 0, vibeTags = [], metadata = null }) {
 		const indexedSub = Array.isArray(cues) && cues.length > 0 ? selectCompressedEntries(cues, {
 			maxChars: 7500,
-			indexed: true
+			indexed: true,
+			linePrefix: "L"
 		}) : {
 			text: "",
 			lineSeconds: new Map()
 		};
-		const compressedSub = indexedSub.text;
+		const openingSummary = indexedSub.text ? buildOpeningSignalSummary(cues) : "";
+		const compressedSub = openingSummary && indexedSub.text ? `${openingSummary}\n${indexedSub.text}` : indexedSub.text;
 		const cleanComments = filterNonSpamComments(comments);
-		const topComments = selectBalancedComments(cleanComments, 35, videoDuration);
+		const topComments = selectBalancedComments(cleanComments, 35, videoDuration, { preFiltered: true });
 		const commentLines = topComments.map((item, idx) => `${formatCommentTsPrefix(item, `C${idx}`)}${item.text.slice(0, 180)}`);
 		const vibeKey = (Array.isArray(vibeTags) ? vibeTags : []).join(",");
 		const metaText = formatMetadataForLlm(metadata);
@@ -16292,7 +16378,8 @@
 		});
 		const altCompressed = Array.isArray(effectiveAltCues) && effectiveAltCues.length > 0 ? selectCompressedEntries(effectiveAltCues, {
 			maxChars: 2e3,
-			indexed: false
+			indexed: true,
+			linePrefix: "A"
 		}).text : "";
 		if (!built.compressedSub && built.topComments.length === 0) return {
 			ok: false,
@@ -16365,7 +16452,7 @@
 			"   ③ 若片尾存在丈夫回家/撞破等 NTR 终幕冲突，保留至少 1 个结尾节点。"
 		].join("\n");
 		const aiLang = I18n.getAiLanguageSpec();
-		const schemaJsonExample = hasSub ? "{ \"highlights\": [{ \"seconds\": 430, \"endSeconds\": null, \"subLine\": 12, \"endSubLine\": null, \"confidence\": \"high\", \"tag\": \"标签\", \"reason\": \"18字内客观短句\", \"sources\": [\"comment\",\"sub\"], \"score\": 92 }], \"skipZones\": [{ \"seconds\": 0, \"endSeconds\": 420, \"kind\": \"dialogue\", \"reason\": \"16字内片头铺垫\" }], \"commentTags\": [{ \"idx\": 0, \"sentiment\": \"hype\", \"inferredSeconds\": 430, \"note\": \"12字内短评\" }], \"brief\": { \"highlights\": \"看点总结1句话\", \"warnings\": \"注意事项与开场铺垫1句话\", \"consensus\": \"口碑评价1句话\" } }" : "{ \"highlights\": [{ \"seconds\": 720, \"endSeconds\": null, \"confidence\": \"high\", \"tag\": \"标签\", \"reason\": \"18字内客观短句\", \"sources\": [\"comment\"], \"score\": 92 }], \"skipZones\": [], \"commentTags\": [{ \"idx\": 0, \"sentiment\": \"hype\", \"inferredSeconds\": null, \"note\": \"12字内短评\" }], \"brief\": { \"highlights\": \"看点总结1句话\", \"warnings\": \"注意事项1句话\", \"consensus\": \"口碑评价1句话\" } }";
+		const schemaJsonExample = hasSub ? "{ \"skipZones\": [{ \"seconds\": 0, \"endSeconds\": 420, \"kind\": \"dialogue\", \"reason\": \"16字内片头铺垫\" }], \"highlights\": [{ \"seconds\": 430, \"endSeconds\": null, \"subLine\": 12, \"endSubLine\": null, \"confidence\": \"high\", \"tag\": \"标签\", \"reason\": \"18字内客观短句\", \"sources\": [\"comment\",\"sub\"], \"score\": 92 }], \"commentTags\": [{ \"idx\": 0, \"sentiment\": \"hype\", \"inferredSeconds\": 430, \"note\": \"12字内短评\" }], \"brief\": { \"highlights\": \"看点总结1句话\", \"warnings\": \"注意事项与开场铺垫1句话\", \"consensus\": \"口碑评价1句话\" } }" : "{ \"skipZones\": [], \"highlights\": [{ \"seconds\": 720, \"endSeconds\": null, \"confidence\": \"high\", \"tag\": \"标签\", \"reason\": \"18字内客观短句\", \"sources\": [\"comment\"], \"score\": 92 }], \"commentTags\": [{ \"idx\": 0, \"sentiment\": \"hype\", \"inferredSeconds\": null, \"note\": \"12字内短评\" }], \"brief\": { \"highlights\": \"看点总结1句话\", \"warnings\": \"注意事项1句话\", \"consensus\": \"口碑评价1句话\" } }";
 		const messages = [{
 			role: "system",
 			content: [
@@ -16406,7 +16493,7 @@
 			const res = await LlmService.chatCompletion({
 				messages,
 				temperature: .15,
-				maxTokens: 2400
+				maxTokens: 3200
 			});
 			const parsed = LlmService.parseJsonFromLlm(res.content);
 			if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
@@ -16453,8 +16540,8 @@
 				}).filter(Boolean))) : [];
 				const sources = rawSources.filter((s) => (hasSub || s !== "sub") && s !== "crowd");
 				if (!hasSub && rawSources.includes("sub") && sources.length === 0) continue;
-				const rawSubLine = item?.subLine;
-				const subLineNum = rawSubLine !== null && rawSubLine !== void 0 && rawSubLine !== "" && typeof rawSubLine !== "boolean" ? Number(rawSubLine) : NaN;
+				const parsedSubLine = parseFlexibleIndex(item?.subLine);
+				const subLineNum = parsedSubLine !== null ? parsedSubLine : NaN;
 				const rawItemSec = clampSec(item?.seconds);
 				let fromSubLine = hasSub && sources.includes("sub") && Number.isInteger(subLineNum) && built.lineSeconds?.has(subLineNum) ? built.lineSeconds.get(subLineNum) : null;
 				if (fromSubLine !== null && subLineNum === 0 && rawItemSec !== null && Math.abs(rawItemSec - fromSubLine) > 180) fromSubLine = null;
@@ -16474,8 +16561,8 @@
 				if (/未开干|纯对话|纯文戏|纯铺垫/.test(tagAndReason) || !isActionOrNtrClimax && /前戏铺垫|职场对话|日常寒暄/.test(tagAndReason)) continue;
 				if (dur >= 600 && sec >= dur - 90 && !sources.includes("comment") && !isActionOrNtrClimax && /(?:结局|片尾|收尾|尾声|定格)/.test(tagAndReason)) continue;
 				const endSecRaw = clampSec(item?.endSeconds);
-				const rawEndSubLine = item?.endSubLine;
-				const endSubLineNum = rawEndSubLine !== null && rawEndSubLine !== void 0 && rawEndSubLine !== "" && typeof rawEndSubLine !== "boolean" ? Number(rawEndSubLine) : NaN;
+				const parsedEndSubLine = parseFlexibleIndex(item?.endSubLine);
+				const endSubLineNum = parsedEndSubLine !== null ? parsedEndSubLine : NaN;
 				const fromEndSubLine = hasSub && sources.includes("sub") && Number.isInteger(endSubLineNum) && built.lineSeconds?.has(endSubLineNum) ? clampSec(built.lineSeconds.get(endSubLineNum)) : null;
 				const matchedCommentInterval = sources.includes("comment") && endSecRaw !== null && endSecRaw > sec + 3 && endSecRaw - sec <= 1800 ? commentIntervals.some((ci) => Math.abs(ci.start - sec) <= 15 && Math.abs(ci.end - endSecRaw) <= 20) : false;
 				let endSeconds = null;
@@ -16520,9 +16607,6 @@
 			const skipZones = [];
 			const droppedActionSkipZones = [];
 			const SKIP_ACTION_NOISE_RE = /(?:口交|深喉|调教|抽插|插入|做爱|性爱|性交|潮吹|颜射|内射|高潮|轮奸|串刺|吞精|口爆|羞辱|便器)/;
-			const EROTIC_CUE_RE = /(?:乳头|乳頭|奶头|奶頭|阴茎|陰莖|肉棒|鸡巴|雞巴|龟头|龜頭|小穴|骚穴|騷穴|阴户|陰戶|阴蒂|陰蒂|淫水|爱液|愛液|潮吹|颜射|顏射|内射|內射|射精|要射了|快要射了|不行射了|射出来|射出來|勃起|深喉|口交|插进来|插進來|用力插|高潮了|舔鸡巴|舔老二|玩弄老二)/;
-			const CONTACT_CUE_RE = /(?:抓胸|摸胸|揉胸|摸臀|抠逼|摳逼|脱衣|脫衣|脱掉|脫掉|舔我|含住|含着|别摸|別摸|别碰|別碰|吸奶|舌吻|强吻)/;
-			const isIntimateOrContactCue = (txt) => EROTIC_CUE_RE.test(txt) || CONTACT_CUE_RE.test(txt);
 			for (const z of Array.isArray(parsed.skipZones) ? parsed.skipZones : []) {
 				const rawStart = clampSec(z?.seconds);
 				if (rawStart === null) continue;
@@ -16614,7 +16698,7 @@
 				const note = trimSentence(ct?.note || "", 18);
 				commentInsights[target.id] = {
 					sentiment,
-					isCountdown: Boolean(target.countdownApplied),
+					isCountdown: Boolean(target.resolvedTs?.some((ts) => ts.isCountdown)),
 					inferredSeconds,
 					note
 				};
@@ -16725,37 +16809,43 @@
 		const informative = cues.filter((c) => {
 			const txt = normalizeInlineText(c?.primaryText || c?.text || "");
 			if (!txt || WHISPER_NOISE_LINE_RE.test(txt)) return false;
-			if (MOAN_FILLER_RE.test(txt) && txt.length <= 8) return false;
+			if (MOAN_FILLER_RE.test(txt) && txt.length <= 12) return false;
+			if (LOW_INFO_PLEA_RE.test(txt) && txt.length <= 16) return false;
+			if ((txt.match(WHISPER_GREETING_TOKEN_RE) || []).length >= 2) return false;
 			return true;
 		});
 		const pool = informative.length >= Math.min(3, cues.length) ? informative : cues;
-		if (pool.length <= maxLines) return pool.map((c) => `[${formatLegacyMmSs(c?.start || 0)}] ${normalizeInlineText(c?.primaryText || c?.text || "").slice(0, 42)}`);
-		const targets = [
-			.12,
-			.16,
-			.2,
-			.45,
+		const formatSampleLine = (cue) => {
+			const txt = normalizeInlineText(cue?.primaryText || cue?.text || "").slice(0, 60);
+			return txt ? `[${formatLegacyMmSs(cue?.start || 0)}] ${txt}` : "";
+		};
+		if (pool.length <= maxLines) return pool.map(formatSampleLine).filter(Boolean);
+		const anchors = [
+			.15,
 			.5,
-			.55,
-			.78,
-			.82,
-			.88
-		].slice(0, maxLines);
-		const pickedIdx = new Set();
-		const lines = [];
-		for (const frac of targets) {
-			let idx = Math.round(frac * (pool.length - 1));
-			while (pickedIdx.has(idx) && idx + 1 < pool.length) idx += 1;
-			while (pickedIdx.has(idx) && idx - 1 >= 0) idx -= 1;
-			if (pickedIdx.has(idx)) continue;
-			pickedIdx.add(idx);
-			const cue = pool[idx];
-			const txt = normalizeInlineText(cue?.primaryText || cue?.text || "").slice(0, 42);
-			if (txt) lines.push(`[${formatLegacyMmSs(cue?.start || 0)}] ${txt}`);
+			.82
+		];
+		const windowSize = Math.max(1, Math.min(3, Math.floor(maxLines / anchors.length) || 1));
+		const pickedIndices = [];
+		const seen = new Set();
+		for (const frac of anchors) {
+			if (pickedIndices.length >= maxLines) break;
+			const center = Math.round(frac * (pool.length - 1));
+			const half = Math.floor(windowSize / 2);
+			const maxStart = Math.max(0, pool.length - windowSize);
+			let start = Math.max(0, Math.min(maxStart, center - half));
+			for (let offset = 0; offset < windowSize && pickedIndices.length < maxLines; offset++) {
+				const idx = start + offset;
+				if (idx >= 0 && idx < pool.length && !seen.has(idx)) {
+					seen.add(idx);
+					pickedIndices.push(idx);
+				}
+			}
 		}
-		return lines;
+		return pickedIndices.sort((a, b) => a - b).map((idx) => formatSampleLine(pool[idx])).filter(Boolean);
 	}
 	async function evaluateSubtitleCandidatesWithLlm({ avcode = "", candidates = [], metadata = null, forceRefresh = false } = {}) {
+		const startedAt = Date.now();
 		const resultsMap = new Map();
 		if (!Array.isArray(candidates) || candidates.length === 0 || !LlmService.isEnabled()) return {
 			ok: false,
@@ -16766,7 +16856,7 @@
 		const aiLang = I18n.getAiLanguageSpec();
 		const uncached = [];
 		let fromCacheCount = 0;
-		for (const entry of candidates.slice(0, 6)) {
+		for (const entry of candidates.slice(0, 5)) {
 			const cues = Array.isArray(entry?.cues) ? entry.cues : [];
 			if (cues.length < 8 || entry?.quality?.grade === "broken") continue;
 			const fp = computeTrackContentFingerprint(cues);
@@ -16791,33 +16881,54 @@
 				taskType
 			});
 		}
-		if (uncached.length === 0) return {
-			ok: true,
-			resultsMap,
-			fromCacheCount
-		};
+		if (uncached.length === 0) {
+			if (fromCacheCount > 0 && safeCode) AiDebugLogger.recordAiExecution(safeCode, {
+				taskType: "sub_quality",
+				promptVersion: AI_PROMPT_VERSION,
+				forceRefresh,
+				durationMs: Date.now() - startedAt,
+				outcome: "success_cache",
+				cache: {
+					status: "hit",
+					source: "local"
+				},
+				inputContext: {
+					candidatesCount: candidates.length,
+					cachedCount: fromCacheCount
+				}
+			});
+			return {
+				ok: true,
+				resultsMap,
+				fromCacheCount
+			};
+		}
 		const trackBlocks = uncached.map((u, idx) => {
 			const it = u.entry || {};
-			const sqi = Number(it.quality?.sqi) || 0;
-			const lang = it.lang || it.detectedLang || "unknown";
-			const mt = it.machineTranslated ? "机翻标" : "未标机翻";
-			return [`[T${idx}] 标题="${normalizeInlineText(it.title || "").slice(0, 48)}" | 语言=${lang} | ${mt} | 句数=${it.cues.length} | SQI=${sqi}`, u.sampleLines.join("\n")].join("\n");
+			return [`[T${idx}] 语言=${it.lang || it.detectedLang || "unknown"} | 句数=${it.cues.length}`, u.sampleLines.join("\n")].join("\n");
 		}).join("\n---\n");
+		const inputContext = {
+			candidatesEvaluated: uncached.length,
+			cachedCount: fromCacheCount,
+			metaText,
+			trackBlocksPreview: trackBlocks
+		};
 		const messages = [{
 			role: "system",
 			content: [
-				"你是高精度字幕质量鉴定助手，根据每条候选字幕在前中后段的微采样对白，一次性批量甄别真实质量并选出最自然可靠的版本。",
-				`必须全程使用「${aiLang.promptName}」输出 verdict/reason。`,
-				"评判维度：1) 口语自然度与译文准确度（人工润色/自然口语 vs 生硬直译/语序混乱）；2) 语义连贯与是否贴合当前作品语境（排除无关影片串片或无意义噪声）；3) 高质量(tier=\"high\", score>=80)仅授予语言自然通顺且无明显机翻怪癖的轨道。",
+				"你是高精度字幕质量盲测鉴定助手，根据每条候选字幕前/中/后 3 组连续对话片段，横向盲测并选出译文最自然地道、语意最连贯的版本。",
+				`必须全程使用「${aiLang.promptName}」输出 reason 与 mismatchEvidence；tier 必须保留英文枚举 high/medium/low。`,
+				"评判维度：1) 口语自然度与译文准确度（人工润色/自然口语 vs 生硬机翻/语序错乱）；2) 语义连贯度；3) high(>=80) 仅授予语言自然通顺且前后文衔接流畅的轨道。",
+				"关于 isMismatch 的严格约定：仅当采样中出现明确的跨题材/错片铁证（例如明显无关剧名、新闻播报、风马牛不相及的人名地名）时才填 true 且必须在 mismatchEvidence 写出原文依据；通用日常/情色对话或片面信息不足时一律填 false。",
 				"严格返回合法 JSON，不要 Markdown 围栏：",
-				"{ \"results\": [{ \"idx\": 0, \"tier\": \"high|medium|low\", \"score\": 88, \"isNatural\": true, \"isMismatch\": false, \"reason\": \"16字内短评\" }] }"
+				"{ \"results\": [{ \"idx\": 0, \"tier\": \"high|medium|low\", \"score\": 88, \"isNatural\": true, \"isMismatch\": false, \"mismatchEvidence\": \"\", \"reason\": \"16字内短评\" }] }"
 			].join("\n")
 		}, {
 			role: "user",
 			content: [
 				safeCode ? `作品编号: ${safeCode}` : "",
 				metaText,
-				"候选字幕微采样:",
+				"候选字幕连续片段微采样:",
 				trackBlocks
 			].filter(Boolean).join("\n\n")
 		}];
@@ -16825,17 +16936,43 @@
 			const res = await LlmService.chatCompletion({
 				messages,
 				temperature: .1,
-				maxTokens: 700
+				maxTokens: 1500
 			});
 			const parsed = LlmService.parseJsonFromLlm(res.content);
-			const list = Array.isArray(parsed?.results) ? parsed.results : Array.isArray(parsed) ? parsed : [];
+			const list = Array.isArray(parsed?.results) ? parsed.results : Array.isArray(parsed) ? parsed : null;
+			if (!Array.isArray(list)) {
+				if (safeCode) AiDebugLogger.recordAiExecution(safeCode, {
+					taskType: "sub_quality",
+					model: res?.model,
+					promptVersion: AI_PROMPT_VERSION,
+					forceRefresh,
+					durationMs: Date.now() - startedAt,
+					outcome: "error",
+					error: "INVALID_JSON_FORMAT",
+					inputContext,
+					llmResponse: {
+						responseModel: res?.model || "",
+						usage: res?.usage || null,
+						rawContent: res?.content || ""
+					}
+				});
+				return {
+					ok: false,
+					resultsMap,
+					fromCacheCount,
+					error: "INVALID_JSON_FORMAT"
+				};
+			}
 			const now = Date.now();
+			const highLabel = __$1("subtitleAiHighBadge") || "AI严选";
+			const mismatchLabel = __$1("subtitleAiMismatchBadge") || "内容存疑";
 			for (const row of list) {
-				const idx = Number(row?.idx);
-				const target = Number.isInteger(idx) ? uncached[idx] : null;
+				const idx = parseFlexibleIndex(row?.idx);
+				const target = idx !== null ? uncached[idx] : null;
 				if (!target) continue;
 				const rawScore = Math.max(0, Math.min(100, Math.round(Number(row?.score) || 60)));
-				const isMismatch = Boolean(row?.isMismatch);
+				const mismatchEvidence = trimSentence(row?.mismatchEvidence || "", 32);
+				const isMismatch = Boolean(row?.isMismatch && mismatchEvidence.length >= 4);
 				const rawTier = String(row?.tier || "").trim().toLowerCase();
 				let tier = rawTier === "high" || rawTier === "medium" || rawTier === "low" ? rawTier : rawScore >= 80 ? "high" : rawScore < 55 ? "low" : "medium";
 				if (isMismatch) tier = "low";
@@ -16846,7 +16983,8 @@
 					score: isMismatch ? Math.min(rawScore, 35) : rawScore,
 					isNatural: Boolean(row?.isNatural ?? tier === "high"),
 					isMismatch,
-					label: tier === "high" ? "AI严选" : isMismatch ? "内容存疑" : tier === "low" ? "AI偏弱" : "AI可用",
+					mismatchEvidence: isMismatch ? mismatchEvidence : "",
+					label: tier === "high" ? highLabel : isMismatch ? mismatchLabel : tier === "low" ? "AI偏弱" : "AI可用",
 					reason,
 					model: res?.model || LlmService.getConfig().model || "",
 					evaluatedAt: now
@@ -16855,16 +16993,48 @@
 				resultsMap.set(target.fp, aiQuality);
 				if (safeCode) await LlmCache.setCached(safeCode, target.taskType, target.cacheHash, aiQuality);
 			}
+			if (safeCode) AiDebugLogger.recordAiExecution(safeCode, {
+				taskType: "sub_quality",
+				model: res?.model,
+				promptVersion: AI_PROMPT_VERSION,
+				forceRefresh,
+				durationMs: Date.now() - startedAt,
+				outcome: "success_llm",
+				inputContext,
+				llmResponse: {
+					responseModel: res?.model || "",
+					usage: res?.usage || null,
+					rawContent: res?.content || "",
+					parsedOutput: Array.from(resultsMap.entries()).map(([k, v]) => ({
+						key: k,
+						tier: v.tier,
+						score: v.score,
+						isMismatch: v.isMismatch
+					}))
+				}
+			});
 			return {
 				ok: true,
 				resultsMap,
 				fromCacheCount
 			};
-		} catch (_) {
+		} catch (err) {
+			const isRefused = Boolean(err?.refused || err?.message === "LLM_REFUSED");
+			const safeErr = isRefused ? "LLM_REFUSED" : LlmService.redactSecrets(err?.message || "SUB_QUALITY_FAILED");
+			if (safeCode) AiDebugLogger.recordAiExecution(safeCode, {
+				taskType: "sub_quality",
+				promptVersion: AI_PROMPT_VERSION,
+				forceRefresh,
+				durationMs: Date.now() - startedAt,
+				outcome: isRefused ? "refused" : "error",
+				error: safeErr,
+				inputContext
+			});
 			return {
 				ok: false,
 				resultsMap,
-				fromCacheCount
+				fromCacheCount,
+				error: safeErr
 			};
 		}
 	}
@@ -20068,7 +20238,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.125-beta.003";
+		return "5.7.125-beta.005";
 	}
 	function compareVersions(v1, v2) {
 		if (!v1 && !v2) return 0;
@@ -33825,8 +33995,8 @@
 				} else if (row.aiQuality.isMismatch) {
 					const badBadge = document.createElement("span");
 					badBadge.className = "mp-sub-badge mp-sub-badge--bad";
-					badBadge.textContent = row.aiQuality.label || "内容存疑";
-					if (row.aiQuality.reason) badBadge.title = row.aiQuality.reason;
+					badBadge.textContent = text("subtitleAiMismatchBadge", row.aiQuality.label || "内容存疑");
+					if (row.aiQuality.reason) badBadge.title = row.aiQuality.mismatchEvidence ? `${row.aiQuality.reason} (${row.aiQuality.mismatchEvidence})` : row.aiQuality.reason;
 					meta.append(" ", badBadge);
 				}
 			}
@@ -40222,1193 +40392,6 @@
 		return enhancer;
 	}
 	init_domains();
-	var CROSS_SITE_HANDOFF_KEY = "mp_cross_site_handoff";
-	var RESOLVE_CACHE_TTL_MS = 18e5;
-	var CF_COOLDOWN_MS = 9e5;
-	var GATEWAY_HEALTH_TTL_MS = 15e3;
-	var THEATER_HASH_PARAM = "mp_theater";
-	var PEACH_KEY_GATEWAY_BASE = "mp_peach_gateway_base";
-	var PEACH_KEY_REMOTE_SCRAPER = "mp_peach_remote_scraper";
-	var PEACH_KEY_GATEWAY_TOKEN = "mp_peach_gateway_token";
-	var KNOWN_SUFFIX_RE = /(?:[-_](?:uncensored(?:[-_]leaked|[-_]leak)?|leaked|leak|chinese|sub|ch|c|4k|hd|fhd|reduced[-_]mosaic))+$/i;
-	var STANDARD_CODE_RE = /^([a-z]{2,8}|\d{3}[a-z]{2,6})[-_ ]*0*(\d+)$/i;
-	var FC2_CODE_RE = /^(?:fc2[-_ ]*)?(?:ppv[-_ ]*)?(\d{5,8})$/i;
-	var DATE_CODE_RE = /^(\d{6})[-_ ](\d{3})$/;
-	var TOKYO_HOT_RE = /^(cz|n|k)(\d{4})$/i;
-	var CROSS_SITE_SOURCES = [
-		{
-			id: "123av",
-			label: "123AV",
-			weight: 100,
-			delayMs: 0
-		},
-		{
-			id: "javverse",
-			label: "JAVVerse",
-			weight: 90,
-			delayMs: 0
-		},
-		{
-			id: "missav",
-			label: "MissAV",
-			weight: 80,
-			delayMs: 250
-		},
-		{
-			id: "jable",
-			label: "Jable",
-			weight: 50,
-			delayMs: 350
-		}
-	];
-	function extractSlug(raw) {
-		let s = String(raw || "").trim();
-		if (s.includes("/")) {
-			try {
-				if (/^https?:\/\//i.test(s)) s = new URL(s).pathname || s;
-			} catch (_) {}
-			s = s.replace(/\/+$/, "");
-			const parts = s.split("/");
-			if (parts.length > 0) s = parts[parts.length - 1];
-		}
-		const dotIdx = s.lastIndexOf(".");
-		if (dotIdx !== -1 && dotIdx > s.length - 6) s = s.slice(0, dotIdx);
-		return s.trim();
-	}
-	function extractCodeCore(raw) {
-		let clean = extractSlug(raw).replace(KNOWN_SUFFIX_RE, "").trim();
-		if (!clean) return null;
-		let m = clean.match(FC2_CODE_RE);
-		if (m) return {
-			prefix: "FC2",
-			number: m[1],
-			type: "FC2"
-		};
-		m = clean.match(DATE_CODE_RE);
-		if (m) return {
-			prefix: m[1],
-			number: m[2],
-			type: "DATE"
-		};
-		m = clean.match(TOKYO_HOT_RE);
-		if (m) return {
-			prefix: m[1].toUpperCase(),
-			number: m[2],
-			type: "TOKYO_HOT"
-		};
-		m = clean.match(STANDARD_CODE_RE);
-		if (m) return {
-			prefix: m[1].toUpperCase(),
-			number: m[2] || "0",
-			type: "STANDARD"
-		};
-		return null;
-	}
-	function isEquivalentAvCode(targetCode, candidate) {
-		const coreT = extractCodeCore(targetCode);
-		const coreC = extractCodeCore(candidate);
-		if (coreT && coreC) return coreT.prefix === coreC.prefix && coreT.number === coreC.number && coreT.type === coreC.type;
-		const norm = (v) => extractSlug(v).replace(KNOWN_SUFFIX_RE, "").replace(/[-_\s]/g, "").toUpperCase();
-		const nt = norm(targetCode);
-		const nc = norm(candidate);
-		return Boolean(nt && nt === nc);
-	}
-	function normalizeCode(rawCode) {
-		const upper = String(rawCode || "").trim().toUpperCase();
-		return cleanAvCode(upper) || upper;
-	}
-	function sleep(ms) {
-		return new Promise((resolve) => setTimeout(resolve, ms));
-	}
-	function isCloudflareBlocked(status, html = "") {
-		if (status === 403 || status === 503) return true;
-		if (!html) return false;
-		const lower = String(html).toLowerCase();
-		return lower.includes("cf-challenge") || lower.includes("turnstile") || lower.includes("checking your browser") || lower.includes("cloudflare");
-	}
-	function defaultTransport(url, options = {}) {
-		const { method = "GET", headers = {}, timeout = 8e3, body = null, preferGM = false } = options;
-		const isSameOrigin = (() => {
-			try {
-				const targetHost = new URL(url).hostname;
-				return typeof location !== "undefined" && location.hostname === targetHost;
-			} catch {
-				return false;
-			}
-		})();
-		const doGMRequest = () => {
-			if (typeof GM_xmlhttpRequest === "function") return new Promise((resolve, reject) => {
-				let completed = false;
-				let req = null;
-				const timer = setTimeout(() => {
-					if (!completed) {
-						completed = true;
-						if (req && req.abort) req.abort();
-						reject(new Error("NETWORK_TIMEOUT"));
-					}
-				}, timeout);
-				req = GM_xmlhttpRequest({
-					method,
-					url,
-					headers,
-					data: body,
-					timeout,
-					onload: (res) => {
-						if (completed) return;
-						completed = true;
-						clearTimeout(timer);
-						resolve({
-							status: res.status,
-							html: res.responseText || "",
-							finalUrl: res.finalUrl || url
-						});
-					},
-					onerror: (err) => {
-						if (completed) return;
-						completed = true;
-						clearTimeout(timer);
-						reject(new Error(err && err.statusText || "NETWORK_ERROR"));
-					},
-					ontimeout: () => {
-						if (completed) return;
-						completed = true;
-						clearTimeout(timer);
-						reject(new Error("NETWORK_TIMEOUT"));
-					}
-				});
-			});
-			return Promise.reject(new Error("NO_TRANSPORT_AVAILABLE"));
-		};
-		if (!preferGM && isSameOrigin && typeof fetch === "function") return fetch(url, {
-			method,
-			headers,
-			body
-		}).then(async (res) => ({
-			status: res.status,
-			html: await res.text(),
-			finalUrl: res.url
-		})).catch(() => doGMRequest());
-		return doGMRequest();
-	}
-	function extractHost(url) {
-		try {
-			return new URL(url).hostname.replace(/^www\./i, "");
-		} catch {
-			return "";
-		}
-	}
-	function isKnownPlayDomain(hostname) {
-		const host = String(hostname || "").toLowerCase();
-		if (!host) return false;
-		return [
-			"123av.com",
-			"javverse.com",
-			...getSiteDomains("MISSAV"),
-			...getSiteDomains("JABLE")
-		].some((d) => host === d || host.endsWith("." + d));
-	}
-	function getGatewayEndpoint() {
-		let base = String(getValue(PEACH_KEY_GATEWAY_BASE, "") || getValue(PEACH_KEY_REMOTE_SCRAPER, "") || "").trim();
-		if (!base) return null;
-		base = base.replace(/\/api\/resolve\/?.*$/, "").replace(/\/+$/, "");
-		if (!/^https?:\/\//i.test(base)) return null;
-		const token = String(getValue(PEACH_KEY_GATEWAY_TOKEN, "dev") || "dev").trim() || "dev";
-		return {
-			base,
-			token
-		};
-	}
-	var CrossSitePlayRouter = class {
-		static setNotifier(fn) {
-			this._notifier = typeof fn === "function" ? fn : null;
-		}
-		static notify(msg, duration = 2400, type = "info") {
-			if (this._notifier) this._notifier(msg, duration, type);
-		}
-		static setGatewayConfig({ base = "", token = "dev" } = {}) {
-			const cleanBase = String(base || "").trim().replace(/\/+$/, "");
-			const cleanToken = String(token || "dev").trim() || "dev";
-			setValue(PEACH_KEY_GATEWAY_BASE, cleanBase);
-			setValue(PEACH_KEY_GATEWAY_TOKEN, cleanToken);
-			this._gatewayProbeCache = {
-				base: "",
-				ok: false,
-				checkedAt: 0
-			};
-		}
-		static async probeGatewayHealth(force = false, transport = defaultTransport) {
-			const gw = getGatewayEndpoint();
-			if (!gw) return {
-				reachable: false,
-				gateway: null
-			};
-			const now = Date.now();
-			if (!force && this._gatewayProbeCache.base === gw.base && now - this._gatewayProbeCache.checkedAt < GATEWAY_HEALTH_TTL_MS) return {
-				reachable: this._gatewayProbeCache.ok,
-				gateway: gw
-			};
-			let ok = false;
-			try {
-				const res = await transport(`${gw.base}/health`, {
-					preferGM: true,
-					timeout: 900
-				});
-				ok = res && res.status >= 200 && res.status < 400;
-			} catch (_) {
-				ok = false;
-			}
-			this._gatewayProbeCache = {
-				base: gw.base,
-				ok,
-				checkedAt: now
-			};
-			return {
-				reachable: ok,
-				gateway: gw
-			};
-		}
-		static isGatewayConfigured() {
-			return Boolean(getGatewayEndpoint());
-		}
-		static buildGatewayWatchUrl(gateway, code, { sourceId = "", title = "", poster = "" } = {}) {
-			const cleanCode = normalizeCode(code);
-			const query = sourceId ? `?src=${encodeURIComponent(sourceId)}` : "";
-			const hashParams = new URLSearchParams();
-			if (title) hashParams.set("title", String(title).slice(0, 120));
-			if (poster && /^https?:\/\//i.test(poster)) hashParams.set("poster", poster);
-			const hash = hashParams.toString();
-			return `${gateway.base}/v1/${encodeURIComponent(gateway.token)}/watch/${encodeURIComponent(cleanCode)}${query}${hash ? "#" + hash : ""}`;
-		}
-		static writeHandoffLease({ code, source, targetUrl, title = "", poster = "" }) {
-			setValue(CROSS_SITE_HANDOFF_KEY, {
-				code: normalizeCode(code),
-				source: source || "",
-				targetUrl: targetUrl || "",
-				title: String(title || "").slice(0, 120),
-				poster: poster || "",
-				createdAt: Date.now()
-			});
-		}
-		static appendTheaterHash(url) {
-			const raw = String(url || "").trim();
-			if (!raw) return raw;
-			const hashIdx = raw.indexOf("#");
-			if (hashIdx === -1) return `${raw}#${THEATER_HASH_PARAM}=1`;
-			const existingHash = raw.slice(hashIdx + 1);
-			if (existingHash.includes(`${THEATER_HASH_PARAM}=`)) return raw;
-			return existingHash ? `${raw}&${THEATER_HASH_PARAM}=1` : `${raw}${THEATER_HASH_PARAM}=1`;
-		}
-		static consumeTheaterHash(loc = typeof location !== "undefined" ? location : null) {
-			try {
-				if (!loc || !isKnownPlayDomain(loc.hostname)) return false;
-				const hash = String(loc.hash || "");
-				if (!hash || !hash.includes(`${THEATER_HASH_PARAM}=1`)) return false;
-				const kept = hash.replace(/^#/, "").split("&").filter((part) => part && part !== `${THEATER_HASH_PARAM}=1`);
-				const nextHash = kept.length > 0 ? `#${kept.join("&")}` : "";
-				if (typeof history !== "undefined" && typeof history.replaceState === "function") history.replaceState(null, "", `${loc.pathname || "/"}${loc.search || ""}${nextHash}`);
-				return true;
-			} catch (_) {
-				return false;
-			}
-		}
-		static consumeHandoffLease(hostname = typeof location !== "undefined" ? location.hostname : "") {
-			try {
-				const raw = getValue(CROSS_SITE_HANDOFF_KEY, null);
-				if (!raw || typeof raw !== "object") return null;
-				const age = Date.now() - Number(raw.createdAt || 0);
-				if (age < 0 || age > 6e4) {
-					setValue(CROSS_SITE_HANDOFF_KEY, null);
-					return null;
-				}
-				const host = String(hostname || "").toLowerCase();
-				if (!host) return null;
-				let matchesTarget = false;
-				try {
-					if (raw.targetUrl) {
-						const targetHost = new URL(raw.targetUrl).hostname.toLowerCase();
-						if (host === targetHost || host.endsWith("." + targetHost) || targetHost.endsWith("." + host)) matchesTarget = true;
-					}
-				} catch (_) {}
-				if (!matchesTarget) matchesTarget = isKnownPlayDomain(host);
-				if (!matchesTarget) return null;
-				setValue(CROSS_SITE_HANDOFF_KEY, null);
-				return raw;
-			} catch (_) {
-				return null;
-			}
-		}
-		static async probe123Av(code, transport = defaultTransport) {
-			const lower = normalizeCode(code).toLowerCase();
-			const candidates = [{
-				url: `https://123av.com/cn/v/${lower}-uncensored-leaked`,
-				variant: "无码流出"
-			}, {
-				url: `https://123av.com/cn/v/${lower}`,
-				variant: "普通版"
-			}];
-			const hasEmbed = (html) => /https?:\/\/[a-zA-Z0-9_.\-:]+\/e\/[a-zA-Z0-9_\-]+/.test(String(html || "").replace(/\\/g, ""));
-			for (const item of candidates) try {
-				const res = await transport(item.url, {
-					preferGM: true,
-					timeout: 4500,
-					headers: { Referer: "https://123av.com/" }
-				});
-				if (res && res.status === 200 && hasEmbed(res.html)) return {
-					sourceId: "123av",
-					sourceName: `123AV (${item.variant})`,
-					url: res.finalUrl || item.url,
-					weight: 100
-				};
-			} catch (_) {}
-			try {
-				const searchUrl = `https://123av.com/cn/search?keyword=${encodeURIComponent(lower)}`;
-				const sRes = await transport(searchUrl, {
-					preferGM: true,
-					timeout: 4500,
-					headers: { Referer: "https://123av.com/" }
-				});
-				if (sRes && sRes.status === 200 && sRes.html) {
-					const slugs = [...sRes.html.matchAll(/\/cn\/v\/([a-zA-Z0-9_\-]+)/g)].map((m) => m[1]);
-					const unique = [...new Set(slugs)].filter((slug) => isEquivalentAvCode(code, slug));
-					unique.sort((a, b) => Number(b.includes("uncensored")) - Number(a.includes("uncensored")));
-					for (const slug of unique.slice(0, 3)) {
-						const detailUrl = `https://123av.com/cn/v/${slug}`;
-						const dRes = await transport(detailUrl, {
-							preferGM: true,
-							timeout: 4500,
-							headers: { Referer: searchUrl }
-						});
-						if (dRes && dRes.status === 200 && hasEmbed(dRes.html)) return {
-							sourceId: "123av",
-							sourceName: `123AV (${slug.includes("uncensored") ? "无码流出" : "普通版"})`,
-							url: dRes.finalUrl || detailUrl,
-							weight: 100
-						};
-					}
-				}
-			} catch (_) {}
-			return null;
-		}
-		static async probeJavVerse(code, transport = defaultTransport) {
-			const upper = normalizeCode(code);
-			const core = extractCodeCore(upper);
-			const searchUrl = `https://javverse.com/en/search?q=${encodeURIComponent(upper)}`;
-			const matchesCode = (snippet) => {
-				const txt = String(snippet || "").toUpperCase();
-				if (txt.includes(upper)) return true;
-				if (core) return txt.includes(`${core.prefix}-${core.number}`) || txt.includes(`${core.prefix}${core.number}`);
-				return false;
-			};
-			try {
-				const res = await transport(searchUrl, {
-					preferGM: true,
-					timeout: 4500,
-					headers: { Referer: "https://javverse.com/" }
-				});
-				if (!res || res.status >= 400 || !res.html) return null;
-				for (const m of res.html.matchAll(/<a[^>]+href="[^"]*\/(?:[a-z]{2}\/)?work\/(\d+)"[^>]*>([\s\S]*?)<\/a>/gi)) if (matchesCode(m[2])) return {
-					sourceId: "javverse",
-					sourceName: "JAVVerse",
-					url: `https://javverse.com/work/${m[1]}`,
-					weight: 90
-				};
-				for (const m of res.html.matchAll(/<(?:div|article|li)[^>]*>[\s\S]*?<\/(?:div|article|li)>/gi)) if (matchesCode(m[0])) {
-					const wm = m[0].match(/\/(?:[a-z]{2}\/)?work\/(\d+)/i);
-					if (wm) return {
-						sourceId: "javverse",
-						sourceName: "JAVVerse",
-						url: `https://javverse.com/work/${wm[1]}`,
-						weight: 90
-					};
-				}
-			} catch (_) {}
-			return null;
-		}
-		static async probeMissAv(code, transport = defaultTransport, { allowDirectFallback = false } = {}) {
-			const lower = normalizeCode(code).toLowerCase();
-			const domains = getSiteDomains("MISSAV");
-			const primaryUrl = `https://${domains[0] || "missav.ai"}/cn/${lower}`;
-			const blockedUntil = this._cfBlockedUntil.get("missav") || 0;
-			if (Date.now() < blockedUntil) return allowDirectFallback ? {
-				sourceId: "missav",
-				sourceName: "MissAV (需过盾)",
-				url: primaryUrl,
-				weight: 10,
-				challenged: true
-			} : null;
-			for (const domain of domains) {
-				const url = `https://${domain}/cn/${lower}`;
-				try {
-					const res = await transport(url, {
-						preferGM: true,
-						timeout: 4500,
-						headers: { Referer: `https://${domain}/` }
-					});
-					if (isCloudflareBlocked(res.status, res.html)) {
-						this._cfBlockedUntil.set("missav", Date.now() + CF_COOLDOWN_MS);
-						break;
-					}
-					if (res.status >= 200 && res.status < 400 && /playlist\.m3u8|m3u8|surrit\.com/i.test(res.html || "")) return {
-						sourceId: "missav",
-						sourceName: "MissAV",
-						url: res.finalUrl || url,
-						weight: 80
-					};
-				} catch (_) {}
-			}
-			return allowDirectFallback ? {
-				sourceId: "missav",
-				sourceName: "MissAV (直达)",
-				url: primaryUrl,
-				weight: 10,
-				challenged: true
-			} : null;
-		}
-		static async probeJable(code, transport = defaultTransport) {
-			const lower = normalizeCode(code).toLowerCase();
-			const core = extractCodeCore(code);
-			const slugs = [lower];
-			if (core) {
-				const normSlug = `${core.prefix.toLowerCase()}-${core.number}`;
-				if (normSlug !== lower) slugs.push(normSlug);
-			}
-			const domains = getSiteDomains("JABLE");
-			for (const domain of domains) for (const slug of slugs) {
-				const url = `https://${domain}/videos/${slug}/`;
-				try {
-					const res = await transport(url, {
-						preferGM: true,
-						timeout: 4500,
-						headers: { Referer: `https://${domain}/` }
-					});
-					if (res && res.status >= 200 && res.status < 400 && /hlsUrl\s*=/.test(res.html || "")) return {
-						sourceId: "jable",
-						sourceName: "Jable",
-						url: res.finalUrl || url,
-						weight: 50
-					};
-				} catch (_) {}
-			}
-			return null;
-		}
-		static async resolveClientSource(code, { sourceId = "", transport = defaultTransport } = {}) {
-			const cleanCode = normalizeCode(code);
-			const cacheKey = `${cleanCode}::${sourceId || "auto"}`;
-			const cached = this._resolveCache.get(cacheKey);
-			if (cached && Date.now() < cached.expiresAt) return cached.result;
-			const runSingle = (id) => {
-				switch (id) {
-					case "123av": return this.probe123Av(cleanCode, transport);
-					case "javverse": return this.probeJavVerse(cleanCode, transport);
-					case "missav": return this.probeMissAv(cleanCode, transport, { allowDirectFallback: true });
-					case "jable": return this.probeJable(cleanCode, transport);
-					default: return Promise.resolve(null);
-				}
-			};
-			let picked = null;
-			if (sourceId) picked = await runSingle(sourceId);
-			else {
-				const tasks = [
-					this.probe123Av(cleanCode, transport),
-					this.probeJavVerse(cleanCode, transport),
-					sleep(250).then(() => this.probeMissAv(cleanCode, transport, { allowDirectFallback: false })),
-					sleep(350).then(() => this.probeJable(cleanCode, transport))
-				];
-				picked = await new Promise((resolve) => {
-					let pending = tasks.length;
-					let best = null;
-					let settled = false;
-					tasks.forEach((p) => {
-						Promise.resolve(p).then((res) => {
-							if (settled) return;
-							if (res && res.url) {
-								if (!best || res.weight > best.weight) best = res;
-								if (res.weight >= 90) {
-									settled = true;
-									resolve(best);
-									return;
-								}
-							}
-						}).finally(() => {
-							pending -= 1;
-							if (!settled && pending <= 0) {
-								settled = true;
-								resolve(best);
-							}
-						});
-					});
-				});
-				if (!picked) picked = {
-					sourceId: "missav",
-					sourceName: "MissAV (兜底直达)",
-					url: `https://${getSiteDomains("MISSAV")[0] || "missav.ai"}/cn/${cleanCode.toLowerCase()}`,
-					weight: 10,
-					challenged: true
-				};
-			}
-			if (picked && !picked.challenged) this._resolveCache.set(cacheKey, {
-				result: picked,
-				expiresAt: Date.now() + RESOLVE_CACHE_TTL_MS
-			});
-			return picked;
-		}
-		static openTab(url) {
-			if (typeof GM_openInTab === "function") {
-				GM_openInTab(url, {
-					active: true,
-					insert: true,
-					setParent: true
-				});
-				return;
-			}
-			if (typeof open === "function") open(url, "_blank", "noopener");
-		}
-		static getCachedDestination(code) {
-			const cleanCode = normalizeCode(code);
-			if (!cleanCode) return {
-				ready: false,
-				track: "none",
-				sourceName: "",
-				host: ""
-			};
-			const gw = getGatewayEndpoint();
-			const now = Date.now();
-			if (gw && this._gatewayProbeCache.base === gw.base && this._gatewayProbeCache.ok && now - this._gatewayProbeCache.checkedAt < GATEWAY_HEALTH_TTL_MS) return {
-				ready: true,
-				track: "gateway",
-				sourceId: "gateway",
-				sourceName: "网关影院",
-				host: extractHost(gw.base),
-				url: this.buildGatewayWatchUrl(gw, cleanCode)
-			};
-			const cached = this._resolveCache.get(`${cleanCode}::auto`);
-			if (cached && now < cached.expiresAt && cached.result?.url) return {
-				ready: true,
-				track: "client",
-				sourceId: cached.result.sourceId || "",
-				sourceName: cached.result.sourceName || "外部片源",
-				host: extractHost(cached.result.url),
-				url: cached.result.url,
-				challenged: Boolean(cached.result.challenged)
-			};
-			return {
-				ready: false,
-				track: gw ? "gateway" : "client",
-				sourceName: "",
-				host: gw ? extractHost(gw.base) : ""
-			};
-		}
-		static async previewDestination(code, { transport = defaultTransport } = {}) {
-			const cleanCode = normalizeCode(code);
-			if (!cleanCode) return {
-				ready: false,
-				track: "none",
-				sourceName: "",
-				host: ""
-			};
-			const cached = this.getCachedDestination(cleanCode);
-			if (cached.ready) return cached;
-			if (this._inflightPreviews.has(cleanCode)) return this._inflightPreviews.get(cleanCode);
-			const task = (async () => {
-				try {
-					const { reachable, gateway } = await this.probeGatewayHealth(false, transport);
-					if (reachable && gateway) return {
-						ready: true,
-						track: "gateway",
-						sourceId: "gateway",
-						sourceName: "网关影院",
-						host: extractHost(gateway.base),
-						url: this.buildGatewayWatchUrl(gateway, cleanCode)
-					};
-					const resolved = await this.resolveClientSource(cleanCode, { transport });
-					if (!resolved || !resolved.url) return {
-						ready: false,
-						track: "client",
-						sourceName: "",
-						host: ""
-					};
-					return {
-						ready: true,
-						track: "client",
-						sourceId: resolved.sourceId || "",
-						sourceName: resolved.sourceName || "外部片源",
-						host: extractHost(resolved.url),
-						url: resolved.url,
-						challenged: Boolean(resolved.challenged)
-					};
-				} finally {
-					this._inflightPreviews.delete(cleanCode);
-				}
-			})();
-			this._inflightPreviews.set(cleanCode, task);
-			return task;
-		}
-		static async play({ code, sourceId = "", title = "", poster = "", forceClient = false } = {}) {
-			const cleanCode = normalizeCode(code);
-			if (!cleanCode) {
-				this.notify("未识别到有效影片番号", 2500, "warning");
-				return {
-					track: "none",
-					ok: false
-				};
-			}
-			if (!forceClient) {
-				const { reachable, gateway } = await this.probeGatewayHealth();
-				if (reachable && gateway) {
-					const watchUrl = this.buildGatewayWatchUrl(gateway, cleanCode, {
-						sourceId,
-						title,
-						poster
-					});
-					this.openTab(watchUrl);
-					return {
-						track: "gateway",
-						ok: true,
-						url: watchUrl,
-						code: cleanCode
-					};
-				}
-			}
-			this.notify(`正在跨站搜寻 ${cleanCode} 片源…`, 2e3, "info");
-			const resolved = await this.resolveClientSource(cleanCode, { sourceId });
-			if (!resolved || !resolved.url) {
-				this.notify(`未在外部片源找到 ${cleanCode}`, 2800, "warning");
-				return {
-					track: "client",
-					ok: false,
-					code: cleanCode
-				};
-			}
-			this.writeHandoffLease({
-				code: cleanCode,
-				source: resolved.sourceName,
-				targetUrl: resolved.url,
-				title,
-				poster
-			});
-			this.openTab(this.appendTheaterHash(resolved.url));
-			return {
-				track: "client",
-				ok: true,
-				...resolved,
-				code: cleanCode
-			};
-		}
-	};
-	_defineProperty(CrossSitePlayRouter, "_resolveCache", new Map());
-	_defineProperty(CrossSitePlayRouter, "_inflightPreviews", new Map());
-	_defineProperty(CrossSitePlayRouter, "_cfBlockedUntil", new Map());
-	_defineProperty(CrossSitePlayRouter, "_gatewayProbeCache", {
-		base: "",
-		ok: false,
-		checkedAt: 0
-	});
-	_defineProperty(CrossSitePlayRouter, "_notifier", null);
-	var LONG_PRESS_MS = 450;
-	var HOVER_INTENT_MS = 120;
-	var LTX_FALLBACK_CSS = `
-.mp-ltx-play-btn{position:absolute;left:8px;bottom:8px;z-index:3;width:30px;height:30px;border-radius:50%;border:1px solid rgba(255,255,255,.16);background:rgba(15,16,19,.76);backdrop-filter:blur(12px) saturate(180%);backdrop-filter:blur(12px) saturate(180%);-webkit-backdrop-filter:blur(12px) saturate(180%);color:#fe628e;display:grid;place-items:center;padding:0;cursor:pointer;transition:transform .15s ease,background-color .15s ease,border-color .15s ease}
-.mp-ltx-play-btn::after{content:"";position:absolute;inset:-6px}
-.mp-ltx-play-btn:hover{transform:scale(1.08);background:rgba(254,98,142,.22);border-color:rgba(254,98,142,.72);color:#fff}
-.mp-ltx-play-btn:active{transform:scale(.94)}
-.mp-ltx-play-btn.is-loading{cursor:progress;pointer-events:none;border-color:#fe628e;animation:mp-ltx-pulse .9s ease-in-out infinite}
-.mp-ltx-play-icon{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;transform:translateX(1px)}
-.mp-ltx-play-icon svg{width:14px;height:14px}
-.card.selectable .mp-ltx-play-btn{opacity:.2;pointer-events:none}
-@media (max-width:760px){.mp-ltx-play-btn{width:34px;height:34px}}
-@keyframes mp-ltx-pulse{0%,100%{box-shadow:0 0 0 0 rgba(254,98,142,.5)}50%{box-shadow:0 0 0 6px rgba(254,98,142,0)}}
-.mp-ltx-modal-play-btn{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:999px;border:1px solid rgba(254,98,142,.45);background:rgba(254,98,142,.16);color:#fff;font-size:12px;font-weight:600;cursor:pointer;margin-left:auto}
-.mp-ltx-popover{position:fixed;z-index:2147483647;width:224px;padding:10px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:rgba(23,24,29,.92);backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);box-shadow:0 14px 36px rgba(0,0,0,.55);color:#e8e8ec;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;display:flex;flex-direction:column;gap:8px}
-.mp-ltx-popover-head{display:flex;align-items:center;gap:6px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.08)}
-.mp-ltx-popover-code{font-size:12px;font-weight:700;color:#fe628e;letter-spacing:.03em}
-.mp-ltx-popover-mode{font-size:11px;color:#8c8f9a;margin-left:auto}
-.mp-ltx-popover-close{border:0;background:transparent;color:#8c8f9a;cursor:pointer;padding:2px;display:grid;place-items:center}
-.mp-ltx-popover-item{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);color:#e8e8ec;font-size:12px;font-weight:600;cursor:pointer;text-align:left}
-.mp-ltx-popover-item.is-primary{background:rgba(254,98,142,.18);border-color:rgba(254,98,142,.45);color:#fff}
-.mp-ltx-popover-ico{width:15px;height:15px;display:inline-flex;align-items:center;justify-content:center}
-.mp-ltx-popover-sources{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-.mp-ltx-popover-chip{padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.05);color:#cfd2dc;font-size:11px;font-weight:600;cursor:pointer}
-.mp-ltx-popover-chip:hover{background:rgba(122,167,255,.2);border-color:rgba(122,167,255,.5);color:#fff}
-.mp-ltx-hover-tip{position:fixed;z-index:2147483646;pointer-events:none;max-width:240px;padding:7px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(18,19,24,.94);backdrop-filter:blur(16px) saturate(180%);backdrop-filter:blur(16px) saturate(180%);-webkit-backdrop-filter:blur(16px) saturate(180%);box-shadow:0 10px 28px rgba(0,0,0,.5);color:#e8e8ec;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;display:flex;flex-direction:column;gap:2px}
-.mp-ltx-hover-title{font-size:12px;font-weight:600;line-height:1.35;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mp-ltx-hover-site{color:#fe628e;font-weight:700}
-.mp-ltx-hover-sub{font-size:11px;line-height:1.3;color:#9a9da8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mp-ltx-toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483647;pointer-events:none;padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(20,21,26,.92);backdrop-filter:blur(14px);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:#f3f4f8;font-size:12px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.45);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif}
-`;
-	var LtxLibAdapter = class {
-		static isLtxLibSite() {
-			if (typeof document === "undefined" || typeof location === "undefined") return false;
-			if (document.querySelector("meta[name=\"ltx-app\"]")) return true;
-			const host = String(location.hostname || "").toLowerCase();
-			return host === "ltxlib.dpdns.org" || host.endsWith(".ltxlib.dpdns.org");
-		}
-		static configure(options = {}) {
-			if (typeof options.canIngest === "function") this._canIngest = options.canIngest;
-			if (typeof options.onIngest === "function") this._onIngest = options.onIngest;
-			if (typeof options.onNotify === "function") this._onNotify = options.onNotify;
-		}
-		static detectAndStart(options = {}) {
-			this.configure(options);
-			if (this.initialized) return true;
-			if (!this.isLtxLibSite()) return false;
-			this.init(options);
-			return true;
-		}
-		static _notify(msg, duration = 2400, type = "info") {
-			if (this._onNotify) {
-				this._onNotify(msg, duration, type);
-				return;
-			}
-			if (typeof document === "undefined" || !document.body) return;
-			this.ensureStyles();
-			if (this._toastTimer) {
-				clearTimeout(this._toastTimer);
-				this._toastTimer = null;
-			}
-			if (!this._toastEl) {
-				const el = document.createElement("div");
-				el.className = "mp-ltx-toast";
-				el.setAttribute("role", "status");
-				this._toastEl = el;
-			}
-			this._toastEl.textContent = String(msg || "");
-			if (!this._toastEl.parentNode) document.body.appendChild(this._toastEl);
-			this._toastTimer = setTimeout(() => {
-				if (this._toastEl && this._toastEl.parentNode) this._toastEl.parentNode.removeChild(this._toastEl);
-			}, Math.max(1200, Number(duration) || 2400));
-		}
-		static ensureStyles() {
-			if (typeof document === "undefined") return;
-			const probeId = "mp-ltx-fallback-style";
-			if (document.getElementById(probeId)) return;
-			let alreadyStyled = false;
-			try {
-				const testBtn = document.querySelector(".mp-ltx-play-btn");
-				if (testBtn && typeof getComputedStyle === "function") {
-					const cs = getComputedStyle(testBtn);
-					const radius = parseFloat(cs.borderTopLeftRadius || "0");
-					alreadyStyled = cs.position === "absolute" && radius >= 12;
-				}
-			} catch (_) {}
-			if (alreadyStyled) return;
-			try {
-				const styleEl = document.createElement("style");
-				styleEl.id = probeId;
-				styleEl.textContent = LTX_FALLBACK_CSS;
-				(document.head || document.documentElement)?.appendChild(styleEl);
-			} catch (_) {
-				if (typeof GM_addStyle === "function") try {
-					GM_addStyle(LTX_FALLBACK_CSS);
-				} catch (_) {}
-			}
-		}
-		static init(options = {}) {
-			this.configure(options);
-			if (this.initialized) return;
-			this.initialized = true;
-			this.ensureStyles();
-			this.scanAndInject(document);
-			const scheduleScan = () => {
-				if (this._rafScheduled) return;
-				this._rafScheduled = true;
-				(typeof requestAnimationFrame === "function" ? requestAnimationFrame : (fn) => setTimeout(fn, 16))(() => {
-					this._rafScheduled = false;
-					this.ensureStyles();
-					this.scanAndInject(document);
-				});
-			};
-			const root = document.documentElement || document.body;
-			if (root && typeof MutationObserver === "function") {
-				this._observer = new MutationObserver(scheduleScan);
-				this._observer.observe(root, {
-					childList: true,
-					subtree: true,
-					attributes: true,
-					attributeFilter: ["data-code", "open"]
-				});
-			}
-			if (!this._scanTimer && typeof setInterval === "function") this._scanTimer = setInterval(() => {
-				const cards = document.querySelectorAll("article.card[data-code]");
-				if (cards.length > 0 && document.querySelectorAll("[data-mp-ltx-btn]").length < cards.length) {
-					this.ensureStyles();
-					this.scanAndInject(document);
-				}
-			}, 1200);
-			if (typeof addEventListener === "function") {
-				addEventListener("load", scheduleScan, { once: true });
-				addEventListener("popstate", scheduleScan);
-				addEventListener("hashchange", scheduleScan);
-				addEventListener("scroll", () => this.hideHoverTip(), {
-					capture: true,
-					passive: true
-				});
-			}
-		}
-		static scanAndInject(root = document) {
-			if (!root || typeof root.querySelectorAll !== "function") return;
-			const cards = root.querySelectorAll("article.card[data-code]");
-			for (let i = 0; i < cards.length; i++) this.injectCardButton(cards[i]);
-			const dialogs = root.querySelectorAll("dialog.dialog[open]");
-			for (let i = 0; i < dialogs.length; i++) this.injectModalButton(dialogs[i]);
-		}
-		static extractCardMeta(card) {
-			if (!card) return {
-				code: "",
-				title: "",
-				poster: ""
-			};
-			const code = String(card.getAttribute("data-code") || card.dataset?.code || "").trim().toUpperCase();
-			const titleEl = card.querySelector(".title-btn, h3.title");
-			const imgEl = card.querySelector(".cover-btn img, .cover img");
-			return {
-				code,
-				title: titleEl ? String(titleEl.textContent || "").trim() : "",
-				poster: imgEl ? String(imgEl.getAttribute("src") || imgEl.src || "").trim() : ""
-			};
-		}
-		static injectCardButton(card) {
-			if (!card) return;
-			const cover = card.querySelector(".cover");
-			if (!cover || cover.querySelector("[data-mp-ltx-btn]")) return;
-			const btn = document.createElement("button");
-			btn.type = "button";
-			btn.className = "mp-ltx-play-btn";
-			btn.setAttribute("data-mp-ltx-btn", "1");
-			btn.setAttribute("aria-label", "Miss Player 跨站播放（右键 / 长按选源或入库）");
-			btn.innerHTML = `<span class="mp-ltx-play-icon">${PLAY}</span>`;
-			this._bindPlayButtonEvents(btn, () => {
-				const ownerCard = btn.closest("article.card");
-				return this.extractCardMeta(ownerCard);
-			});
-			cover.appendChild(btn);
-		}
-		static injectModalButton(dialog) {
-			if (!dialog || dialog.querySelector("[data-mp-ltx-modal-btn]")) return;
-			const header = dialog.querySelector("header, .head, .dialog-head, .dlg-head");
-			if (!header) return;
-			const code = matchAvCodeFromText(dialog.textContent || "");
-			if (!code) return;
-			const btn = document.createElement("button");
-			btn.type = "button";
-			btn.className = "mp-ltx-modal-play-btn";
-			btn.setAttribute("data-mp-ltx-modal-btn", "1");
-			btn.setAttribute("aria-label", `${code} Miss Player 跨站播放`);
-			btn.innerHTML = `<span class="mp-ltx-play-icon">${PLAY}</span><span>跨站播放</span>`;
-			this._bindPlayButtonEvents(btn, () => ({
-				code: matchAvCodeFromText(dialog.textContent || "") || code,
-				title: String(header.textContent || "").trim().slice(0, 100),
-				poster: ""
-			}));
-			header.appendChild(btn);
-		}
-		static _isDesktopHoverCapable(e) {
-			if (e && e.pointerType) return e.pointerType === "mouse";
-			if (typeof matchMedia === "function") return matchMedia("(hover: hover) and (pointer: fine)").matches;
-			return false;
-		}
-		static formatHoverSummary(code, dest) {
-			if (!dest) return {
-				siteLabel: "正在探测跳转站点…",
-				subText: `${code} · 123AV / JAVVerse / MissAV / Jable`
-			};
-			if (dest.ready && dest.sourceName) {
-				const hostPart = dest.host ? `${dest.host} · ` : "";
-				return {
-					siteLabel: dest.sourceName,
-					subText: `${hostPart}右键选源`,
-					prefix: "跳转站点："
-				};
-			}
-			return {
-				siteLabel: "暂未匹配外部片源",
-				subText: `${code} · 右键可手动选源`
-			};
-		}
-		static _positionHoverTip(anchorEl, tipEl) {
-			if (!anchorEl || !tipEl || typeof anchorEl.getBoundingClientRect !== "function") return;
-			const rect = anchorEl.getBoundingClientRect();
-			const tipRect = tipEl.getBoundingClientRect();
-			const vw = typeof innerWidth === "number" ? innerWidth : 1280;
-			const left = Math.max(8, Math.min(rect.left, vw - tipRect.width - 8));
-			const top = rect.top - tipRect.height - 8 >= 8 ? rect.top - tipRect.height - 8 : rect.bottom + 8;
-			tipEl.style.left = `${Math.round(left)}px`;
-			tipEl.style.top = `${Math.round(top)}px`;
-		}
-		static showHoverTip(anchorEl, code, dest = null) {
-			if (typeof document === "undefined" || !document.body || !code) return;
-			this.ensureStyles();
-			let tip = this._hoverTipEl;
-			if (!tip) {
-				tip = document.createElement("div");
-				tip.className = "mp-ltx-hover-tip";
-				tip.setAttribute("role", "tooltip");
-				const titleLine = document.createElement("div");
-				titleLine.className = "mp-ltx-hover-title";
-				const prefixSpan = document.createElement("span");
-				prefixSpan.className = "mp-ltx-hover-prefix";
-				const siteSpan = document.createElement("span");
-				siteSpan.className = "mp-ltx-hover-site";
-				titleLine.append(prefixSpan, siteSpan);
-				const subLine = document.createElement("div");
-				subLine.className = "mp-ltx-hover-sub";
-				tip.append(titleLine, subLine);
-				this._hoverTipEl = tip;
-			}
-			const { prefix = "", siteLabel, subText } = this.formatHoverSummary(code, dest);
-			tip.querySelector(".mp-ltx-hover-prefix").textContent = prefix;
-			tip.querySelector(".mp-ltx-hover-site").textContent = siteLabel;
-			tip.querySelector(".mp-ltx-hover-sub").textContent = subText;
-			if (!tip.parentNode) document.body.appendChild(tip);
-			this._positionHoverTip(anchorEl, tip);
-			anchorEl.setAttribute("aria-label", `${code} ${prefix}${siteLabel}`.trim());
-		}
-		static hideHoverTip() {
-			if (this._hoverTimer) {
-				clearTimeout(this._hoverTimer);
-				this._hoverTimer = null;
-			}
-			this._hoveredBtn = null;
-			if (this._hoverTipEl && this._hoverTipEl.parentNode) this._hoverTipEl.parentNode.removeChild(this._hoverTipEl);
-		}
-		static _bindPlayButtonEvents(btn, getMeta) {
-			let pressTimer = null;
-			let longPressed = false;
-			let startX = 0;
-			let startY = 0;
-			const clearPress = () => {
-				if (pressTimer) {
-					clearTimeout(pressTimer);
-					pressTimer = null;
-				}
-			};
-			const stopOnly = (e) => {
-				e.stopPropagation();
-			};
-			btn.addEventListener("pointerenter", (e) => {
-				if (!this._isDesktopHoverCapable(e)) return;
-				const meta = getMeta();
-				if (!meta.code) return;
-				this.hideHoverTip();
-				this._hoveredBtn = btn;
-				const cached = CrossSitePlayRouter.getCachedDestination(meta.code);
-				if (cached.ready) {
-					this.showHoverTip(btn, meta.code, cached);
-					return;
-				}
-				this.showHoverTip(btn, meta.code, null);
-				this._hoverTimer = setTimeout(() => {
-					this._hoverTimer = null;
-					if (this._hoveredBtn !== btn) return;
-					CrossSitePlayRouter.previewDestination(meta.code).then((dest) => {
-						if (this._hoveredBtn !== btn) return;
-						const latestMeta = getMeta();
-						if (!latestMeta || latestMeta.code !== meta.code) return;
-						this.showHoverTip(btn, meta.code, dest);
-					}).catch(() => {});
-				}, HOVER_INTENT_MS);
-			});
-			btn.addEventListener("pointerleave", () => {
-				if (this._hoveredBtn === btn) this.hideHoverTip();
-			});
-			btn.addEventListener("pointerdown", (e) => {
-				e.stopPropagation();
-				if (this._hoveredBtn === btn) this.hideHoverTip();
-				if (e.button === 2) return;
-				longPressed = false;
-				startX = e.clientX || 0;
-				startY = e.clientY || 0;
-				clearPress();
-				pressTimer = setTimeout(() => {
-					longPressed = true;
-					this.openActionPopover(btn, getMeta());
-				}, LONG_PRESS_MS);
-			});
-			btn.addEventListener("pointermove", (e) => {
-				if (!pressTimer) return;
-				const dx = Math.abs((e.clientX || 0) - startX);
-				const dy = Math.abs((e.clientY || 0) - startY);
-				if (dx > 8 || dy > 8) clearPress();
-			});
-			btn.addEventListener("pointerup", clearPress);
-			btn.addEventListener("pointercancel", clearPress);
-			btn.addEventListener("touchstart", stopOnly, { passive: true });
-			btn.addEventListener("contextmenu", (e) => {
-				e.preventDefault();
-				e.stopPropagation();
-				clearPress();
-				this.hideHoverTip();
-				this.openActionPopover(btn, getMeta());
-			});
-			btn.addEventListener("click", async (e) => {
-				e.preventDefault();
-				e.stopPropagation();
-				clearPress();
-				this.hideHoverTip();
-				if (longPressed) {
-					longPressed = false;
-					return;
-				}
-				if (btn.classList.contains("is-loading")) return;
-				const meta = getMeta();
-				if (!meta.code) return;
-				btn.classList.add("is-loading");
-				try {
-					await CrossSitePlayRouter.play(meta);
-				} finally {
-					btn.classList.remove("is-loading");
-				}
-			});
-		}
-		static closePopover() {
-			if (this._popoverEl && this._popoverEl.parentNode) this._popoverEl.parentNode.removeChild(this._popoverEl);
-			this._popoverEl = null;
-			if (this._outsideHandler) {
-				document.removeEventListener("click", this._outsideHandler, true);
-				this._outsideHandler = null;
-			}
-			if (this._escHandler) {
-				document.removeEventListener("keydown", this._escHandler, true);
-				this._escHandler = null;
-			}
-		}
-		static async openActionPopover(anchorEl, meta) {
-			this.closePopover();
-			this.hideHoverTip();
-			if (!meta || !meta.code) return;
-			this.ensureStyles();
-			const pop = document.createElement("div");
-			pop.className = "mp-ltx-popover";
-			pop.setAttribute("role", "dialog");
-			pop.setAttribute("aria-label", `${meta.code} 播放选项`);
-			const gwHint = CrossSitePlayRouter.isGatewayConfigured() ? "优先网关影院" : "纯脚本跨站直达";
-			const head = document.createElement("div");
-			head.className = "mp-ltx-popover-head";
-			const titleSpan = document.createElement("span");
-			titleSpan.className = "mp-ltx-popover-code";
-			titleSpan.textContent = meta.code;
-			const subSpan = document.createElement("span");
-			subSpan.className = "mp-ltx-popover-mode";
-			subSpan.textContent = gwHint;
-			const closeBtn = document.createElement("button");
-			closeBtn.type = "button";
-			closeBtn.className = "mp-ltx-popover-close";
-			closeBtn.innerHTML = ICON_X_CLOSE;
-			closeBtn.addEventListener("click", (e) => {
-				e.stopPropagation();
-				this.closePopover();
-			});
-			head.append(titleSpan, subSpan, closeBtn);
-			pop.appendChild(head);
-			const autoBtn = document.createElement("button");
-			autoBtn.type = "button";
-			autoBtn.className = "mp-ltx-popover-item is-primary";
-			autoBtn.innerHTML = `<span class="mp-ltx-popover-ico">${PLAY}</span><span>自动最优源播放</span>`;
-			autoBtn.addEventListener("click", async (e) => {
-				e.stopPropagation();
-				this.closePopover();
-				await CrossSitePlayRouter.play(meta);
-			});
-			pop.appendChild(autoBtn);
-			const srcGrid = document.createElement("div");
-			srcGrid.className = "mp-ltx-popover-sources";
-			CROSS_SITE_SOURCES.forEach((src) => {
-				const chip = document.createElement("button");
-				chip.type = "button";
-				chip.className = "mp-ltx-popover-chip";
-				chip.textContent = src.label;
-				chip.addEventListener("click", async (e) => {
-					e.stopPropagation();
-					this.closePopover();
-					await CrossSitePlayRouter.play({
-						...meta,
-						sourceId: src.id
-					});
-				});
-				srcGrid.appendChild(chip);
-			});
-			pop.appendChild(srcGrid);
-			if (this._onIngest) {
-				const peachBtn = document.createElement("button");
-				peachBtn.type = "button";
-				peachBtn.className = "mp-ltx-popover-item";
-				peachBtn.innerHTML = `<span class="mp-ltx-popover-ico">${ICON_PEACH}</span><span>一键入库 Peach (.strm)</span>`;
-				peachBtn.addEventListener("click", async (e) => {
-					e.stopPropagation();
-					this.closePopover();
-					if (this._canIngest && !this._canIngest()) {
-						this._notify("请先在 Miss Player 设置中配置流网关地址后再入库", 3e3, "warning");
-						return;
-					}
-					try {
-						const res = await this._onIngest(meta.code);
-						this._notify(res?.message || `${meta.code} 已入库 Peach`, 2500, "success");
-					} catch (err) {
-						this._notify(`入库失败: ${err.message || err}`, 3e3, "error");
-					}
-				});
-				pop.appendChild(peachBtn);
-			} else {
-				const gwBtn = document.createElement("button");
-				gwBtn.type = "button";
-				gwBtn.className = "mp-ltx-popover-item";
-				gwBtn.innerHTML = `<span class="mp-ltx-popover-ico">${ICON_PEACH}</span><span>配置流网关地址</span>`;
-				gwBtn.addEventListener("click", (e) => {
-					e.stopPropagation();
-					this.closePopover();
-					if (typeof prompt !== "function") return;
-					const nextBase = prompt("请输入 miss-gateway 地址（留空清除，例如 http://192.168.2.250:8765）：", "");
-					if (nextBase === null) return;
-					const nextToken = nextBase.trim() ? prompt("请输入网关 Token（默认 dev）：", "dev") ?? "dev" : "";
-					CrossSitePlayRouter.setGatewayConfig({
-						base: nextBase,
-						token: nextToken
-					});
-					this._notify(nextBase.trim() ? "流网关配置已保存" : "已切换为纯脚本跨站直达", 2400, "success");
-				});
-				pop.appendChild(gwBtn);
-			}
-			document.body.appendChild(pop);
-			this._popoverEl = pop;
-			const rect = anchorEl.getBoundingClientRect();
-			const popRect = pop.getBoundingClientRect();
-			const vw = typeof innerWidth === "number" ? innerWidth : 1280;
-			const vh = typeof innerHeight === "number" ? innerHeight : 800;
-			const left = Math.max(12, Math.min(rect.left, vw - popRect.width - 12));
-			const top = rect.bottom + 8 + popRect.height <= vh - 12 ? rect.bottom + 8 : Math.max(12, rect.top - popRect.height - 8);
-			pop.style.left = `${Math.round(left)}px`;
-			pop.style.top = `${Math.round(top)}px`;
-			setTimeout(() => {
-				if (this._popoverEl !== pop) return;
-				this._outsideHandler = (ev) => {
-					if (this._popoverEl && !this._popoverEl.contains(ev.target) && !anchorEl.contains(ev.target)) this.closePopover();
-				};
-				this._escHandler = (ev) => {
-					if (ev.key === "Escape") this.closePopover();
-				};
-				document.addEventListener("click", this._outsideHandler, true);
-				document.addEventListener("keydown", this._escHandler, true);
-			}, 0);
-			CrossSitePlayRouter.probeGatewayHealth().then(({ reachable }) => {
-				if (this._popoverEl === pop) subSpan.textContent = reachable ? "网关已就绪" : "纯脚本直连";
-			}).catch(() => {});
-		}
-	};
-	_defineProperty(LtxLibAdapter, "initialized", false);
-	_defineProperty(LtxLibAdapter, "_observer", null);
-	_defineProperty(LtxLibAdapter, "_rafScheduled", false);
-	_defineProperty(LtxLibAdapter, "_scanTimer", null);
-	_defineProperty(LtxLibAdapter, "_popoverEl", null);
-	_defineProperty(LtxLibAdapter, "_outsideHandler", null);
-	_defineProperty(LtxLibAdapter, "_escHandler", null);
-	_defineProperty(LtxLibAdapter, "_hoverTipEl", null);
-	_defineProperty(LtxLibAdapter, "_hoveredBtn", null);
-	_defineProperty(LtxLibAdapter, "_hoverTimer", null);
-	_defineProperty(LtxLibAdapter, "_toastEl", null);
-	_defineProperty(LtxLibAdapter, "_toastTimer", null);
-	_defineProperty(LtxLibAdapter, "_canIngest", null);
-	_defineProperty(LtxLibAdapter, "_onIngest", null);
-	_defineProperty(LtxLibAdapter, "_onNotify", null);
-	init_domains();
 	performance.mark("mp:module-loaded");
 	var _earlyProtocolOk = typeof window !== "undefined" && window.location && (window.location.protocol === "http:" || window.location.protocol === "https:");
 	var _earlyInIframe = false;
@@ -41419,8 +40402,7 @@
 	}
 	var _earlyIsPlayerIframe = _earlyInIframe && (window.location.pathname.includes("/player/") || window.location.pathname.includes("/embed/") || window.location.pathname.startsWith("/e/") || window.location.search.includes("payload=") || window.location.search.includes("video=") || window.location.href.includes("avking") || window.location.href.includes("videocdn") || window.location.href.includes("plyr"));
 	var _earlyIsJavLib = _earlyProtocolOk && isSiteDomain("JAVLIBRARY");
-	var _earlyIsLtxLib = _earlyProtocolOk && /(^|\.)ltxlib\.dpdns\.org$/i.test(window.location.hostname || "");
-	if (_earlyProtocolOk && !_earlyIsJavLib && !_earlyIsLtxLib && (!_earlyInIframe || _earlyIsPlayerIframe)) {
+	if (_earlyProtocolOk && !_earlyIsJavLib && (!_earlyInIframe || _earlyIsPlayerIframe)) {
 		initIosInlinePlaybackGuard();
 		new AdBlocker().init();
 		performance.mark("mp:adblock-done");
@@ -41499,12 +40481,6 @@
 					return;
 				}
 				PeachWebBridge.detectAndStart();
-				CrossSitePlayRouter.setNotifier(Toast$1);
-				LtxLibAdapter.detectAndStart({
-					canIngest: () => Boolean(PeachService.buildGatewayPlayUrl("TEST-001")),
-					onIngest: (code) => StrmIngestPipeline.ingest({ avcode: code }),
-					onNotify: Toast$1
-				});
 				injectStyles();
 				initUserExperienceEnhancer(true);
 				console.log(`[${__$1("scriptName")}] ${__$1("enhancerInitialized")}`);
@@ -41547,11 +40523,9 @@
 					}
 				});
 				const isGatewayWatchPage = Boolean(document.querySelector("meta[name=\"miss-player-auto-theater\"][content=\"1\"]"));
-				const crossSiteLease = !isInIframe ? CrossSitePlayRouter.consumeHandoffLease() : null;
-				const crossSiteHash = !isInIframe ? CrossSitePlayRouter.consumeTheaterHash() : false;
 				new FloatingButton({
 					playerState,
-					autoTriggerTheater: Boolean(isGatewayWatchPage || crossSiteLease || crossSiteHash)
+					autoTriggerTheater: Boolean(isGatewayWatchPage)
 				}).init();
 				performance.mark("mp:ui-ready");
 				performance.measure("mp:startup", "mp:module-loaded", "mp:ui-ready");

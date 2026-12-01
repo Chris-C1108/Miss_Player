@@ -221,11 +221,6 @@ runStep('执行跳转反馈统一出口测试', () => {
     execSync('node tests/seek-feedback.test.mjs', { stdio: 'inherit' });
 });
 
-// 4.30 ltxlib 跨站播放双轨路由与卡片适配器测试
-runStep('执行 ltxlib 跨站播放双轨路由与卡片适配器测试', () => {
-    execSync('node tests/ltxlib-cross-site.test.mjs', { stdio: 'inherit' });
-});
-
 // 4.31 番号统一入口与历史错位数据全链路迁移测试
 runStep('执行番号统一入口与历史错位数据全链路迁移测试', () => {
     execSync('node tests/avcode-unification-migration.test.mjs', { stdio: 'inherit' });

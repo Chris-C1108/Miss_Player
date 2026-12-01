@@ -56,6 +56,8 @@ const { AiDebugLogger } = await import('../src/services/AiDebugLogger.js');
 const {
     AI_PROMPT_VERSION,
     buildVersionedTaskHash,
+    parseFlexibleIndex,
+    buildOpeningSignalSummary,
     compressCuesForLlm,
     filterNonSpamComments,
     sampleSubtitleForQualityAudit,
@@ -662,7 +664,7 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             videoDuration: 12965
         });
         assert.equal(fgRes.ok, true);
-        assert.equal(lastMaxTokens, 2400);
+        assert.equal(lastMaxTokens, 3200);
         assert.ok(lastPrompt.includes('t=9230s'), '倒数时间 -1:02:15 必须被预先校准为正向 t=9230s');
         assert.ok(lastPrompt.includes('t=6735s'), '6位紧凑格式 015215 必须被预先解析为 t=6735s');
         assert.ok(lastPrompt.includes('t=9240s'), '中文“两个小时34分钟”必须被解析为 t=9240s');
@@ -2833,10 +2835,13 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
         ];
 
         let llmCalls = 0;
+        let capturedBlindPrompt = '';
         const prevGm = gmResponder;
         gmResponder = (opts) => {
             if (String(opts.url || '').includes('/chat/completions')) {
                 llmCalls += 1;
+                const body = JSON.parse(opts.data || '{}');
+                capturedBlindPrompt = body.messages?.[1]?.content || '';
                 opts.onload?.({
                     status: 200,
                     responseText: JSON.stringify({
@@ -2844,8 +2849,8 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
                             message: {
                                 content: JSON.stringify({
                                     results: [
-                                        { idx: 0, score: 18, tier: 'low', isMismatch: true, reason: '明显为科幻电影串台字幕' },
-                                        { idx: 1, score: 94, tier: 'high', isMismatch: false, reason: '翻译自然，符合上司出差剧情' }
+                                        { idx: 'T0', score: 18, tier: 'low', isMismatch: true, mismatchEvidence: '含星际联邦科幻跃迁台词', reason: '明显为科幻电影串台字幕' },
+                                        { idx: 'T1', score: 94, tier: 'high', isMismatch: false, mismatchEvidence: '', reason: '翻译自然，符合上司出差剧情' }
                                     ]
                                 })
                             }
@@ -2865,6 +2870,8 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             });
             assert.equal(evalRes1.ok, true);
             assert.equal(llmCalls, 1, '多个候选应在单次 LLM 调用中完成批量评估');
+            assert.equal(capturedBlindPrompt.includes('SQI='), false, 'Task 5 盲测不得泄露上游 SQI 评分');
+            assert.equal(capturedBlindPrompt.includes('机翻标'), false, 'Task 5 盲测不得泄露机翻标签');
             assert.equal(evalRes1.resultsMap.get('cand-mismatch')?.isMismatch, true);
             assert.equal(evalRes1.resultsMap.get('cand-high')?.tier, 'high');
 
@@ -2905,6 +2912,146 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             assert.equal(highGate.isSubTrustworthy, true);
             assert.equal(highGate.subAiTier, 'high');
             assert.equal(highGate.worthHighlightGraph, true, 'AI 严选高质量字幕无评论时也应直接激活剧情图谱分析');
+
+            // Without mismatchEvidence, weak mismatch claim must be downgraded to false
+            gmResponder = (opts) => {
+                if (String(opts.url || '').includes('/chat/completions')) {
+                    opts.onload?.({
+                        status: 200,
+                        responseText: JSON.stringify({
+                            choices: [{
+                                message: {
+                                    content: JSON.stringify({
+                                        results: [
+                                            { idx: 0, score: 62, tier: 'medium', isMismatch: true, mismatchEvidence: '', reason: '内容较通用不确定' }
+                                        ]
+                                    })
+                                }
+                            }]
+                        })
+                    });
+                    return;
+                }
+                opts.onload?.({ status: 404, responseText: '' });
+            };
+            const weakEvRes = await evaluateSubtitleCandidatesWithLlm({
+                avcode: 'WEAK-101',
+                candidates: [candidates[1]],
+                metadata: { code: 'WEAK-101', title: '通用对话' },
+                forceRefresh: true
+            });
+            assert.equal(weakEvRes.ok, true);
+            assert.equal(weakEvRes.resultsMap.get('cand-high')?.isMismatch, false, '无 mismatchEvidence 时不得触发误杀');
+        } finally {
+            gmResponder = prevGm;
+        }
+    });
+
+    it('v4.3 第一批调优：T0/L12 容错解析、isCountdown 修复、片头密度摘要、副字幕索引与连续微片段采样', async () => {
+        assert.equal(AI_PROMPT_VERSION, 'v4.3');
+        assert.equal(parseFlexibleIndex('T0'), 0);
+        assert.equal(parseFlexibleIndex('L12'), 12);
+        assert.equal(parseFlexibleIndex(7), 7);
+        assert.equal(parseFlexibleIndex(false), null);
+
+        // Contiguous anchor sampling skips greeting & low-info plea fillers
+        const noisyAndReal = [];
+        for (let i = 0; i < 60; i++) {
+            const isJunk = i % 3 === 0;
+            noisyAndReal.push({
+                start: i * 30,
+                end: i * 30 + 5,
+                text: isJunk ? (i % 6 === 0 ? '你好，谢谢，非常感谢' : '好舒服') : `房间里只有我们两个人说话很清楚 (${i})`
+            });
+        }
+        const auditLines = sampleSubtitleForQualityAudit(noisyAndReal, { maxLines: 9 });
+        assert.equal(auditLines.length, 9);
+        assert.ok(!auditLines.some((l) => l.includes('你好，谢谢') || l.endsWith('好舒服')));
+
+        // Opening signal summary detects soft plea/moan cluster + contact cue in first 25 min
+        const openCues = [
+            { start: 30, end: 35, text: '先整理一下会议纪要吧。' },
+            { start: 180, end: 185, text: '这间温泉旅馆景色真好。' },
+            { start: 490, end: 494, text: '别碰那里，先停一下好吗' },
+            { start: 510, end: 515, text: '抓胸揉胸别脱我衣服啊……' },
+            { start: 530, end: 535, text: '啊……嗯……' }
+        ];
+        const densitySummary = buildOpeningSignalSummary(openCues);
+        assert.ok(densitySummary.includes('00:00-08:00 日常对话'), `应标明平静对话前置区间，实际: ${densitySummary}`);
+        assert.ok(densitySummary.includes('08:00-09:00'), `应精准捕获第 8 分钟亲密接触信号，实际: ${densitySummary}`);
+
+        // buildHighlightGraphWithLlm: schema order, alt indexed [A...], L12 subLine & commentInsights.isCountdown
+        LlmService.saveConfig({
+            enabled: true,
+            apiKey: 'sk-v43-key',
+            baseUrl: 'https://api.openai.com/v1',
+            model: 'gpt-4o-mini'
+        });
+        await LlmCache.clearAll?.();
+
+        const altCues = Array.from({ length: 12 }, (_, i) => ({
+            start: 400 + i * 20,
+            end: 410 + i * 20,
+            text: `Alt reference dialogue ${i}`
+        }));
+        const graphCues = [
+            ...Array.from({ length: 8 }, (_, i) => ({ start: i * 45, end: i * 45 + 5, text: `正常寒暄谈工作第 ${i} 句` })),
+            { start: 480, end: 490, text: '开始抓胸强吻并且深喉口交互动了' },
+            { start: 540, end: 550, text: '继续大力抽插互动不停下来' },
+            { start: 600, end: 610, text: '持续高潮反应激烈' }
+        ];
+        const countdownComment = {
+            id: 'cd-1',
+            text: '还剩10:00时最刺激',
+            countdownApplied: true,
+            timestamps: [{ seconds: 900, rawSeconds: [600], isCountdown: true }]
+        };
+
+        let capturedSystem = '';
+        let capturedUser = '';
+        const prevGm = gmResponder;
+        gmResponder = (opts) => {
+            if (String(opts.url || '').includes('/chat/completions')) {
+                const body = JSON.parse(opts.data || '{}');
+                capturedSystem = body.messages?.[0]?.content || '';
+                capturedUser = body.messages?.[1]?.content || '';
+                opts.onload?.({
+                    status: 200,
+                    responseText: JSON.stringify({
+                        choices: [{
+                            message: {
+                                content: JSON.stringify({
+                                    skipZones: [{ seconds: 0, endSeconds: 480, kind: 'dialogue', reason: '纯开场寒暄工作铺垫' }],
+                                    highlights: [{ seconds: 100, endSeconds: null, subLine: 'L8', endSubLine: 'L10', confidence: 'high', tag: '深喉', reason: '字幕提及深喉口交互动', sources: ['sub'], score: 92 }],
+                                    commentTags: [{ idx: 0, sentiment: 'hype', inferredSeconds: 900, note: '倒数转换精确对齐' }],
+                                    brief: { highlights: '08:00 后进入高能互动', warnings: '前8分钟为日常对白铺垫', consensus: '口碑不错' }
+                                })
+                            }
+                        }]
+                    })
+                });
+                return;
+            }
+            opts.onload?.({ status: 404, responseText: '' });
+        };
+
+        try {
+            const res = await buildHighlightGraphWithLlm({
+                avcode: 'V43-101',
+                cues: graphCues,
+                altCues,
+                altTitle: 'JAP Alt',
+                comments: [countdownComment],
+                videoDuration: 1500,
+                forceRefresh: true
+            });
+            assert.equal(res.ok, true);
+            assert.ok(capturedSystem.indexOf('"skipZones"') < capturedSystem.indexOf('"highlights"'), 'JSON 示例必须将 skipZones 放在 highlights 之前');
+            assert.ok(capturedUser.includes('[片头信号密度'), '主字幕应前置片头信号密度摘要');
+            assert.ok(capturedUser.includes('[A0|t=400s|'), '副字幕必须开启 indexed 并采用 [A...|t=...] 索引隔离');
+            assert.equal(res.graph.highlights[0].seconds, 480, '"L8" 字符串行号应成功反查第 8 行时间 480s');
+            assert.equal(res.graph.highlights[0].endSeconds, 600, '"L10" 结束行号应成功反查 600s');
+            assert.equal(res.graph.commentInsights['cd-1']?.isCountdown, true, 'countdown 评论必须在 commentInsights 中如实标记 isCountdown=true');
         } finally {
             gmResponder = prevGm;
         }

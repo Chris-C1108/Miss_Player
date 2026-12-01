@@ -11,7 +11,7 @@ import (
 var reWatchCodeSafe = regexp.MustCompile(`^[A-Z0-9][A-Z0-9_-]{1,39}$`)
 
 // handleWatch 浏览器同源轻量化影院承接页 (/v1/{token}/watch/{code})
-// 目的：彻底规避第三方索引站（如 ltxlib.dpdns.org）的强 CSP / Mixed Content / PNA 封锁，
+// 目的：彻底规避第三方索引站的强 CSP / Mixed Content / PNA 封锁，
 // 提供与 /v1/{token}/play/{code}.m3u8 严格同源的 <video data-code> 承载页，
 // 供 iOS Safari 原生硬解 HLS、桌面端 hls.js 播放，并自动唤起 Miss Player 影院模式。
 func (s *Server) handleWatch(w http.ResponseWriter, r *http.Request) {

@@ -15,9 +15,9 @@ import { formatMetadataForLlm } from './AvMetadataService.js';
 import { AiDebugLogger } from './AiDebugLogger.js';
 import { scoreSubtitleQuality, computeTrackContentFingerprint } from '../player/subtitles/SubtitleQualityScorer.js';
 import { classifyComment } from '../player/comments/CommentDataPipeline.js';
-import { I18n } from '../constants/i18n.js';
+import { I18n, __ } from '../constants/i18n.js';
 
-export const AI_PROMPT_VERSION = 'v4.2';
+export const AI_PROMPT_VERSION = 'v4.3';
 
 /**
  * 计算带 Prompt 版本、全局语言总控与当前模型 ID 的确定性缓存摘要，保证调优或切换模型/语言后旧缓存自动失效
@@ -35,6 +35,27 @@ const MOAN_FILLER_RE = /^[啊嗯哦哈呜唔呀呐噢唉呀啊哈\.…!！?？\s
 const LOW_INFO_PLEA_RE = /^(?:[嗯啊哦哈呜唔呀呐嘿呃喂]+|[不别停等算]+(?:了吧|了|啊|呀|哦)?|等等|停下来|不要|别碰我|好舒服|我做不到|对不起|没关系|是的|我知道了)[,，.。!！?？\s…~～]*$/;
 const WHISPER_NOISE_LINE_RE = /谢谢观看|感谢(?:您|大家)?的?(?:观看|收看|收听|支持)|请订阅|欢迎订阅|优优独播|WhisperJAV|字幕由/i;
 const WHISPER_GREETING_TOKEN_RE = /(?:你好|谢谢|非常感谢|你太棒了|干得好|女士[，,]?\s*你好吗|我很好|Chico|奇科)/g;
+const EROTIC_CUE_RE = /(?:乳头|乳頭|奶头|奶頭|阴茎|陰莖|肉棒|鸡巴|雞巴|龟头|龜頭|小穴|骚穴|騷穴|阴户|陰戶|阴蒂|陰蒂|淫水|爱液|愛液|潮吹|颜射|顏射|内射|內射|射精|要射了|快要射了|不行射了|射出来|射出來|勃起|深喉|口交|插进来|插進來|用力插|高潮了|舔鸡巴|舔老二|玩弄老二)/;
+const CONTACT_CUE_RE = /(?:抓胸|摸胸|揉胸|摸臀|抠逼|摳逼|脱衣|脫衣|脱掉|脫掉|舔我|含住|含着|别摸|別摸|别碰|別碰|吸奶|舌吻|强吻)/;
+const isIntimateOrContactCue = (txt) => EROTIC_CUE_RE.test(txt) || CONTACT_CUE_RE.test(txt);
+
+/**
+ * 容错提取非负整数编号：兼容 12、"12"、"L12"、"T0" 等模型常见输出变体
+ * @param {unknown} raw
+ * @returns {number|null}
+ */
+export function parseFlexibleIndex(raw) {
+    if (raw === null || raw === undefined || raw === '' || typeof raw === 'boolean') return null;
+    if (typeof raw === 'number') {
+        return Number.isInteger(raw) && raw >= 0 ? raw : null;
+    }
+    const str = String(raw).trim();
+    if (!str) return null;
+    const match = str.match(/^(?:[LTlt]#?\s*)?(\d+)$/);
+    if (!match) return null;
+    const n = Number(match[1]);
+    return Number.isInteger(n) && n >= 0 ? n : null;
+}
 
 const ALL_SEMANTIC_TAGS = SEMANTIC_TAG_TAXONOMY.flatMap((group) =>
     Array.isArray(group?.tags) ? group.tags : []
@@ -141,7 +162,7 @@ function sampleLinesToBudget(lines, maxChars) {
     return best;
 }
 
-function selectCompressedEntries(cues, { maxChars = 13000, indexed = false } = {}) {
+function selectCompressedEntries(cues, { maxChars = 13000, indexed = false, linePrefix = 'L' } = {}) {
     if (!Array.isArray(cues) || cues.length === 0 || maxChars <= 0) {
         return { text: '', lineSeconds: new Map() };
     }
@@ -185,12 +206,13 @@ function selectCompressedEntries(cues, { maxChars = 13000, indexed = false } = {
         merged.push({ ...item });
     }
 
+    const prefix = String(linePrefix || 'L').trim() || 'L';
     const lineSeconds = new Map();
     const lines = merged.map((item, idx) => {
         const sec = Math.round(item.start);
         lineSeconds.set(idx, sec);
         if (indexed) {
-            return `[L${idx}|t=${sec}s|${formatMmSs(sec)}] ${item.text}`;
+            return `[${prefix}${idx}|t=${sec}s|${formatMmSs(sec)}] ${item.text}`;
         }
         return `[${formatLegacyMmSs(sec)}] ${item.text}`;
     });
@@ -312,6 +334,71 @@ function selectCompressedEntries(cues, { maxChars = 13000, indexed = false } = {
         text: sampleLinesToBudget(orderedLines, maxChars),
         lineSeconds
     };
+}
+
+/**
+ * 统计前 25 分钟按分钟分桶的喘息/求饶/接触词信号，生成一行确定性摘要供片头 skipZones 参考，避免因片头采样过滤短句而丢失信号起点
+ * @param {Array<{ start?: number, text?: string, primaryText?: string }>} cues
+ * @param {number} [maxWindowSec=1500]
+ * @returns {string}
+ */
+export function buildOpeningSignalSummary(cues = [], maxWindowSec = 1500) {
+    if (!Array.isArray(cues) || cues.length === 0) return '';
+    const intimateBuckets = new Map();
+    const softSignalBuckets = new Map();
+    let maxMinuteSeen = -1;
+
+    for (const cue of cues) {
+        const sec = Number(cue?.start);
+        if (!Number.isFinite(sec) || sec < 0 || sec > maxWindowSec) continue;
+        const txt = normalizeInlineText(cue?.primaryText || cue?.text || '');
+        if (!txt || WHISPER_NOISE_LINE_RE.test(txt)) continue;
+        const minute = Math.floor(sec / 60);
+        if (minute > maxMinuteSeen) maxMinuteSeen = minute;
+
+        if (isIntimateOrContactCue(txt)) {
+            intimateBuckets.set(minute, (intimateBuckets.get(minute) || 0) + 1);
+        } else if ((MOAN_FILLER_RE.test(txt) && txt.length <= 12) || (LOW_INFO_PLEA_RE.test(txt) && txt.length <= 16)) {
+            softSignalBuckets.set(minute, (softSignalBuckets.get(minute) || 0) + 1);
+        }
+    }
+
+    if (maxMinuteSeen < 0) return '';
+    const activeMinutes = [];
+    for (let m = 0; m <= maxMinuteSeen; m++) {
+        const intimate = intimateBuckets.get(m) || 0;
+        const soft = softSignalBuckets.get(m) || 0;
+        if (intimate >= 1 || soft >= 3) {
+            activeMinutes.push({ minute: m, intimate, soft });
+        }
+    }
+    if (activeMinutes.length === 0) return '';
+
+    const firstSignalMin = activeMinutes[0].minute;
+    const ranges = [];
+    let cur = { start: activeMinutes[0].minute, end: activeMinutes[0].minute, intimate: activeMinutes[0].intimate, soft: activeMinutes[0].soft };
+    for (let i = 1; i < activeMinutes.length; i++) {
+        const item = activeMinutes[i];
+        if (item.minute <= cur.end + 1) {
+            cur.end = item.minute;
+            cur.intimate += item.intimate;
+            cur.soft += item.soft;
+        } else {
+            ranges.push(cur);
+            cur = { start: item.minute, end: item.minute, intimate: item.intimate, soft: item.soft };
+        }
+    }
+    ranges.push(cur);
+
+    const parts = [];
+    if (firstSignalMin > 0) {
+        parts.push(`00:00-${formatMmSs(firstSignalMin * 60)} 日常对话`);
+    }
+    ranges.slice(0, 3).forEach((r) => {
+        const label = r.intimate > 0 ? `接触/喘息密集(${r.intimate + r.soft}句)` : `喘息/求饶密集(${r.soft}句)`;
+        parts.push(`${formatMmSs(r.start * 60)}-${formatMmSs((r.end + 1) * 60)} ${label}`);
+    });
+    return `[片头信号密度(前${Math.min(25, maxMinuteSeen + 1)}分): ${parts.join(' | ')}]`;
 }
 
 /**
@@ -548,8 +635,8 @@ export function filterNonSpamComments(comments = []) {
  * @param {number} [videoDuration=0]
  * @returns {Array<{ id: string, text: string, hasTs: boolean, resolvedTs: Array }>}
  */
-function selectBalancedComments(comments = [], maxItems = 35, videoDuration = 0) {
-    const cleanList = filterNonSpamComments(comments);
+function selectBalancedComments(comments = [], maxItems = 35, videoDuration = 0, { preFiltered = false } = {}) {
+    const cleanList = preFiltered ? (Array.isArray(comments) ? comments : []) : filterNonSpamComments(comments);
     if (cleanList.length === 0) return [];
     const seen = new Set();
     const tsPool = [];
@@ -637,14 +724,18 @@ function formatCommentTsPrefix(entry, idxLabel = '') {
  */
 function buildCommentsDigest(comments = [], metadata = null, videoDuration = 0) {
     const cleanComments = filterNonSpamComments(comments);
-    const selected = selectBalancedComments(cleanComments, 35, videoDuration);
+    const selected = selectBalancedComments(cleanComments, 35, videoDuration, { preFiltered: true });
     if (selected.length === 0) return null;
 
     const selectedLines = [];
     let totalChars = 0;
     const MAX_CHARS = 5800;
+    const commentTsSet = new Set();
 
     for (const item of selected) {
+        for (const t of item.resolvedTs || []) {
+            if (Number.isFinite(t?.seconds)) commentTsSet.add(t.seconds);
+        }
         const prefix = formatCommentTsPrefix(item, '');
         const line = `${prefix}${item.text.slice(0, 220)}`;
         const addedLen = line.length + (selectedLines.length > 0 ? 1 : 0);
@@ -663,6 +754,7 @@ function buildCommentsDigest(comments = [], metadata = null, videoDuration = 0) 
     return {
         digest,
         metaText,
+        commentTsList: Array.from(commentTsSet),
         filteredCommentsCount: cleanComments.length,
         sampledCommentsCount: selected.length,
         contentHash: buildVersionedTaskHash('comment_brief', `${digest}\n---\n${metaText}`),
@@ -781,6 +873,7 @@ export async function summarizeCommentsWithLlm({ avcode, comments, commentSource
             return { ok: false, refused: false, error: '模型返回格式不符合简报要求' };
         }
 
+        const commentTsList = Array.isArray(built.commentTsList) ? built.commentTsList : [];
         const rawTs = Array.isArray(parsed.timestamps) ? parsed.timestamps : [];
         const timestamps = rawTs
             .map((ts) => {
@@ -789,6 +882,9 @@ export async function summarizeCommentsWithLlm({ avcode, comments, commentSource
                 const seconds = durationNum > 0
                     ? Math.round(Math.min(durationNum, secRaw))
                     : Math.round(secRaw);
+                if (commentTsList.length === 0 || !commentTsList.some((cts) => Math.abs(cts - seconds) <= 25)) {
+                    return null;
+                }
                 const note = sanitizeAiCopyTone(ts?.note || ts?.label || ts?.desc || '').slice(0, 16);
                 if (!note) return null;
                 return { seconds, note };
@@ -922,7 +1018,7 @@ export async function autoTagMarkerWithLlm({ avcode, startTime, cues, title = ''
         const res = await LlmService.chatCompletion({
             messages,
             temperature: 0.2,
-            maxTokens: 250
+            maxTokens: 600
         });
         const parsed = LlmService.parseJsonFromLlm(res.content);
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -1109,12 +1205,15 @@ export function detectCountdownComments(comments = [], videoDuration = 0) {
 
 function buildFusionInputs({ cues = [], comments = [], crowdPeaks = [], videoDuration = 0, vibeTags = [], metadata = null }) {
     const indexedSub = Array.isArray(cues) && cues.length > 0
-        ? selectCompressedEntries(cues, { maxChars: 7500, indexed: true })
+        ? selectCompressedEntries(cues, { maxChars: 7500, indexed: true, linePrefix: 'L' })
         : { text: '', lineSeconds: new Map() };
-    const compressedSub = indexedSub.text;
+    const openingSummary = indexedSub.text ? buildOpeningSignalSummary(cues) : '';
+    const compressedSub = openingSummary && indexedSub.text
+        ? `${openingSummary}\n${indexedSub.text}`
+        : indexedSub.text;
 
     const cleanComments = filterNonSpamComments(comments);
-    const topComments = selectBalancedComments(cleanComments, 35, videoDuration);
+    const topComments = selectBalancedComments(cleanComments, 35, videoDuration, { preFiltered: true });
     const commentLines = topComments.map((item, idx) => `${formatCommentTsPrefix(item, `C${idx}`)}${item.text.slice(0, 180)}`);
 
     const vibeKey = (Array.isArray(vibeTags) ? vibeTags : []).join(',');
@@ -1218,7 +1317,7 @@ export async function buildHighlightGraphWithLlm({
         : (Array.isArray(LlmService.getConfig().vibeTags) ? LlmService.getConfig().vibeTags : []);
     const built = buildFusionInputs({ cues: effectiveCues, comments, videoDuration: dur, vibeTags: effectiveVibes, metadata });
     const altCompressed = Array.isArray(effectiveAltCues) && effectiveAltCues.length > 0
-        ? selectCompressedEntries(effectiveAltCues, { maxChars: 2000, indexed: false }).text
+        ? selectCompressedEntries(effectiveAltCues, { maxChars: 2000, indexed: true, linePrefix: 'A' }).text
         : '';
     if (!built.compressedSub && built.topComments.length === 0) {
         return { ok: false, skipped: true, refused: false, error: '暂无可用于导览分析的评论或字幕数据' };
@@ -1294,8 +1393,8 @@ export async function buildHighlightGraphWithLlm({
 
     const aiLang = I18n.getAiLanguageSpec();
     const schemaJsonExample = hasSub
-        ? '{ "highlights": [{ "seconds": 430, "endSeconds": null, "subLine": 12, "endSubLine": null, "confidence": "high", "tag": "标签", "reason": "18字内客观短句", "sources": ["comment","sub"], "score": 92 }], "skipZones": [{ "seconds": 0, "endSeconds": 420, "kind": "dialogue", "reason": "16字内片头铺垫" }], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": 430, "note": "12字内短评" }], "brief": { "highlights": "看点总结1句话", "warnings": "注意事项与开场铺垫1句话", "consensus": "口碑评价1句话" } }'
-        : '{ "highlights": [{ "seconds": 720, "endSeconds": null, "confidence": "high", "tag": "标签", "reason": "18字内客观短句", "sources": ["comment"], "score": 92 }], "skipZones": [], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": null, "note": "12字内短评" }], "brief": { "highlights": "看点总结1句话", "warnings": "注意事项1句话", "consensus": "口碑评价1句话" } }';
+        ? '{ "skipZones": [{ "seconds": 0, "endSeconds": 420, "kind": "dialogue", "reason": "16字内片头铺垫" }], "highlights": [{ "seconds": 430, "endSeconds": null, "subLine": 12, "endSubLine": null, "confidence": "high", "tag": "标签", "reason": "18字内客观短句", "sources": ["comment","sub"], "score": 92 }], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": 430, "note": "12字内短评" }], "brief": { "highlights": "看点总结1句话", "warnings": "注意事项与开场铺垫1句话", "consensus": "口碑评价1句话" } }'
+        : '{ "skipZones": [], "highlights": [{ "seconds": 720, "endSeconds": null, "confidence": "high", "tag": "标签", "reason": "18字内客观短句", "sources": ["comment"], "score": 92 }], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": null, "note": "12字内短评" }], "brief": { "highlights": "看点总结1句话", "warnings": "注意事项1句话", "consensus": "口碑评价1句话" } }';
 
     const messages = [
         {
@@ -1343,7 +1442,7 @@ export async function buildHighlightGraphWithLlm({
         const res = await LlmService.chatCompletion({
             messages,
             temperature: 0.15,
-            maxTokens: 2400
+            maxTokens: 3200
         });
         const parsed = LlmService.parseJsonFromLlm(res.content);
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -1387,9 +1486,8 @@ export async function buildHighlightGraphWithLlm({
             if (!hasSub && rawSources.includes('sub') && sources.length === 0) {
                 continue;
             }
-            const rawSubLine = item?.subLine;
-            const hasValidSubLineProp = rawSubLine !== null && rawSubLine !== undefined && rawSubLine !== '' && typeof rawSubLine !== 'boolean';
-            const subLineNum = hasValidSubLineProp ? Number(rawSubLine) : NaN;
+            const parsedSubLine = parseFlexibleIndex(item?.subLine);
+            const subLineNum = parsedSubLine !== null ? parsedSubLine : NaN;
             const rawItemSec = clampSec(item?.seconds);
             // 仅当来源明确包含 sub 且 subLine 为有效整数行号时才用字幕行时间反查（严防 Number(null)===0 覆写所有评论高光）
             let fromSubLine = (hasSub && sources.includes('sub') && Number.isInteger(subLineNum) && built.lineSeconds?.has(subLineNum))
@@ -1421,9 +1519,8 @@ export async function buildHighlightGraphWithLlm({
                 continue;
             }
             const endSecRaw = clampSec(item?.endSeconds);
-            const rawEndSubLine = item?.endSubLine;
-            const hasValidEndSubLineProp = rawEndSubLine !== null && rawEndSubLine !== undefined && rawEndSubLine !== '' && typeof rawEndSubLine !== 'boolean';
-            const endSubLineNum = hasValidEndSubLineProp ? Number(rawEndSubLine) : NaN;
+            const parsedEndSubLine = parseFlexibleIndex(item?.endSubLine);
+            const endSubLineNum = parsedEndSubLine !== null ? parsedEndSubLine : NaN;
             const fromEndSubLine = (hasSub && sources.includes('sub') && Number.isInteger(endSubLineNum) && built.lineSeconds?.has(endSubLineNum))
                 ? clampSec(built.lineSeconds.get(endSubLineNum))
                 : null;
@@ -1463,9 +1560,6 @@ export async function buildHighlightGraphWithLlm({
         const droppedActionSkipZones = [];
         // 聚焦片头纯剧情跳过定位：仅允许有高可信字幕时标注 1 条片头纯铺垫区间，且仅在出现持续亲密接触集群时截断
         const SKIP_ACTION_NOISE_RE = /(?:口交|深喉|调教|抽插|插入|做爱|性爱|性交|潮吹|颜射|内射|高潮|轮奸|串刺|吞精|口爆|羞辱|便器)/;
-        const EROTIC_CUE_RE = /(?:乳头|乳頭|奶头|奶頭|阴茎|陰莖|肉棒|鸡巴|雞巴|龟头|龜頭|小穴|骚穴|騷穴|阴户|陰戶|阴蒂|陰蒂|淫水|爱液|愛液|潮吹|颜射|顏射|内射|內射|射精|要射了|快要射了|不行射了|射出来|射出來|勃起|深喉|口交|插进来|插進來|用力插|高潮了|舔鸡巴|舔老二|玩弄老二)/;
-        const CONTACT_CUE_RE = /(?:抓胸|摸胸|揉胸|摸臀|抠逼|摳逼|脱衣|脫衣|脱掉|脫掉|舔我|含住|含着|别摸|別摸|别碰|別碰|吸奶|舌吻|强吻)/;
-        const isIntimateOrContactCue = (txt) => EROTIC_CUE_RE.test(txt) || CONTACT_CUE_RE.test(txt);
         for (const z of Array.isArray(parsed.skipZones) ? parsed.skipZones : []) {
             const rawStart = clampSec(z?.seconds);
             if (rawStart === null) continue;
@@ -1556,7 +1650,7 @@ export async function buildHighlightGraphWithLlm({
             const note = trimSentence(ct?.note || '', 18);
             commentInsights[target.id] = {
                 sentiment,
-                isCountdown: Boolean(target.countdownApplied),
+                isCountdown: Boolean(target.resolvedTs?.some((ts) => ts.isCountdown)),
                 inferredSeconds,
                 note
             };
@@ -1659,7 +1753,7 @@ export async function buildHighlightGraphWithLlm({
 }
 
 /**
- * 分层微采样（前/中/后 3 区间共 <=9 句有效对白），以极低 token 成本保留翻译地道度与剧情连贯度指纹
+ * 连续微片段采样（前/中/后 3 处锚点各连续取 3 句，最多 <=9 句有效对白），保留对话上下文以准确甄别机翻味与连贯度
  * @param {Array<{ start?: number, text?: string, primaryText?: string }>} cues
  * @param {{ maxLines?: number }} [options]
  * @returns {string[]}
@@ -1669,34 +1763,51 @@ export function sampleSubtitleForQualityAudit(cues = [], { maxLines = 9 } = {}) 
     const informative = cues.filter((c) => {
         const txt = normalizeInlineText(c?.primaryText || c?.text || '');
         if (!txt || WHISPER_NOISE_LINE_RE.test(txt)) return false;
-        if (MOAN_FILLER_RE.test(txt) && txt.length <= 8) return false;
+        if (MOAN_FILLER_RE.test(txt) && txt.length <= 12) return false;
+        if (LOW_INFO_PLEA_RE.test(txt) && txt.length <= 16) return false;
+        const greetingHits = (txt.match(WHISPER_GREETING_TOKEN_RE) || []).length;
+        if (greetingHits >= 2) return false;
         return true;
     });
     const pool = informative.length >= Math.min(3, cues.length) ? informative : cues;
+    const formatSampleLine = (cue) => {
+        const txt = normalizeInlineText(cue?.primaryText || cue?.text || '').slice(0, 60);
+        return txt ? `[${formatLegacyMmSs(cue?.start || 0)}] ${txt}` : '';
+    };
     if (pool.length <= maxLines) {
-        return pool.map((c) => `[${formatLegacyMmSs(c?.start || 0)}] ${normalizeInlineText(c?.primaryText || c?.text || '').slice(0, 42)}`);
+        return pool.map(formatSampleLine).filter(Boolean);
     }
 
-    const targets = [0.12, 0.16, 0.2, 0.45, 0.5, 0.55, 0.78, 0.82, 0.88].slice(0, maxLines);
-    const pickedIdx = new Set();
-    const lines = [];
-    for (const frac of targets) {
-        let idx = Math.round(frac * (pool.length - 1));
-        while (pickedIdx.has(idx) && idx + 1 < pool.length) idx += 1;
-        while (pickedIdx.has(idx) && idx - 1 >= 0) idx -= 1;
-        if (pickedIdx.has(idx)) continue;
-        pickedIdx.add(idx);
-        const cue = pool[idx];
-        const txt = normalizeInlineText(cue?.primaryText || cue?.text || '').slice(0, 42);
-        if (txt) lines.push(`[${formatLegacyMmSs(cue?.start || 0)}] ${txt}`);
+    const anchors = [0.15, 0.50, 0.82];
+    const windowSize = Math.max(1, Math.min(3, Math.floor(maxLines / anchors.length) || 1));
+    const pickedIndices = [];
+    const seen = new Set();
+
+    for (const frac of anchors) {
+        if (pickedIndices.length >= maxLines) break;
+        const center = Math.round(frac * (pool.length - 1));
+        const half = Math.floor(windowSize / 2);
+        const maxStart = Math.max(0, pool.length - windowSize);
+        let start = Math.max(0, Math.min(maxStart, center - half));
+        for (let offset = 0; offset < windowSize && pickedIndices.length < maxLines; offset++) {
+            const idx = start + offset;
+            if (idx >= 0 && idx < pool.length && !seen.has(idx)) {
+                seen.add(idx);
+                pickedIndices.push(idx);
+            }
+        }
     }
-    return lines;
+
+    return pickedIndices
+        .sort((a, b) => a - b)
+        .map((idx) => formatSampleLine(pool[idx]))
+        .filter(Boolean);
 }
 
 /**
- * 单次批量 AI 字幕质量甄别：一次请求同时评估最多 5 条候选字幕，按指纹独立走 7 天 LlmCache 缓存
+ * 单次批量 AI 字幕质量甄别：一次请求盲测最多 5 条候选字幕，按指纹独立走 7 天 LlmCache 缓存
  * @param {Object} params
- * @returns {Promise<{ ok: boolean, resultsMap: Map<string, Object>, fromCacheCount?: number }>}
+ * @returns {Promise<{ ok: boolean, resultsMap: Map<string, Object>, fromCacheCount?: number, error?: string }>}
  */
 export async function evaluateSubtitleCandidatesWithLlm({
     avcode = '',
@@ -1704,6 +1815,7 @@ export async function evaluateSubtitleCandidatesWithLlm({
     metadata = null,
     forceRefresh = false
 } = {}) {
+    const startedAt = Date.now();
     const resultsMap = new Map();
     if (!Array.isArray(candidates) || candidates.length === 0 || !LlmService.isEnabled()) {
         return { ok: false, resultsMap };
@@ -1715,7 +1827,7 @@ export async function evaluateSubtitleCandidatesWithLlm({
     const uncached = [];
     let fromCacheCount = 0;
 
-    for (const entry of candidates.slice(0, 6)) {
+    for (const entry of candidates.slice(0, 5)) {
         const cues = Array.isArray(entry?.cues) ? entry.cues : [];
         if (cues.length < 8 || entry?.quality?.grade === 'broken') continue;
         const fp = computeTrackContentFingerprint(cues);
@@ -1738,29 +1850,47 @@ export async function evaluateSubtitleCandidatesWithLlm({
     }
 
     if (uncached.length === 0) {
+        if (fromCacheCount > 0 && safeCode) {
+            AiDebugLogger.recordAiExecution(safeCode, {
+                taskType: 'sub_quality',
+                promptVersion: AI_PROMPT_VERSION,
+                forceRefresh,
+                durationMs: Date.now() - startedAt,
+                outcome: 'success_cache',
+                cache: { status: 'hit', source: 'local' },
+                inputContext: { candidatesCount: candidates.length, cachedCount: fromCacheCount }
+            });
+        }
         return { ok: true, resultsMap, fromCacheCount };
     }
 
+    // 彻底盲测：严禁注入上游 SQI 或机翻标记，防止快捷路径偏见
     const trackBlocks = uncached.map((u, idx) => {
         const it = u.entry || {};
-        const sqi = Number(it.quality?.sqi) || 0;
         const lang = it.lang || it.detectedLang || 'unknown';
-        const mt = it.machineTranslated ? '机翻标' : '未标机翻';
         return [
-            `[T${idx}] 标题="${normalizeInlineText(it.title || '').slice(0, 48)}" | 语言=${lang} | ${mt} | 句数=${it.cues.length} | SQI=${sqi}`,
+            `[T${idx}] 语言=${lang} | 句数=${it.cues.length}`,
             u.sampleLines.join('\n')
         ].join('\n');
     }).join('\n---\n');
+
+    const inputContext = {
+        candidatesEvaluated: uncached.length,
+        cachedCount: fromCacheCount,
+        metaText,
+        trackBlocksPreview: trackBlocks
+    };
 
     const messages = [
         {
             role: 'system',
             content: [
-                '你是高精度字幕质量鉴定助手，根据每条候选字幕在前中后段的微采样对白，一次性批量甄别真实质量并选出最自然可靠的版本。',
-                `必须全程使用「${aiLang.promptName}」输出 verdict/reason。`,
-                '评判维度：1) 口语自然度与译文准确度（人工润色/自然口语 vs 生硬直译/语序混乱）；2) 语义连贯与是否贴合当前作品语境（排除无关影片串片或无意义噪声）；3) 高质量(tier="high", score>=80)仅授予语言自然通顺且无明显机翻怪癖的轨道。',
+                '你是高精度字幕质量盲测鉴定助手，根据每条候选字幕前/中/后 3 组连续对话片段，横向盲测并选出译文最自然地道、语意最连贯的版本。',
+                `必须全程使用「${aiLang.promptName}」输出 reason 与 mismatchEvidence；tier 必须保留英文枚举 high/medium/low。`,
+                '评判维度：1) 口语自然度与译文准确度（人工润色/自然口语 vs 生硬机翻/语序错乱）；2) 语义连贯度；3) high(>=80) 仅授予语言自然通顺且前后文衔接流畅的轨道。',
+                '关于 isMismatch 的严格约定：仅当采样中出现明确的跨题材/错片铁证（例如明显无关剧名、新闻播报、风马牛不相及的人名地名）时才填 true 且必须在 mismatchEvidence 写出原文依据；通用日常/情色对话或片面信息不足时一律填 false。',
                 '严格返回合法 JSON，不要 Markdown 围栏：',
-                '{ "results": [{ "idx": 0, "tier": "high|medium|low", "score": 88, "isNatural": true, "isMismatch": false, "reason": "16字内短评" }] }'
+                '{ "results": [{ "idx": 0, "tier": "high|medium|low", "score": 88, "isNatural": true, "isMismatch": false, "mismatchEvidence": "", "reason": "16字内短评" }] }'
             ].join('\n')
         },
         {
@@ -1768,7 +1898,7 @@ export async function evaluateSubtitleCandidatesWithLlm({
             content: [
                 safeCode ? `作品编号: ${safeCode}` : '',
                 metaText,
-                '候选字幕微采样:',
+                '候选字幕连续片段微采样:',
                 trackBlocks
             ].filter(Boolean).join('\n\n')
         }
@@ -1778,18 +1908,39 @@ export async function evaluateSubtitleCandidatesWithLlm({
         const res = await LlmService.chatCompletion({
             messages,
             temperature: 0.1,
-            maxTokens: 700
+            maxTokens: 1500
         });
         const parsed = LlmService.parseJsonFromLlm(res.content);
-        const list = Array.isArray(parsed?.results) ? parsed.results : (Array.isArray(parsed) ? parsed : []);
+        const list = Array.isArray(parsed?.results) ? parsed.results : (Array.isArray(parsed) ? parsed : null);
+        if (!Array.isArray(list)) {
+            if (safeCode) {
+                AiDebugLogger.recordAiExecution(safeCode, {
+                    taskType: 'sub_quality',
+                    model: res?.model,
+                    promptVersion: AI_PROMPT_VERSION,
+                    forceRefresh,
+                    durationMs: Date.now() - startedAt,
+                    outcome: 'error',
+                    error: 'INVALID_JSON_FORMAT',
+                    inputContext,
+                    llmResponse: { responseModel: res?.model || '', usage: res?.usage || null, rawContent: res?.content || '' }
+                });
+            }
+            return { ok: false, resultsMap, fromCacheCount, error: 'INVALID_JSON_FORMAT' };
+        }
+
         const now = Date.now();
+        const highLabel = __('subtitleAiHighBadge') || 'AI严选';
+        const mismatchLabel = __('subtitleAiMismatchBadge') || '内容存疑';
+
         for (const row of list) {
-            const idx = Number(row?.idx);
-            const target = Number.isInteger(idx) ? uncached[idx] : null;
+            const idx = parseFlexibleIndex(row?.idx);
+            const target = idx !== null ? uncached[idx] : null;
             if (!target) continue;
 
             const rawScore = Math.max(0, Math.min(100, Math.round(Number(row?.score) || 60)));
-            const isMismatch = Boolean(row?.isMismatch);
+            const mismatchEvidence = trimSentence(row?.mismatchEvidence || '', 32);
+            const isMismatch = Boolean(row?.isMismatch && mismatchEvidence.length >= 4);
             const rawTier = String(row?.tier || '').trim().toLowerCase();
             let tier = (rawTier === 'high' || rawTier === 'medium' || rawTier === 'low')
                 ? rawTier
@@ -1805,7 +1956,8 @@ export async function evaluateSubtitleCandidatesWithLlm({
                 score: isMismatch ? Math.min(rawScore, 35) : rawScore,
                 isNatural: Boolean(row?.isNatural ?? (tier === 'high')),
                 isMismatch,
-                label: tier === 'high' ? 'AI严选' : (isMismatch ? '内容存疑' : (tier === 'low' ? 'AI偏弱' : 'AI可用')),
+                mismatchEvidence: isMismatch ? mismatchEvidence : '',
+                label: tier === 'high' ? highLabel : (isMismatch ? mismatchLabel : (tier === 'low' ? 'AI偏弱' : 'AI可用')),
                 reason,
                 model: res?.model || LlmService.getConfig().model || '',
                 evaluatedAt: now
@@ -1817,8 +1969,39 @@ export async function evaluateSubtitleCandidatesWithLlm({
                 await LlmCache.setCached(safeCode, target.taskType, target.cacheHash, aiQuality);
             }
         }
+
+        if (safeCode) {
+            AiDebugLogger.recordAiExecution(safeCode, {
+                taskType: 'sub_quality',
+                model: res?.model,
+                promptVersion: AI_PROMPT_VERSION,
+                forceRefresh,
+                durationMs: Date.now() - startedAt,
+                outcome: 'success_llm',
+                inputContext,
+                llmResponse: {
+                    responseModel: res?.model || '',
+                    usage: res?.usage || null,
+                    rawContent: res?.content || '',
+                    parsedOutput: Array.from(resultsMap.entries()).map(([k, v]) => ({ key: k, tier: v.tier, score: v.score, isMismatch: v.isMismatch }))
+                }
+            });
+        }
         return { ok: true, resultsMap, fromCacheCount };
-    } catch (_) {
-        return { ok: false, resultsMap, fromCacheCount };
+    } catch (err) {
+        const isRefused = Boolean(err?.refused || err?.message === 'LLM_REFUSED');
+        const safeErr = isRefused ? 'LLM_REFUSED' : LlmService.redactSecrets(err?.message || 'SUB_QUALITY_FAILED');
+        if (safeCode) {
+            AiDebugLogger.recordAiExecution(safeCode, {
+                taskType: 'sub_quality',
+                promptVersion: AI_PROMPT_VERSION,
+                forceRefresh,
+                durationMs: Date.now() - startedAt,
+                outcome: isRefused ? 'refused' : 'error',
+                error: safeErr,
+                inputContext
+            });
+        }
+        return { ok: false, resultsMap, fromCacheCount, error: safeErr };
     }
 }

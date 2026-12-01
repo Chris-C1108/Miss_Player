@@ -560,7 +560,7 @@ describe('Phase 3: LlmTasks Prompts, Compression, Caching & Validation', () => {
                 text: `普通长评论编号${i}，描写氛围和演技细节`,
                 hasTimestamps: false
             })),
-            { text: '12:30 开始非常高能，演技炸裂推荐直奔这里', timestamps: [{ seconds: 750 }], hasTimestamps: true }
+            { text: '12:30 开始非常高能，30:00 结尾也极佳推荐直奔这里', timestamps: [{ seconds: 750 }, { seconds: 1800 }], hasTimestamps: true }
         ];
 
         let capturedPrompt = '';
@@ -578,6 +578,7 @@ describe('Phase 3: LlmTasks Prompts, Compression, Caching & Validation', () => {
                                 consensus: '整体表演自然口碑极佳',
                                 timestamps: [
                                     { seconds: 750, note: '情绪高能起点' },
+                                    { seconds: 321, note: '无中生有应拦截' },
                                     { seconds: 99999, note: '超出总时长应被钳位' }
                                 ]
                             })

@@ -13,7 +13,7 @@ function getScriptVersion() {
             return GM_info.script.version;
         }
     } catch (_) {}
-    return '5.7.125-beta.003';
+    return '5.7.125-beta.005';
 }
 
 export class EventCollector {

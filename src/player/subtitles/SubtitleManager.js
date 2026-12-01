@@ -1504,8 +1504,10 @@ export class SubtitleManager {
             } else if (row.aiQuality.isMismatch) {
                 const badBadge = document.createElement('span');
                 badBadge.className = 'mp-sub-badge mp-sub-badge--bad';
-                badBadge.textContent = row.aiQuality.label || '内容存疑';
-                if (row.aiQuality.reason) badBadge.title = row.aiQuality.reason;
+                badBadge.textContent = text('subtitleAiMismatchBadge', row.aiQuality.label || '内容存疑');
+                if (row.aiQuality.reason) badBadge.title = row.aiQuality.mismatchEvidence
+                    ? `${row.aiQuality.reason} (${row.aiQuality.mismatchEvidence})`
+                    : row.aiQuality.reason;
                 meta.append(' ', badBadge);
             }
         }

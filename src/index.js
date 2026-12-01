@@ -19,11 +19,6 @@ import { telemetry } from './telemetry';
 import { SyncManager } from './sync/index.js';
 import { CommentCacheManager } from './player/comments/CommentCacheManager.js';
 import { PeachWebBridge } from './player/bridge/PeachWebBridge.js';
-import { PeachService } from './services/PeachService.js';
-import { StrmIngestPipeline } from './services/StrmIngestPipeline.js';
-import { LtxLibAdapter } from './adapters/LtxLibAdapter.js';
-import { CrossSitePlayRouter } from './services/CrossSitePlayRouter.js';
-import { Toast } from './utils/index.js';
 import { AvCodeMigrationService } from './services/AvCodeMigrationService.js';
 import { initIosInlinePlaybackGuard } from './utils/iosInline.js';
 
@@ -48,8 +43,7 @@ const _earlyIsPlayerIframe = _earlyInIframe && (
     window.location.href.includes('plyr')
 );
 const _earlyIsJavLib = _earlyProtocolOk && isSiteDomain('JAVLIBRARY');
-const _earlyIsLtxLib = _earlyProtocolOk && /(^|\.)ltxlib\.dpdns\.org$/i.test(window.location.hostname || '');
-const _shouldInitMediaHooks = _earlyProtocolOk && !_earlyIsJavLib && !_earlyIsLtxLib && (!_earlyInIframe || _earlyIsPlayerIframe);
+const _shouldInitMediaHooks = _earlyProtocolOk && !_earlyIsJavLib && (!_earlyInIframe || _earlyIsPlayerIframe);
 
 if (_shouldInitMediaHooks) {
     // 0. 最早启动 iOS Safari 行内播放守卫 (在宿主脚本加载前注入 playsinline/webkit-playsinline，彻底阻断 AVPlayerViewController 系统全屏劫持)
@@ -205,14 +199,6 @@ function setupViewport() {
             // 检查并启动 Peach Web 实例自动化管线 (自动配对、多入口纳管与媒体库巡检)
             PeachWebBridge.detectAndStart();
 
-            // 检查并启动 ltxlib.dpdns.org 卡片跨站播放适配器
-            CrossSitePlayRouter.setNotifier(Toast);
-            LtxLibAdapter.detectAndStart({
-                canIngest: () => Boolean(PeachService.buildGatewayPlayUrl('TEST-001')),
-                onIngest: (code) => StrmIngestPipeline.ingest({ avcode: code }),
-                onNotify: Toast
-            });
-
             // 首先注入样式
             injectStyles();
             
@@ -288,11 +274,9 @@ function setupViewport() {
             });
 
 
-            // 检测是否由跨站接力租约、URL hash 标记或网关 /watch 承接页打开，满足条件则自动拉起影院模式
+            // 检测是否由网关 /watch 承接页打开，满足条件则自动拉起影院模式
             const isGatewayWatchPage = Boolean(document.querySelector('meta[name="miss-player-auto-theater"][content="1"]'));
-            const crossSiteLease = !isInIframe ? CrossSitePlayRouter.consumeHandoffLease() : null;
-            const crossSiteHash = !isInIframe ? CrossSitePlayRouter.consumeTheaterHash() : false;
-            const autoTriggerTheater = Boolean(isGatewayWatchPage || crossSiteLease || crossSiteHash);
+            const autoTriggerTheater = Boolean(isGatewayWatchPage);
 
             // 创建浮动按钮实例并初始化
             const floatingButton = new FloatingButton({
