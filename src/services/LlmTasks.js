@@ -13,10 +13,11 @@ import { SEMANTIC_TAG_TAXONOMY } from '../player/managers/tagTaxonomy.js';
 import { analyzeSubtitlePlot } from '../player/subtitles/SubtitlePlotAnalyzer.js';
 import { formatMetadataForLlm } from './AvMetadataService.js';
 import { AiDebugLogger } from './AiDebugLogger.js';
-import { scoreSubtitleQuality } from '../player/subtitles/SubtitleQualityScorer.js';
+import { scoreSubtitleQuality, computeTrackContentFingerprint } from '../player/subtitles/SubtitleQualityScorer.js';
+import { classifyComment } from '../player/comments/CommentDataPipeline.js';
 import { I18n } from '../constants/i18n.js';
 
-export const AI_PROMPT_VERSION = 'v4.1';
+export const AI_PROMPT_VERSION = 'v4.2';
 
 /**
  * 计算带 Prompt 版本、全局语言总控与当前模型 ID 的确定性缓存摘要，保证调优或切换模型/语言后旧缓存自动失效
@@ -334,17 +335,26 @@ const BAD_SUB_TRUST_REASONS = new Set([
 
 /**
  * 第一性原理上下文可信度与信息价值评估门禁：
- * 仅信任高可信字幕与真实用户时间点评论（停用低样本热力波峰驱动），决定是否值得调用导览引擎
+ * 结合 SQI 与 AI 字幕质检结果，过滤灌水评论后评估高信噪比锚点价值
  */
-export function assessAiContextValue({ cues = [], subtitleQuality = null, comments = [], crowdPeaks = [], videoDuration = 0 } = {}) {
+export function assessAiContextValue({ cues = [], subtitleQuality = null, subtitleAiQuality = null, comments = [], crowdPeaks = [], videoDuration = 0 } = {}) {
     const cueCount = Array.isArray(cues) ? cues.length : 0;
     const quality = subtitleQuality || (cueCount >= 40 ? scoreSubtitleQuality(cues, { videoDurationSec: videoDuration }) : null);
     const subSqi = quality ? (Number(quality.sqi) || 0) : (cueCount > 0 ? 85 : 0);
-    const subReasons = Array.isArray(quality?.reasons) ? quality.reasons : [];
+    const subReasons = Array.isArray(quality?.reasons) ? quality.reasons.slice() : [];
     const hasBadSubFlag = subReasons.some((r) => BAD_SUB_TRUST_REASONS.has(r));
-    const isSubTrustworthy = cueCount > 0 && (!quality || (subSqi >= 75 && !hasBadSubFlag));
 
-    const balanced = selectBalancedComments(comments, 45, videoDuration);
+    let isSubTrustworthy = cueCount > 0 && (!quality || (subSqi >= 75 && !hasBadSubFlag));
+    if (cueCount > 0 && subtitleAiQuality?.verified) {
+        if (subtitleAiQuality.isMismatch || (subtitleAiQuality.tier === 'low' && (Number(subtitleAiQuality.score) || 0) < 50)) {
+            isSubTrustworthy = false;
+            if (!subReasons.includes('ai_quality_rejected')) subReasons.push('ai_quality_rejected');
+        } else if (subtitleAiQuality.tier === 'high' && !hasBadSubFlag && quality?.grade !== 'broken') {
+            isSubTrustworthy = true;
+        }
+    }
+
+    const balanced = selectBalancedComments(comments, 35, videoDuration);
     const tsCommentCount = balanced.filter((c) => Array.isArray(c.resolvedTs) && c.resolvedTs.length > 0).length;
     const crowdPeakCount = Array.isArray(crowdPeaks) ? crowdPeaks.length : 0;
 
@@ -352,6 +362,8 @@ export function assessAiContextValue({ cues = [], subtitleQuality = null, commen
         cueCount,
         subSqi,
         subReasons,
+        subAiVerified: Boolean(subtitleAiQuality?.verified),
+        subAiTier: subtitleAiQuality?.tier || '',
         isSubTrustworthy,
         tsCommentCount,
         crowdPeakCount,
@@ -512,21 +524,40 @@ function extractResolvedSecondsForComment(commentObj, rawText, videoDuration = 0
 /**
  * 双池配额选取高信息量评论（带时间戳评论 <=30 条 + 无时间戳长评 >=12字 <=20 条），并预注入精确整数秒标注
  * @param {Array} comments
- * @param {number} [maxItems=55]
+/**
+ * 过滤灌水 / 广告 / 无意义水帖评论（复用 CommentDataPipeline.classifyComment），杜绝噪声污染 AI 上下文
+ * @param {Array} comments
+ * @returns {Array}
+ */
+export function filterNonSpamComments(comments = []) {
+    if (!Array.isArray(comments) || comments.length === 0) return [];
+    return comments.filter((c) => {
+        if (!c) return false;
+        if (typeof c === 'object' && c.spam?.label === 'SPAM') return false;
+        const text = normalizeInlineText(typeof c === 'string' ? c : (c.rawText || c.text || c.content || ''));
+        if (text.length < 3) return false;
+        if (classifyComment(text).label === 'SPAM') return false;
+        return true;
+    });
+}
+
+/**
+ * 双池配额选取高信噪比评论（过滤灌水后仅取带时间戳评论 <=20 条 + 有实质评价长评 <=15 条，不代入全量水评）
+ * @param {Array} comments
+ * @param {number} [maxItems=35]
  * @param {number} [videoDuration=0]
  * @returns {Array<{ id: string, text: string, hasTs: boolean, resolvedTs: Array }>}
  */
-function selectBalancedComments(comments = [], maxItems = 55, videoDuration = 0) {
-    if (!Array.isArray(comments) || comments.length === 0) return [];
+function selectBalancedComments(comments = [], maxItems = 35, videoDuration = 0) {
+    const cleanList = filterNonSpamComments(comments);
+    if (cleanList.length === 0) return [];
     const seen = new Set();
     const tsPool = [];
     const longPool = [];
+    const fillerPool = [];
 
-    for (const c of comments) {
-        if (!c) continue;
-        if (typeof c === 'object' && c.spam?.label === 'SPAM') continue;
+    for (const c of cleanList) {
         const text = normalizeInlineText(typeof c === 'string' ? c : (c.rawText || c.text || c.content || ''));
-        if (text.length < 3) continue;
         const dedupKey = text.toLowerCase().slice(0, 120);
         if (seen.has(dedupKey)) continue;
         seen.add(dedupKey);
@@ -549,23 +580,33 @@ function selectBalancedComments(comments = [], maxItems = 55, videoDuration = 0)
         };
         if (hasTs) {
             tsPool.push(entry);
-        } else if (text.length >= 12) {
+        } else if (text.length >= 10) {
             longPool.push(entry);
         } else {
-            longPool.push({ ...entry, rankScore: entry.rankScore - 20 });
+            fillerPool.push({ ...entry, rankScore: entry.rankScore - 25 });
         }
     }
 
     tsPool.sort((a, b) => b.rankScore - a.rankScore);
     longPool.sort((a, b) => b.rankScore - a.rankScore);
+    fillerPool.sort((a, b) => b.rankScore - a.rankScore);
 
-    const tsCap = Math.min(30, maxItems);
-    const pickedTs = tsPool.slice(0, tsCap);
+    const substantiveTotal = tsPool.length + longPool.length;
+    const pickedTs = tsPool.slice(0, Math.min(20, maxItems));
     const remainingCap = Math.max(0, maxItems - pickedTs.length);
-    const longCap = Math.max(remainingCap, Math.min(20, maxItems));
+    const longCap = Math.min(15, remainingCap);
     const pickedLong = longPool.slice(0, longCap);
+    const selected = [...pickedTs, ...pickedLong];
 
-    return [...pickedTs, ...pickedLong].slice(0, maxItems);
+    // 仅当高信噪比评论极少（<5条）时，才补入少量 6~9 字短评；样本充足时彻底丢弃无信息短水评
+    if (substantiveTotal < 5 && selected.length < maxItems && fillerPool.length > 0) {
+        for (const f of fillerPool) {
+            if (selected.length >= maxItems) break;
+            selected.push(f);
+        }
+    }
+
+    return selected.slice(0, maxItems);
 }
 
 function formatCommentTsPrefix(entry, idxLabel = '') {
@@ -592,10 +633,11 @@ function formatCommentTsPrefix(entry, idxLabel = '') {
  * @param {Array} comments
  * @param {Object|null} [metadata]
  * @param {number} [videoDuration=0]
- * @returns {{ digest: string, metaText: string, contentHash: string } | null}
+ * @returns {{ digest: string, metaText: string, contentHash: string, envSig: string, filteredCommentsCount: number, sampledCommentsCount: number } | null}
  */
 function buildCommentsDigest(comments = [], metadata = null, videoDuration = 0) {
-    const selected = selectBalancedComments(comments, 55, videoDuration);
+    const cleanComments = filterNonSpamComments(comments);
+    const selected = selectBalancedComments(cleanComments, 35, videoDuration);
     if (selected.length === 0) return null;
 
     const selectedLines = [];
@@ -621,6 +663,8 @@ function buildCommentsDigest(comments = [], metadata = null, videoDuration = 0) 
     return {
         digest,
         metaText,
+        filteredCommentsCount: cleanComments.length,
+        sampledCommentsCount: selected.length,
         contentHash: buildVersionedTaskHash('comment_brief', `${digest}\n---\n${metaText}`),
         envSig: buildVersionedTaskHash('comment_brief_env', 'comments')
     };
@@ -761,7 +805,8 @@ export async function summarizeCommentsWithLlm({ avcode, comments, commentSource
             timestamps,
             basis: {
                 hasMetadata: Boolean(metaText),
-                commentsCount: Array.isArray(comments) ? comments.length : 0,
+                commentsCount: built.filteredCommentsCount,
+                sampledCommentsCount: built.sampledCommentsCount,
                 commentSources: Array.isArray(commentSources) ? commentSources.filter(Boolean) : [],
                 hasSubtitles: false,
                 cueCount: 0,
@@ -1068,7 +1113,8 @@ function buildFusionInputs({ cues = [], comments = [], crowdPeaks = [], videoDur
         : { text: '', lineSeconds: new Map() };
     const compressedSub = indexedSub.text;
 
-    const topComments = selectBalancedComments(comments, 45, videoDuration);
+    const cleanComments = filterNonSpamComments(comments);
+    const topComments = selectBalancedComments(cleanComments, 35, videoDuration);
     const commentLines = topComments.map((item, idx) => `${formatCommentTsPrefix(item, `C${idx}`)}${item.text.slice(0, 180)}`);
 
     const vibeKey = (Array.isArray(vibeTags) ? vibeTags : []).join(',');
@@ -1082,6 +1128,7 @@ function buildFusionInputs({ cues = [], comments = [], crowdPeaks = [], videoDur
     return {
         compressedSub,
         lineSeconds: indexedSub.lineSeconds,
+        filteredCommentsCount: cleanComments.length,
         topComments,
         commentLines,
         crowdSig: '',
@@ -1097,9 +1144,9 @@ function buildFusionInputs({ cues = [], comments = [], crowdPeaks = [], videoDur
  * @param {Object} params
  * @returns {Promise<{ hit: boolean, graph?: Object, cachedAt?: number }>}
  */
-export async function getCachedHighlightGraph({ avcode, cues = [], subtitleQuality = null, comments = [], crowdPeaks = [], videoDuration = 0, vibeTags = [], metadata = null } = {}) {
+export async function getCachedHighlightGraph({ avcode, cues = [], subtitleQuality = null, subtitleAiQuality = null, comments = [], crowdPeaks = [], videoDuration = 0, vibeTags = [], metadata = null } = {}) {
     const code = normalizeInlineText(avcode).toUpperCase();
-    const ctxValue = assessAiContextValue({ cues, subtitleQuality, comments, crowdPeaks, videoDuration });
+    const ctxValue = assessAiContextValue({ cues, subtitleQuality, subtitleAiQuality, comments, crowdPeaks, videoDuration });
     if (!code || !ctxValue.worthHighlightGraph) {
         return { hit: false };
     }
@@ -1116,8 +1163,8 @@ export async function getCachedHighlightGraph({ avcode, cues = [], subtitleQuali
 }
 
 /**
- * 选片导览引擎 (v4.1)：
- * 聚焦评论口碑整理 + 片头纯剧情跳过定位 + 基于字幕/评论/偏好的克制参考时间点（停用低样本热力波峰输入）
+ * 选片导览引擎 (v4.2)：
+ * 聚焦高信噪比评论筛选 + AI 质检质量字幕上下文 + 开场直达互动起点 + 克制参考时间点
  * @param {Object} params
  * @returns {Promise<{ ok: boolean, skipped?: boolean, fromCache?: boolean, cachedAt?: number, graph?: Object, refused?: boolean, error?: string }>}
  */
@@ -1125,6 +1172,7 @@ export async function buildHighlightGraphWithLlm({
     avcode,
     cues = [],
     subtitleQuality = null,
+    subtitleAiQuality = null,
     altCues = null,
     altTitle = '',
     comments = [],
@@ -1138,11 +1186,11 @@ export async function buildHighlightGraphWithLlm({
     const startedAt = Date.now();
     const safeCode = normalizeInlineText(avcode).toUpperCase();
     const dur = Math.max(0, Number(videoDuration) || 0);
-    const ctxValue = assessAiContextValue({ cues, subtitleQuality, comments, crowdPeaks, videoDuration: dur });
+    const ctxValue = assessAiContextValue({ cues, subtitleQuality, subtitleAiQuality, comments, crowdPeaks, videoDuration: dur });
 
     if (!ctxValue.worthHighlightGraph) {
         const skipReason = ctxValue.cueCount > 0 && !ctxValue.isSubTrustworthy
-            ? `字幕噪声过高 (SQI ${ctxValue.subSqi}) 且暂无时间点评论，已跳过时间轴定位以避免幻觉`
+            ? `字幕未通过质检 (SQI ${ctxValue.subSqi}) 且暂无时间点评论，已跳过时间轴定位以避免幻觉`
             : '暂无高可信字幕或带时间点评论，已跳过时间轴定位';
         AiDebugLogger.recordAiExecution(safeCode, {
             taskType: 'highlight_graph',
@@ -1547,11 +1595,13 @@ export async function buildHighlightGraphWithLlm({
             },
             basis: {
                 hasMetadata: Boolean(built.metaText),
-                commentsCount: Array.isArray(comments) ? comments.length : 0,
+                commentsCount: built.filteredCommentsCount,
                 sampledCommentsCount: built.topComments.length,
                 commentSources: Array.isArray(commentSources) ? commentSources.filter(Boolean) : [],
                 hasSubtitles: hasSub,
                 cueCount: Array.isArray(effectiveCues) ? effectiveCues.length : 0,
+                subAiVerified: Boolean(subtitleAiQuality?.verified),
+                subAiTier: subtitleAiQuality?.tier || '',
                 hasVibeTags: effectiveVibes.length > 0,
                 generatedAt
             }
@@ -1605,5 +1655,170 @@ export async function buildHighlightGraphWithLlm({
             refused: false,
             error: safeErr
         };
+    }
+}
+
+/**
+ * 分层微采样（前/中/后 3 区间共 <=9 句有效对白），以极低 token 成本保留翻译地道度与剧情连贯度指纹
+ * @param {Array<{ start?: number, text?: string, primaryText?: string }>} cues
+ * @param {{ maxLines?: number }} [options]
+ * @returns {string[]}
+ */
+export function sampleSubtitleForQualityAudit(cues = [], { maxLines = 9 } = {}) {
+    if (!Array.isArray(cues) || cues.length === 0 || maxLines <= 0) return [];
+    const informative = cues.filter((c) => {
+        const txt = normalizeInlineText(c?.primaryText || c?.text || '');
+        if (!txt || WHISPER_NOISE_LINE_RE.test(txt)) return false;
+        if (MOAN_FILLER_RE.test(txt) && txt.length <= 8) return false;
+        return true;
+    });
+    const pool = informative.length >= Math.min(3, cues.length) ? informative : cues;
+    if (pool.length <= maxLines) {
+        return pool.map((c) => `[${formatLegacyMmSs(c?.start || 0)}] ${normalizeInlineText(c?.primaryText || c?.text || '').slice(0, 42)}`);
+    }
+
+    const targets = [0.12, 0.16, 0.2, 0.45, 0.5, 0.55, 0.78, 0.82, 0.88].slice(0, maxLines);
+    const pickedIdx = new Set();
+    const lines = [];
+    for (const frac of targets) {
+        let idx = Math.round(frac * (pool.length - 1));
+        while (pickedIdx.has(idx) && idx + 1 < pool.length) idx += 1;
+        while (pickedIdx.has(idx) && idx - 1 >= 0) idx -= 1;
+        if (pickedIdx.has(idx)) continue;
+        pickedIdx.add(idx);
+        const cue = pool[idx];
+        const txt = normalizeInlineText(cue?.primaryText || cue?.text || '').slice(0, 42);
+        if (txt) lines.push(`[${formatLegacyMmSs(cue?.start || 0)}] ${txt}`);
+    }
+    return lines;
+}
+
+/**
+ * 单次批量 AI 字幕质量甄别：一次请求同时评估最多 5 条候选字幕，按指纹独立走 7 天 LlmCache 缓存
+ * @param {Object} params
+ * @returns {Promise<{ ok: boolean, resultsMap: Map<string, Object>, fromCacheCount?: number }>}
+ */
+export async function evaluateSubtitleCandidatesWithLlm({
+    avcode = '',
+    candidates = [],
+    metadata = null,
+    forceRefresh = false
+} = {}) {
+    const resultsMap = new Map();
+    if (!Array.isArray(candidates) || candidates.length === 0 || !LlmService.isEnabled()) {
+        return { ok: false, resultsMap };
+    }
+
+    const safeCode = normalizeInlineText(avcode).toUpperCase();
+    const metaText = formatMetadataForLlm(metadata);
+    const aiLang = I18n.getAiLanguageSpec();
+    const uncached = [];
+    let fromCacheCount = 0;
+
+    for (const entry of candidates.slice(0, 6)) {
+        const cues = Array.isArray(entry?.cues) ? entry.cues : [];
+        if (cues.length < 8 || entry?.quality?.grade === 'broken') continue;
+        const fp = computeTrackContentFingerprint(cues);
+        const sampleLines = sampleSubtitleForQualityAudit(cues, { maxLines: 9 });
+        if (!sampleLines.length) continue;
+
+        const cacheKey = `${fp}|${metaText.slice(0, 120)}`;
+        const cacheHash = buildVersionedTaskHash('sub_quality', cacheKey);
+        const taskType = `sub_quality:${LlmCache.hashContent(fp)}`;
+        if (!forceRefresh && safeCode) {
+            const cached = await LlmCache.getCached(safeCode, taskType, cacheHash);
+            if (cached.hit && cached.data?.verified) {
+                if (entry.id) resultsMap.set(String(entry.id), cached.data);
+                resultsMap.set(fp, cached.data);
+                fromCacheCount += 1;
+                continue;
+            }
+        }
+        uncached.push({ entry, fp, sampleLines, cacheHash, taskType });
+    }
+
+    if (uncached.length === 0) {
+        return { ok: true, resultsMap, fromCacheCount };
+    }
+
+    const trackBlocks = uncached.map((u, idx) => {
+        const it = u.entry || {};
+        const sqi = Number(it.quality?.sqi) || 0;
+        const lang = it.lang || it.detectedLang || 'unknown';
+        const mt = it.machineTranslated ? '机翻标' : '未标机翻';
+        return [
+            `[T${idx}] 标题="${normalizeInlineText(it.title || '').slice(0, 48)}" | 语言=${lang} | ${mt} | 句数=${it.cues.length} | SQI=${sqi}`,
+            u.sampleLines.join('\n')
+        ].join('\n');
+    }).join('\n---\n');
+
+    const messages = [
+        {
+            role: 'system',
+            content: [
+                '你是高精度字幕质量鉴定助手，根据每条候选字幕在前中后段的微采样对白，一次性批量甄别真实质量并选出最自然可靠的版本。',
+                `必须全程使用「${aiLang.promptName}」输出 verdict/reason。`,
+                '评判维度：1) 口语自然度与译文准确度（人工润色/自然口语 vs 生硬直译/语序混乱）；2) 语义连贯与是否贴合当前作品语境（排除无关影片串片或无意义噪声）；3) 高质量(tier="high", score>=80)仅授予语言自然通顺且无明显机翻怪癖的轨道。',
+                '严格返回合法 JSON，不要 Markdown 围栏：',
+                '{ "results": [{ "idx": 0, "tier": "high|medium|low", "score": 88, "isNatural": true, "isMismatch": false, "reason": "16字内短评" }] }'
+            ].join('\n')
+        },
+        {
+            role: 'user',
+            content: [
+                safeCode ? `作品编号: ${safeCode}` : '',
+                metaText,
+                '候选字幕微采样:',
+                trackBlocks
+            ].filter(Boolean).join('\n\n')
+        }
+    ];
+
+    try {
+        const res = await LlmService.chatCompletion({
+            messages,
+            temperature: 0.1,
+            maxTokens: 700
+        });
+        const parsed = LlmService.parseJsonFromLlm(res.content);
+        const list = Array.isArray(parsed?.results) ? parsed.results : (Array.isArray(parsed) ? parsed : []);
+        const now = Date.now();
+        for (const row of list) {
+            const idx = Number(row?.idx);
+            const target = Number.isInteger(idx) ? uncached[idx] : null;
+            if (!target) continue;
+
+            const rawScore = Math.max(0, Math.min(100, Math.round(Number(row?.score) || 60)));
+            const isMismatch = Boolean(row?.isMismatch);
+            const rawTier = String(row?.tier || '').trim().toLowerCase();
+            let tier = (rawTier === 'high' || rawTier === 'medium' || rawTier === 'low')
+                ? rawTier
+                : (rawScore >= 80 ? 'high' : (rawScore < 55 ? 'low' : 'medium'));
+            if (isMismatch) tier = 'low';
+
+            const reason = sanitizeAiCopyTone(trimSentence(row?.reason || '', 24)) || (
+                tier === 'high' ? '译文自然流畅' : (isMismatch ? '内容疑与本片不符' : '可用字幕')
+            );
+            const aiQuality = {
+                verified: true,
+                tier,
+                score: isMismatch ? Math.min(rawScore, 35) : rawScore,
+                isNatural: Boolean(row?.isNatural ?? (tier === 'high')),
+                isMismatch,
+                label: tier === 'high' ? 'AI严选' : (isMismatch ? '内容存疑' : (tier === 'low' ? 'AI偏弱' : 'AI可用')),
+                reason,
+                model: res?.model || LlmService.getConfig().model || '',
+                evaluatedAt: now
+            };
+
+            if (target.entry?.id) resultsMap.set(String(target.entry.id), aiQuality);
+            resultsMap.set(target.fp, aiQuality);
+            if (safeCode) {
+                await LlmCache.setCached(safeCode, target.taskType, target.cacheHash, aiQuality);
+            }
+        }
+        return { ok: true, resultsMap, fromCacheCount };
+    } catch (_) {
+        return { ok: false, resultsMap, fromCacheCount };
     }
 }

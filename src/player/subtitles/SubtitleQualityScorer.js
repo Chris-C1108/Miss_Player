@@ -317,32 +317,46 @@ export function selectBestQualityCandidate(evaluatedList) {
 
     const nonBroken = valid.filter((entry) => entry.quality?.grade !== 'broken');
     const pool = nonBroken.length > 0 ? nonBroken : valid;
-    const peerMaxCues = pool.reduce((m, e) => Math.max(m, e.parsed.cues.length), 0);
+    const cleanPool = pool.filter((entry) => !(entry?.aiQuality?.isMismatch || entry?.item?.aiQuality?.isMismatch));
+    const effectivePool = cleanPool.length > 0 ? cleanPool : pool;
+    const peerMaxCues = effectivePool.reduce((m, e) => Math.max(m, e.parsed.cues.length), 0);
 
     const scoreEntry = (entry, selfIdx) => {
         let score = Number(entry?.quality?.sqi) || 0;
         if (!entry?.item?.machineTranslated) score += 8;
         else if (entry?.item?.originLang === 'en') score -= 14;
 
+        const aiQ = entry?.aiQuality || entry?.item?.aiQuality || null;
+        if (aiQ?.verified) {
+            if (aiQ.isMismatch) {
+                score -= 60;
+            } else {
+                const aiScore = Math.max(0, Math.min(100, Number(aiQ.score) || 0));
+                score = Math.round(score * 0.55 + aiScore * 0.45);
+                if (aiQ.tier === 'high') score += 22;
+                else if (aiQ.tier === 'low') score -= 22;
+            }
+        }
+
         const cues = entry.parsed.cues;
         if (peerMaxCues >= 300 && cues.length < peerMaxCues * 0.45) {
             score -= 22;
         }
 
-        if (pool.length >= 2) {
+        if (effectivePool.length >= 2) {
             let bestOverlap = 0;
-            for (let j = 0; j < pool.length; j++) {
+            for (let j = 0; j < effectivePool.length; j++) {
                 if (j === selfIdx) continue;
-                const ratio = measureTimeOverlapRatio(cues, pool[j].parsed.cues);
+                const ratio = measureTimeOverlapRatio(cues, effectivePool[j].parsed.cues);
                 if (ratio > bestOverlap) bestOverlap = ratio;
             }
             if (bestOverlap >= 0.35) score += 6;
-            else if (pool.length >= 3 && bestOverlap < 0.1) score -= 10;
+            else if (effectivePool.length >= 3 && bestOverlap < 0.1) score -= 10;
         }
         return score;
     };
 
-    return pool
+    return effectivePool
         .map((entry, idx) => ({ entry, idx, effective: scoreEntry(entry, idx) }))
         .sort((a, b) => {
             const diff = b.effective - a.effective;

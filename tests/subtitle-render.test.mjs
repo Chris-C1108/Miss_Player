@@ -51,6 +51,10 @@ class FakeElement {
         return this._className || '';
     }
     appendChild(el) {
+        if (typeof el === 'string') {
+            this.textContent = (this.textContent || '') + el;
+            return el;
+        }
         el.parentNode = this;
         this.children.push(el);
         return el;
@@ -171,8 +175,10 @@ test('SubtitleRender 字幕挂载与时间轴渲染', async (t) => {
         resolvePreferredSubtitleLang,
         rankPreferredCandidates,
         collectAmbiguousFallbackCandidates,
-        selectBestBundleItem
+        selectBestBundleItem,
+        selectDiverseTopCandidates
     } = await import('../src/player/subtitles/SubtitleManager.js');
+    const { LlmService, LlmCache } = await import('../src/services/LlmService.js');
     const {
         guessOriginLang,
         resolveStaticSubtitleAnchorLang,
@@ -829,5 +835,182 @@ test('SubtitleRender 字幕挂载与时间轴渲染', async (t) => {
         assert.equal(manager.cues.length, 1);
         assert.equal(manager.cues[0].text, '兜底重下成功');
         assert.equal(persistedDirtyId, favRow.id, '补全正文后应重新持久化并触发远端修复');
+    });
+
+    await t.test('15. 字幕搜索结果 7 天缓存命中、错误不缓存、forceRefresh 穿透与 clearLocal 清理', async () => {
+        const engine = new SubtitleEngine();
+        let searchCalls = 0;
+        engine.providers = [{
+            name: 'mockprovider',
+            async search(code) {
+                searchCalls += 1;
+                return [
+                    { id: `mp:${code}:1`, provider: 'mockprovider', providerLabel: 'Mock', title: `${code}.zh.srt`, lang: 'zh', format: 'srt', rating: 88, downloadUrl: 'https://example.com/1.srt' }
+                ];
+            }
+        }];
+
+        await SubtitleRepository.clearLocal({ codes: ['CACHE-101'] });
+        const first = await engine.search('CACHE-101');
+        assert.equal(searchCalls, 1);
+        assert.equal(first.fromCache, false);
+        assert.equal(first.candidates.length, 1);
+
+        const second = await engine.search('CACHE-101');
+        assert.equal(searchCalls, 1, '第二次打开同番号应直接命中 7 天搜索缓存');
+        assert.equal(second.fromCache, true);
+        assert.equal(second.candidates.length, 1);
+
+        const forced = await engine.search('CACHE-101', { forceRefresh: true });
+        assert.equal(searchCalls, 2, 'forceRefresh=true 必须穿透搜索缓存重新请求上游');
+        assert.equal(forced.fromCache, false);
+
+        await SubtitleRepository.clearLocal({ codes: ['CACHE-101'] });
+        const afterClear = await engine.search('CACHE-101');
+        assert.equal(searchCalls, 3, 'clearLocal 后应清空 sub_search 缓存并重新检索');
+        assert.equal(afterClear.fromCache, false);
+
+        // Provider errors must NEVER be cached
+        let failOnceCalls = 0;
+        const errEngine = new SubtitleEngine();
+        errEngine.providers = [{
+            id: 'flaky',
+            name: 'flaky',
+            async search() {
+                failOnceCalls += 1;
+                if (failOnceCalls === 1) throw new Error('network timeout');
+                return [{ id: 'flaky:1', provider: 'flaky', title: 'ERR-202.srt', lang: 'zh', format: 'srt', rating: 75, downloadUrl: 'https://example.com/err.srt' }];
+            }
+        }];
+        await SubtitleRepository.clearLocal({ codes: ['ERR-202'] });
+        const errRes = await errEngine.search('ERR-202');
+        assert.equal(errRes.candidates.length, 0);
+        assert.equal(errRes.errors.length, 1);
+        const retryRes = await errEngine.search('ERR-202');
+        assert.equal(failOnceCalls, 2, '上游异常空结果绝不能写入缓存，下次应重试请求');
+        assert.equal(retryRes.candidates.length, 1);
+    });
+
+    await t.test('16. _runAutoPickPreferred 多源并行下载 + AI 批量严选置顶与 AI严选无 Emoji 徽标渲染', async () => {
+        const rankedDiversify = selectDiverseTopCandidates([
+            { id: 'sc-1', provider: 'subtitlecat', lang: 'zh', rating: 90 },
+            { id: 'sc-2', provider: 'subtitlecat', lang: 'zh', rating: 88 },
+            { id: 'xl-1', provider: 'xunlei', lang: 'zh', rating: 85 },
+            { id: 'sc-3', provider: 'subtitlecat', lang: 'zh', rating: 82 },
+            { id: 'sc-4', provider: 'subtitlecat', lang: 'zh', rating: 80 },
+            { id: 'sc-5', provider: 'subtitlecat', lang: 'zh', rating: 78 }
+        ], 5);
+        assert.equal(rankedDiversify.length, 5);
+        assert.ok(rankedDiversify.some((c) => c.provider === 'xunlei') && rankedDiversify.some((c) => c.provider === 'subtitlecat'), '前 5 候选必须跨来源均衡选取');
+
+        const buildLongSrt = (linePrefix) => Array.from({ length: 34 }, (_, idx) => {
+            const s = idx * 90 + 2;
+            const e = s + 5;
+            const fmt = (sec) => {
+                const hh = String(Math.floor(sec / 3600)).padStart(2, '0');
+                const mm = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+                const ss = String(sec % 60).padStart(2, '0');
+                return `${hh}:${mm}:${ss},000`;
+            };
+            return `${idx + 1}\n${fmt(s)} --> ${fmt(e)}\n${linePrefix} 房间灯光微弱但呼吸清晰 (${idx})\n`;
+        }).join('\n');
+
+        const prevGm = globalThis.GM_xmlhttpRequest;
+        const prevGmGet = globalThis.GM_getValue;
+        const prevGmSet = globalThis.GM_setValue;
+        const gmStore = new Map();
+        globalThis.GM_getValue = (k, def) => (gmStore.has(k) ? gmStore.get(k) : def);
+        globalThis.GM_setValue = (k, v) => { gmStore.set(k, v); };
+        LlmService.saveConfig({
+            enabled: true,
+            apiKey: 'sk-pick-test-key',
+            baseUrl: 'https://api.openai.com/v1',
+            model: 'gpt-4o-mini'
+        });
+        await LlmCache.clearAll?.();
+        globalThis.GM_xmlhttpRequest = (opts) => {
+            if (String(opts.url || '').includes('/chat/completions')) {
+                queueMicrotask(() => opts.onload?.({
+                    status: 200,
+                    responseText: JSON.stringify({
+                        choices: [{
+                            message: {
+                                content: JSON.stringify({
+                                    results: [
+                                        { idx: 0, score: 22, tier: 'low', isMismatch: true, reason: '译文错乱跑题' },
+                                        { idx: 1, score: 96, tier: 'high', isMismatch: false, reason: '精翻自然流畅' }
+                                    ]
+                                })
+                            }
+                        }]
+                    })
+                }));
+                return { abort: () => {} };
+            }
+            queueMicrotask(() => opts.onload?.({ status: 404, responseText: '' }));
+            return { abort: () => {} };
+        };
+
+        try {
+            env.settings.subtitlePreferredLang = 'zh';
+            env.settings.subtitleAutoBest = true;
+            env.settings.betaMode = true;
+            const manager = new SubtitleManager(env.playerCore, env.uiManager, null);
+            manager.avcode = 'PICK-777';
+            manager._persist = async () => {};
+            const downloadOrder = [];
+            manager.engine = {
+                async search() {
+                    return {
+                        candidates: [
+                            { id: 'bad-track', provider: 'subtitlecat', providerLabel: 'SubtitleCat', title: 'PICK-777 粗翻', lang: 'zh', rating: 92, format: 'srt' },
+                            { id: 'great-track', provider: 'xunlei', providerLabel: '迅雷', title: 'PICK-777 精译', lang: 'zh', rating: 78, format: 'srt' }
+                        ],
+                        errors: []
+                    };
+                },
+                async download(cand) {
+                    downloadOrder.push(cand.id);
+                    return {
+                        content: buildLongSrt(cand.id === 'great-track' ? '不要碰这里啦……' : '星际舰队准备跃迁'),
+                        format: 'srt'
+                    };
+                }
+            };
+
+            const picked = await manager._maybeAutoPickPreferred({ userAction: true });
+            assert.equal(picked, true);
+            assert.equal(downloadOrder.length, 2, '应并行探测全部候选并回写结果');
+            assert.equal(manager.bundle.favoriteId, 'great-track', 'AI 严选高分轨应击败高静态评分但串台的候选');
+            assert.equal(manager.activeItem?.aiQuality?.tier, 'high');
+            assert.equal(manager.onlineResults.find((c) => c.id === 'bad-track')?.aiQuality?.isMismatch, true, '其余并行探测候选的评估结果应保留在 onlineResults 供列表展示');
+
+            // Verify AI严选 badge rendering without Emoji
+            const rowEl = manager._buildRow(manager.activeItem, {
+                active: true,
+                favorite: true,
+                downloaded: true,
+                busy: false
+            });
+            const collectTexts = (node) => {
+                if (!node) return [];
+                const self = node.textContent ? [node.textContent] : [];
+                return self.concat(...(node.children || []).map(collectTexts));
+            };
+            const collectClasses = (node) => {
+                if (!node) return [];
+                const self = node.className ? [node.className] : [];
+                return self.concat(...(node.children || []).map(collectClasses));
+            };
+            const allTexts = collectTexts(rowEl).join(' ');
+            const allClasses = collectClasses(rowEl).join(' ');
+            assert.ok(allClasses.includes('mp-sub-badge--ai-high'), '高优 AI 严选轨应渲染 .mp-sub-badge--ai-high 徽标');
+            assert.ok(allTexts.includes('AI严选') || allTexts.includes('AI Pick'), `徽标文案应为简洁 AI严选 / AI Pick（严禁 Emoji），实际: ${allTexts}`);
+            assert.equal(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(allTexts), false, '字幕行不得含 Emoji');
+        } finally {
+            globalThis.GM_xmlhttpRequest = prevGm;
+            globalThis.GM_getValue = prevGmGet;
+            globalThis.GM_setValue = prevGmSet;
+        }
     });
 });

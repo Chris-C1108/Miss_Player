@@ -39,6 +39,7 @@ import {
     fetchJavdbMovieId,
     fetchJavdbData,
     processComment,
+    classifyComment,
     applyCommentCountdown,
     highlightCommentText,
     checkIsTimestampFavorited,
@@ -3338,6 +3339,18 @@ export class CommentPanel {
         return merged;
     }
 
+    /** 专供 AI 上下文：过滤灌水 / 广告 / 无意义水评，仅保留有效评论 */
+    _collectAiEligibleComments() {
+        const all = this._collectAllLoadedComments();
+        return all.filter((item) => {
+            if (!item) return false;
+            if (item.spam?.label === 'SPAM') return false;
+            const raw = String(item.rawText || item.text || item.content || '').trim();
+            if (raw.length < 3) return false;
+            return classifyComment(raw).label !== 'SPAM';
+        });
+    }
+
     _collectHighlightFusionContext() {
         const subMgr = this.controlManager?.subtitleManager || this.playerCore?.controlManager?.subtitleManager || null;
         const heatmapMgr = this.controlManager?.heatmapManager || this.playerCore?.heatmapManager || null;
@@ -3347,6 +3360,7 @@ export class CommentPanel {
         return {
             cues: Array.isArray(subMgr?.cues) ? subMgr.cues : [],
             subtitleQuality: subMgr?.getSubtitleQuality?.() || null,
+            subtitleAiQuality: subMgr?.activeItem?.aiQuality || null,
             altCues: Array.isArray(altTrack?.cues) ? altTrack.cues : null,
             altTitle: altTrack?.title || '',
             crowdPeaks: [],
@@ -3399,7 +3413,7 @@ export class CommentPanel {
 
     refreshAiBriefVisibility() {
         const enabled = LlmService.isFeatureEnabled('featureCommentBrief');
-        const comments = this._collectAllLoadedComments();
+        const comments = this._collectAiEligibleComments();
         if (!enabled) {
             this._aiBriefData = null;
             this._hydrateAiSectionDom();
@@ -3445,7 +3459,7 @@ export class CommentPanel {
         if (this._autoAiAttemptedCodes.has(code)) return;
         this._autoAiAttemptedCodes.add(code);
 
-        const comments = this._collectAllLoadedComments();
+        const comments = this._collectAiEligibleComments();
         await this._loadCachedAiBrief(comments);
         if (String(this.videoCode || '').trim().toUpperCase() !== code) return;
         if (this._aiBriefData || this._aiBriefLoading) return;
@@ -3468,7 +3482,7 @@ export class CommentPanel {
     async onSubtitleApplied(avcode) {
         const code = String(avcode || '').trim().toUpperCase();
         if (!code || code !== String(this.videoCode || '').trim().toUpperCase()) return;
-        const comments = this._collectAllLoadedComments();
+        const comments = this._collectAiEligibleComments();
         this._aiBriefCheckedKey = '';
         await this._loadCachedAiBrief(comments);
         if (this._pendingAiSubtitleUpgrade === code && !this._aiBriefLoading) {
@@ -3490,7 +3504,7 @@ export class CommentPanel {
         const anySiteLoading = enabledKeys.some((k) => this.sites[k]?.status === 'loading');
         const waitedInitialComments = Boolean(this._initialCommentsPromise || anySiteLoading);
         const waitedSubSearch = Boolean(subMgr?._searchPromise || subMgr?._searching || subMgr?._initPromise);
-        const beforeCount = this._collectAllLoadedComments().length;
+        const beforeCount = this._collectAiEligibleComments().length;
         const waitTasks = [];
 
         if (waitedInitialComments || waitedSubSearch || subMgr?._autoPickPromise || subMgr?.waitUntilReady) {
@@ -3574,6 +3588,7 @@ export class CommentPanel {
                     avcode: targetCode,
                     cues: ctx.cues,
                     subtitleQuality: ctx.subtitleQuality,
+                    subtitleAiQuality: ctx.subtitleAiQuality,
                     comments: comments || [],
                     crowdPeaks: ctx.crowdPeaks,
                     videoDuration: dur || ctx.videoDuration || 0,
@@ -3622,10 +3637,10 @@ export class CommentPanel {
                 const gate = await this._waitForContextsReady({ silent });
                 subStillPending = Boolean(gate?.subStillPending);
             }
-            const comments = this._collectAllLoadedComments();
+            const comments = this._collectAiEligibleComments();
             const ctx = this._collectHighlightFusionContext();
             if (!comments.length && !ctx.cues.length) {
-                this._aiBriefError = '暂无可供分析的评论或字幕内容';
+                this._aiBriefError = '暂无可供分析的有效评论或字幕内容';
                 if (!silent) Toast(this._aiBriefError, 2000, 'info');
                 return;
             }
@@ -3643,6 +3658,7 @@ export class CommentPanel {
                     avcode: targetCode,
                     cues: ctx.cues,
                     subtitleQuality: ctx.subtitleQuality,
+                    subtitleAiQuality: ctx.subtitleAiQuality,
                     altCues: ctx.altCues,
                     altTitle: ctx.altTitle,
                     comments,
@@ -3730,13 +3746,19 @@ export class CommentPanel {
             ? basis.commentSources
             : (Array.isArray(fallbackCounts.commentSources) ? fallbackCounts.commentSources : []);
         const subCount = basis ? (basis.hasSubtitles ? (Number(basis.cueCount) || 0) : 0) : (Number(fallbackCounts.cueCount) || 0);
+        const isAiSubHigh = (basis?.subAiTier || fallbackCounts.subAiTier) === 'high';
 
         if (hasMeta) parts.push(__('commentAiBasisMeta') || '影片基本信息');
         if (commCount > 0) {
             const srcSuffix = commSources.length > 0 ? ` · ${commSources.join('/')}` : '';
             parts.push(`${__('commentAiBasisComments') || '采集评论'} (${commCount}条${srcSuffix})`);
         }
-        if (subCount > 0) parts.push(`${__('commentAiBasisSubtitles') || '外挂字幕'} (${subCount}句)`);
+        if (subCount > 0) {
+            const subLabel = isAiSubHigh
+                ? (__('commentAiBasisAiSub') || 'AI严选字幕')
+                : (__('commentAiBasisSubtitles') || '外挂字幕');
+            parts.push(`${subLabel} (${subCount}句)`);
+        }
         if (fromCache) parts.push(__('commentAiCacheTag') || '7天缓存');
         if (parts.length === 0) return '';
         return `${__('commentAiBasisLabel') || '生成依据'}：${parts.join(' · ')}`;
@@ -3766,7 +3788,7 @@ export class CommentPanel {
         const bodyEl = this.commentsList?.querySelector('#tm-comment-section-ai .tm-comment-section-body');
         if (!bodyEl) return;
 
-        const commentsCount = this._collectAllLoadedComments().length;
+        const commentsCount = this._collectAiEligibleComments().length;
         const subMgr = this.controlManager?.subtitleManager || this.playerCore?.controlManager?.subtitleManager || null;
         const cueCount = Array.isArray(subMgr?.cues) ? subMgr.cues.length : 0;
         const subInFlight = Boolean(subMgr?._initPromise || subMgr?._searching || subMgr?._searchPromise || subMgr?._autoPickPromise);
@@ -3890,7 +3912,8 @@ export class CommentPanel {
                 const chip = document.createElement('button');
                 chip.type = 'button';
                 chip.className = 'mp-ai-brief-skip-chip';
-                chip.textContent = `${__('commentAiSkipIntro') || '跳过开场铺垫 · 跳至'} ${formatSeconds(jumpTo)}${zone.reason ? ' · ' + zone.reason : ''}`;
+                chip.textContent = `${__('commentAiSkipIntro') || '跳过开场'} · ${formatSeconds(jumpTo)}`;
+                if (zone.reason) chip.title = zone.reason;
                 chip.addEventListener('click', () => this.handleTimeClick(jumpTo, chip));
                 skipRow.appendChild(chip);
                 children.push(skipRow);
@@ -4002,7 +4025,8 @@ export class CommentPanel {
             hasMetadata: Boolean(AvMetadataService.getCachedOrDom(this.videoCode || '')),
             commentsCount,
             commentSources: this._collectActiveCommentSourceLabels(),
-            cueCount
+            cueCount,
+            subAiTier: subMgr?.activeItem?.aiQuality?.tier || ''
         });
         if (basisText) {
             const basisEl = document.createElement('div');

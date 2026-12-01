@@ -39,6 +39,9 @@ import {
     findHighlightRanges
 } from './SubtitlePlotAnalyzer.js';
 import { AiDebugLogger } from '../../services/AiDebugLogger.js';
+import { LlmService } from '../../services/LlmService.js';
+import { evaluateSubtitleCandidatesWithLlm } from '../../services/LlmTasks.js';
+import { AvMetadataService } from '../../services/AvMetadataService.js';
 
 const FONT_SIZES = ['small', 'medium', 'large'];
 const PREFERRED_LANG_OPTIONS = ['auto', 'zh', 'zh-TW', 'ja', 'en', 'ko'];
@@ -97,6 +100,11 @@ export function selectBestBundleItem(bundle) {
     const items = bundle?.items || [];
     if (!items.length) return null;
     const favoriteId = bundle?.favoriteId || '';
+    const aiRank = (item) => {
+        if (!item?.aiQuality?.verified) return 0;
+        if (item.aiQuality.isMismatch) return -100;
+        return item.aiQuality.tier === 'high' ? 200 : (Number(item.aiQuality.score) || 0);
+    };
     return items
         .slice()
         .sort((a, b) => {
@@ -104,8 +112,33 @@ export function selectBestBundleItem(bundle) {
             if (tierDiff) return tierDiff;
             const idDiff = (b.id === favoriteId ? 1 : 0) - (a.id === favoriteId ? 1 : 0);
             if (idDiff) return idDiff;
-            return (Number(b.rating) || 0) - (Number(a.rating) || 0);
+            const aiDiff = aiRank(b) - aiRank(a);
+            if (aiDiff) return aiDiff;
+            return (Number(b.quality?.sqi ?? b.rating) || 0) - (Number(a.quality?.sqi ?? a.rating) || 0);
         })[0];
+}
+
+/** 保持多源多样性（优先从不同站点各取靠前候选，再按评分补满配额） */
+export function selectDiverseTopCandidates(ranked = [], maxCount = 5) {
+    if (!Array.isArray(ranked) || ranked.length <= maxCount) return Array.isArray(ranked) ? ranked.slice() : [];
+    const picked = [];
+    const pickedIds = new Set();
+    const seenProviders = new Set();
+    for (const entry of ranked) {
+        const prov = String(entry?.provider || 'unknown');
+        if (!seenProviders.has(prov)) {
+            seenProviders.add(prov);
+            picked.push(entry);
+            pickedIds.add(entry.id);
+            if (picked.length >= maxCount) return picked;
+        }
+    }
+    for (const entry of ranked) {
+        if (pickedIds.has(entry.id)) continue;
+        picked.push(entry);
+        if (picked.length >= maxCount) break;
+    }
+    return picked;
 }
 
 export function getChineseFallbackLang(lang) {
@@ -305,6 +338,7 @@ export class SubtitleManager {
         this._busyId = '';
         this._autoSearchedCodes = new Set();
         this._autoFailedIds = new Set();
+        this._aiVerifiedCodes = new Set();
         this._autoPickPromise = null;
         this._initPromise = null;
         this._applyPromise = null;
@@ -878,9 +912,52 @@ export class SubtitleManager {
         try {
             this.controlManager?.commentPanel?.onSubtitleApplied?.(this.avcode, this.cues);
         } catch (_) {}
+        if (
+            this.avcode &&
+            cues.length >= 12 &&
+            !prepared.aiQuality?.verified &&
+            LlmService.isEnabled() &&
+            !this._aiVerifiedCodes?.has(`${this.avcode}:${prepared.id}`)
+        ) {
+            this._verifyTrackWithAiAsync(prepared, parsed, this.avcode);
+        }
         if (!silent) {
             Toast(`${text('subtitleApplied', '已应用字幕')} · ${prepared.title || format.toUpperCase()}`, 2000, 'success');
         }
+    }
+
+    async _verifyTrackWithAiAsync(item, parsed, targetCode) {
+        const guardKey = `${targetCode}:${item.id}`;
+        this._aiVerifiedCodes?.add(guardKey);
+        try {
+            const metadata = AvMetadataService.getCachedOrDom(targetCode);
+            const res = await evaluateSubtitleCandidatesWithLlm({
+                avcode: targetCode,
+                candidates: [{
+                    id: item.id,
+                    title: item.title || '',
+                    lang: item.lang || '',
+                    machineTranslated: Boolean(item.machineTranslated),
+                    cues: parsed.cues,
+                    quality: item.quality || null
+                }],
+                metadata
+            });
+            if (this.avcode !== targetCode || !res?.ok) return;
+            const fp = computeTrackContentFingerprint(parsed.cues);
+            const aiQ = res.resultsMap.get(String(item.id)) || res.resultsMap.get(fp) || null;
+            if (!aiQ) return;
+            item.aiQuality = aiQ;
+            if (item.favorite && this._findItem(item.id)) {
+                this._persist({ sync: false });
+            }
+            this._renderList();
+            if (this.activeItem?.id === item.id) {
+                try {
+                    this.controlManager?.commentPanel?.onSubtitleApplied?.(targetCode, this.cues);
+                } catch (_) {}
+            }
+        } catch (_) {}
     }
 
     _setEnabled(enabled) {
@@ -1032,7 +1109,7 @@ export class SubtitleManager {
         searchBtn.className = 'tm-subtitle-action-btn';
         searchBtn.dataset.action = 'search';
         searchBtn.innerHTML = `${ICON_REFRESH}<span>${text('subtitleSearch', '搜索')}</span>`;
-        searchBtn.addEventListener('click', () => this._searchOnline());
+        searchBtn.addEventListener('click', () => this._searchOnline({ forceRefresh: true }));
 
         const importBtn = document.createElement('button');
         importBtn.type = 'button';
@@ -1350,12 +1427,23 @@ export class SubtitleManager {
         if (this.activeItem && !map.has(this.activeItem.id) && this._isRelevant(this.activeItem)) {
             map.set(this.activeItem.id, this.activeItem);
         }
+        const aiOrderScore = (item) => {
+            if (!item?.aiQuality?.verified) return 0;
+            if (item.aiQuality.isMismatch) return -200;
+            if (item.aiQuality.tier === 'high') return 500 + (Number(item.aiQuality.score) || 0);
+            if (item.aiQuality.tier === 'low') return -50 + (Number(item.aiQuality.score) || 0);
+            return 100 + (Number(item.aiQuality.score) || 0);
+        };
         return Array.from(map.values()).sort((a, b) => {
             const tierDiff = getSubtitleFavoriteTier(b) - getSubtitleFavoriteTier(a);
             if (tierDiff) return tierDiff;
             const idDiff = (b.id === this.bundle.favoriteId ? 1 : 0) - (a.id === this.bundle.favoriteId ? 1 : 0);
             if (idDiff) return idDiff;
-            return (Number(b.rating) || 0) - (Number(a.rating) || 0);
+            const aiDiff = aiOrderScore(b) - aiOrderScore(a);
+            if (aiDiff) return aiDiff;
+            const aQ = a.quality?.sqi ?? (Number(a.rating) || 0);
+            const bQ = b.quality?.sqi ?? (Number(b.rating) || 0);
+            return bQ - aQ;
         });
     }
 
@@ -1406,6 +1494,21 @@ export class SubtitleManager {
         const meta = document.createElement('div');
         meta.className = 'tm-subtitle-item-meta';
         meta.textContent = row.providerLabel || text('subtitleFromLocal', '本地');
+        if (row.aiQuality?.verified) {
+            if (row.aiQuality.tier === 'high' && !row.aiQuality.isMismatch) {
+                const aiBadge = document.createElement('span');
+                aiBadge.className = 'mp-sub-badge mp-sub-badge--ai-high';
+                aiBadge.textContent = text('subtitleAiHighBadge', 'AI严选');
+                if (row.aiQuality.reason) aiBadge.title = row.aiQuality.reason;
+                meta.append(' ', aiBadge);
+            } else if (row.aiQuality.isMismatch) {
+                const badBadge = document.createElement('span');
+                badBadge.className = 'mp-sub-badge mp-sub-badge--bad';
+                badBadge.textContent = row.aiQuality.label || '内容存疑';
+                if (row.aiQuality.reason) badBadge.title = row.aiQuality.reason;
+                meta.append(' ', badBadge);
+            }
+        }
         if (row.trackLayout === 'bilingual') {
             const biBadge = document.createElement('span');
             biBadge.className = 'mp-sub-badge mp-sub-badge--bi';
@@ -1419,6 +1522,7 @@ export class SubtitleManager {
                 : (row.quality.grade === 'broken' ? 'mp-sub-badge--bad' : 'mp-sub-badge--warn');
             qBadge.className = `mp-sub-badge ${toneClass}`;
             qBadge.textContent = row.quality.label;
+            if (row.aiQuality?.reason && !qBadge.title) qBadge.title = row.aiQuality.reason;
             meta.append(' ', qBadge);
         } else if (row.machineTranslated) {
             const mtBadge = document.createElement('span');
@@ -1961,7 +2065,7 @@ export class SubtitleManager {
 
     // ---------------------------------------------------------------- 在线检索
 
-    async _searchOnline() {
+    async _searchOnline({ forceRefresh = false } = {}) {
         if (this._searchPromise) return this._searchPromise;
         if (!this.settings.betaMode) {
             Toast(text('subtitleNeedBeta', '开启实验功能后可在线搜索字幕'), 2800, 'info');
@@ -1977,8 +2081,9 @@ export class SubtitleManager {
             this._renderList();
             const searchStartedAt = Date.now();
             try {
-                const { candidates, errors } = await this.engine.search(this.avcode);
+                const { candidates, errors, fromCache } = await this.engine.search(this.avcode, { forceRefresh });
                 const knownMap = new Map(this.bundle.items.map((item) => [item.id, item]));
+                const prevOnlineMap = new Map(this.onlineResults.map((item) => [item.id, item]));
                 let backfilledUrl = false;
                 for (const candidate of candidates) {
                     const existing = knownMap.get(candidate.id);
@@ -1988,9 +2093,12 @@ export class SubtitleManager {
                     }
                 }
                 if (backfilledUrl) this._persist({ sync: false });
-                this.onlineResults = candidates.filter(
-                    (candidate) => !knownMap.has(candidate.id) && this._isRelevant(candidate)
-                );
+                this.onlineResults = candidates
+                    .filter((candidate) => !knownMap.has(candidate.id) && this._isRelevant(candidate))
+                    .map((candidate) => {
+                        const prev = prevOnlineMap.get(candidate.id);
+                        return prev?.content ? { ...candidate, ...prev } : candidate;
+                    });
                 if (this.avcode && AiDebugLogger.isEnabled()) {
                     const langsSummary = {};
                     this.onlineResults.forEach((c) => {
@@ -1999,15 +2107,16 @@ export class SubtitleManager {
                     });
                     AiDebugLogger.recordSubtitleState(this.avcode, 'searchOnline', {
                         durationMs: Date.now() - searchStartedAt,
+                        fromCache: Boolean(fromCache),
                         rawCandidatesCount: candidates.length,
                         relevantCount: this.onlineResults.length,
                         langsSummary,
                         errorsCount: Array.isArray(errors) ? errors.length : 0
                     });
                 }
-                if (!this.onlineResults.length) {
+                if (!this.onlineResults.length && !this.bundle.items.length) {
                     Toast(
-                        errors.length
+                        errors?.length
                             ? text('subtitleSearchFailed', '搜索失败，请稍后重试')
                             : text('subtitleSearchEmpty', '未找到字幕，可导入本地文件'),
                         2600,
@@ -2027,7 +2136,7 @@ export class SubtitleManager {
                 this._searching = false;
                 this._renderList();
             }
-            await this._maybeAutoPickPreferred({ fromSearch: true });
+            await this._maybeAutoPickPreferred({ fromSearch: true, forceRefresh });
         })().finally(() => {
             if (this._searchPromise === run) this._searchPromise = null;
         });
@@ -2036,11 +2145,17 @@ export class SubtitleManager {
         return run;
     }
 
-    /** 若当前主字幕含机翻或 Whisper 噪声且存在第二条不同内容候选轨，向 AI 暴露交叉参考副轨 */
+    /** 若当前主字幕含机翻/Whisper 噪声且未获 AI 严选认证，且存在有效不同内容副轨，向 AI 暴露交叉参考 */
     getAltTrackForLlm() {
         const alt = this._altTrackForLlm;
-        if (!alt?.cues?.length) return null;
+        if (!alt?.cues?.length || alt.aiQuality?.isMismatch) return null;
         const primaryQuality = this.activeItem?.quality || null;
+        const primaryAiHigh = this.activeItem?.aiQuality?.verified &&
+            this.activeItem.aiQuality.tier === 'high' &&
+            !this.activeItem.aiQuality.isMismatch;
+        if (primaryAiHigh && !this.activeItem?.machineTranslated && (primaryQuality?.sqi ?? 0) >= 85) {
+            return null;
+        }
         const primaryNoisy = Boolean(
             this.activeItem?.machineTranslated ||
             (primaryQuality && (primaryQuality.sqi < 85 || primaryQuality.reasons?.length > 0))
@@ -2051,13 +2166,20 @@ export class SubtitleManager {
     _hasSavedFavorite() {
         const items = this.bundle.items || [];
         if (items.some((item) => isManualFavoriteSubtitle(item))) return true;
+        const llmEnabled = LlmService.isEnabled();
+        const sessionChecked = Boolean(this.avcode && this._aiVerifiedCodes?.has(this.avcode));
+        const isValidAutoFav = (item) => {
+            if (!item?.favorite) return false;
+            if (item.aiQuality?.isMismatch) return false;
+            if ((item.quality?.sqi ?? 100) < 75) return false;
+            if (llmEnabled && !sessionChecked && !item.aiQuality?.verified) return false;
+            return true;
+        };
         if (this.bundle.favoriteId) {
             const favItem = items.find((item) => item.id === this.bundle.favoriteId);
-            if (favItem && (!favItem.autoSaved || (favItem.quality?.sqi ?? 100) >= 75)) {
-                return true;
-            }
+            if (isValidAutoFav(favItem)) return true;
         }
-        return items.some((item) => Boolean(item.favorite) && (!item.autoSaved || (item.quality?.sqi ?? 100) >= 75));
+        return items.some(isValidAutoFav);
     }
 
     _maybeAutoPickPreferred(options = {}) {
@@ -2069,9 +2191,10 @@ export class SubtitleManager {
         return promise;
     }
 
-    async _runAutoPickPreferred({ userAction = false, fromSearch = false } = {}) {
+    async _runAutoPickPreferred({ userAction = false, fromSearch = false, forceRefresh = false } = {}) {
         if (!this.settings.subtitleAutoBest || !this.avcode) return false;
-        if (this._hasSavedFavorite()) return false;
+        if (!forceRefresh && this._hasSavedFavorite()) return false;
+        if (forceRefresh && (this.bundle.items || []).some((it) => isManualFavoriteSubtitle(it))) return false;
 
         const targetCode = this.avcode;
         const preferredLang = resolvePreferredSubtitleLang(this.settings.subtitlePreferredLang, I18n.userLang);
@@ -2084,17 +2207,26 @@ export class SubtitleManager {
         const collectRanked = () => rankPreferredCandidates(collectPool(), preferredLang);
 
         let ranked = collectRanked();
-        const hasQualityCandidate = ranked.some((entry) => !entry.machineTranslated && (entry.quality?.sqi ?? 100) >= 75);
-        if ((!ranked.length || !hasQualityCandidate) && !fromSearch && !this._searching && !this._autoSearchedCodes.has(targetCode)) {
+        const hasVerifiedQuality = ranked.some((entry) => (
+            !entry.machineTranslated &&
+            !entry.aiQuality?.isMismatch &&
+            (entry.quality?.sqi ?? 100) >= 75 &&
+            (!LlmService.isEnabled() || Boolean(entry.aiQuality?.verified))
+        ));
+        if ((forceRefresh || !ranked.length || !hasVerifiedQuality) && !fromSearch && !this._searching && !this._autoSearchedCodes.has(targetCode)) {
             if (this.settings.betaMode) {
                 this._autoSearchedCodes.add(targetCode);
                 try {
-                    const { candidates } = await this.engine.search(targetCode);
+                    const { candidates } = await this.engine.search(targetCode, { forceRefresh });
                     if (this.avcode !== targetCode) return false;
                     const known = new Set(this.bundle.items.map((item) => item.id));
-                    this.onlineResults = candidates.filter(
-                        (candidate) => !known.has(candidate.id) && this._isRelevant(candidate)
-                    );
+                    const prevOnline = new Map(this.onlineResults.map((item) => [item.id, item]));
+                    this.onlineResults = candidates
+                        .filter((candidate) => !known.has(candidate.id) && this._isRelevant(candidate))
+                        .map((c) => {
+                            const prev = prevOnline.get(c.id);
+                            return prev?.content ? { ...c, ...prev } : c;
+                        });
                     this._renderList();
                     ranked = collectRanked();
                 } catch (err) {
@@ -2114,18 +2246,22 @@ export class SubtitleManager {
 
         const pickStartedAt = Date.now();
         const MAX_EVAL = 5;
-        const candidatesToFetch = ranked.slice(0, MAX_EVAL);
+        const candidatesToFetch = selectDiverseTopCandidates(ranked, MAX_EVAL);
         const evaluated = [];
         const seenFingerprints = new Set();
 
         const fetchOne = async (candidate) => {
-            if (this.avcode !== targetCode || !this.settings.subtitleAutoBest || this._hasSavedFavorite()) {
+            if (this.avcode !== targetCode || !this.settings.subtitleAutoBest) {
                 return null;
             }
+            if ((this.bundle.items || []).some((it) => isManualFavoriteSubtitle(it))) return null;
+
             const stored = this._findItem(candidate.id);
-            const rawItem = stored
+            let rawItem = stored
                 ? { ...(await this._ensureContent(stored)) }
-                : await this._downloadCandidate(candidate, { silent: true });
+                : (candidate.content
+                    ? { ...candidate }
+                    : await this._downloadCandidate(candidate, { silent: true, preserveOnline: true }));
             if (this.avcode !== targetCode) return null;
             if (!rawItem?.content) {
                 this._autoFailedIds.add(candidate.id);
@@ -2145,25 +2281,88 @@ export class SubtitleManager {
                     return null;
                 }
             }
-            return { candidate, item: rawItem, parsed: rawParsed, langInfo, quality };
+            return { candidate, item: rawItem, parsed: rawParsed, langInfo, quality, aiQuality: rawItem.aiQuality || null };
         };
 
         const settled = await Promise.allSettled(candidatesToFetch.map((c) => fetchOne(c)));
-        if (this.avcode !== targetCode || !this.settings.subtitleAutoBest || this._hasSavedFavorite()) {
+        if (this.avcode !== targetCode || !this.settings.subtitleAutoBest) {
             return false;
         }
+        if ((this.bundle.items || []).some((it) => isManualFavoriteSubtitle(it))) return false;
+
         for (const r of settled) {
             if (r.status !== 'fulfilled' || !r.value) continue;
             const fp = computeTrackContentFingerprint(r.value.parsed.cues);
             if (seenFingerprints.has(fp)) continue;
             seenFingerprints.add(fp);
+            r.value.fingerprint = fp;
             evaluated.push(r.value);
         }
 
+        // 若启用 AI，对全部非损坏候选轨发起单次轻量批量质量鉴定（带 7 天按指纹缓存）
+        if (LlmService.isEnabled() && evaluated.length > 0) {
+            this._aiVerifiedCodes?.add(targetCode);
+            const aiCandidates = evaluated
+                .filter((ev) => ev.quality?.grade !== 'broken' && ev.parsed?.cues?.length >= 8)
+                .map((ev) => ({
+                    id: ev.item?.id || ev.candidate?.id || '',
+                    title: ev.item?.title || ev.candidate?.title || '',
+                    lang: ev.langInfo?.detectedLang || ev.langInfo?.lang || ev.item?.lang || '',
+                    machineTranslated: Boolean(ev.item?.machineTranslated),
+                    cues: ev.parsed.cues,
+                    quality: ev.quality
+                }));
+            if (aiCandidates.length > 0) {
+                const metadata = AvMetadataService.getCachedOrDom(targetCode);
+                const aiRes = await evaluateSubtitleCandidatesWithLlm({
+                    avcode: targetCode,
+                    candidates: aiCandidates,
+                    metadata,
+                    forceRefresh
+                }).catch(() => null);
+                if (this.avcode !== targetCode) return false;
+                if (aiRes?.resultsMap?.size) {
+                    for (const ev of evaluated) {
+                        const idKey = String(ev.item?.id || ev.candidate?.id || '');
+                        const hitAi = aiRes.resultsMap.get(idKey) || aiRes.resultsMap.get(ev.fingerprint) || null;
+                        if (hitAi) {
+                            ev.aiQuality = hitAi;
+                            ev.item.aiQuality = hitAi;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 将并行探测得到的正文、SQI 与 AI 质量标记回写在线列表，便于用户打开抽屉即看「AI严选」并零等待切换
+        if (evaluated.length > 0 && Array.isArray(this.onlineResults)) {
+            const evalById = new Map(evaluated.map((ev) => [ev.item?.id || ev.candidate?.id, ev]));
+            this.onlineResults = this.onlineResults.map((entry) => {
+                const ev = evalById.get(entry.id);
+                if (!ev) return entry;
+                return {
+                    ...entry,
+                    content: ev.item.content,
+                    format: ev.parsed.format || entry.format,
+                    lang: ev.item.lang || entry.lang,
+                    trackLayout: ev.item.trackLayout || entry.trackLayout,
+                    langInfo: ev.langInfo || entry.langInfo,
+                    quality: ev.quality || entry.quality,
+                    aiQuality: ev.aiQuality || ev.item.aiQuality || entry.aiQuality
+                };
+            });
+        }
+
         const picked = selectBestQualityCandidate(evaluated) || evaluated[0] || null;
-        const altEntry = evaluated.find((ev) => ev !== picked && (ev.quality?.grade !== 'broken')) || null;
+        const altEntry = evaluated.find((ev) => ev !== picked && ev.quality?.grade !== 'broken' && !ev.aiQuality?.isMismatch) || null;
         this._altTrackForLlm = altEntry
-            ? { id: altEntry.item?.id || '', title: altEntry.item?.title || '', sqi: altEntry.quality?.sqi ?? 0, cues: altEntry.parsed.cues }
+            ? {
+                id: altEntry.item?.id || '',
+                title: altEntry.item?.title || '',
+                sqi: altEntry.quality?.sqi ?? 0,
+                aiQuality: altEntry.aiQuality || null,
+                cues: altEntry.parsed.cues
+            }
             : null;
 
         if (AiDebugLogger.isEnabled()) {
@@ -2184,13 +2383,19 @@ export class SubtitleManager {
                     mtDirection: ev.langInfo?.mtDirection || ev.item?.mtDirection || '',
                     isCorrupted: Boolean(ev.langInfo?.isCorrupted),
                     sqi: ev.quality?.sqi ?? null,
+                    aiTier: ev.aiQuality?.tier || '',
+                    aiScore: ev.aiQuality?.score ?? null,
+                    aiMismatch: Boolean(ev.aiQuality?.isMismatch),
                     reasons: ev.quality?.reasons || [],
                     cueCount: ev.parsed?.cues?.length ?? 0
                 })),
                 chosenId: picked?.item?.id || ''
             });
         }
-        if (!picked || this.avcode !== targetCode) return false;
+        if (!picked || this.avcode !== targetCode) {
+            this._renderList();
+            return false;
+        }
 
         const { item, parsed, converted } = applyPreferredChineseConversion(picked.item, picked.parsed, preferredLang);
         item.format = parsed.format;
@@ -2198,7 +2403,11 @@ export class SubtitleManager {
         item.autoSaved = true;
         item.favoriteSource = 'auto';
         this.bundle.favoriteId = item.id;
-        this.bundle.items = [item, ...this.bundle.items.filter((entry) => entry.id !== item.id)];
+        this.bundle.items = [
+            item,
+            ...this.bundle.items.filter((entry) => entry.id !== item.id && isManualFavoriteSubtitle(entry))
+        ];
+        this.onlineResults = this.onlineResults.filter((entry) => entry.id !== item.id);
         await this._persist({ dirtyItem: item });
         if (this.avcode !== targetCode) return false;
 
@@ -2209,16 +2418,18 @@ export class SubtitleManager {
             this._updateButtonState();
         }
         Toast(
-            converted
-                ? text('subtitleAutoSavedConverted', '已自动加载并完成繁简转换')
-                : text('subtitleAutoSaved', '已自动加载并收藏偏好字幕'),
+            item.aiQuality?.tier === 'high'
+                ? 'AI已甄选并加载高质量字幕'
+                : (converted
+                    ? text('subtitleAutoSavedConverted', '已自动加载并完成繁简转换')
+                    : text('subtitleAutoSaved', '已自动加载并收藏偏好字幕')),
             2000,
             'success'
         );
         return true;
     }
 
-    async _downloadCandidate(candidate, { silent = false } = {}) {
+    async _downloadCandidate(candidate, { silent = false, preserveOnline = false } = {}) {
         try {
             const downloaded = await this.engine.download(candidate);
             const { content, format } = downloaded;
@@ -2232,7 +2443,9 @@ export class SubtitleManager {
             if (downloaded.cues?.length) {
                 this._inspectTrackMetadata(item, { format, cues: downloaded.cues });
             }
-            this.onlineResults = this.onlineResults.filter((entry) => entry.id !== item.id);
+            if (!preserveOnline) {
+                this.onlineResults = this.onlineResults.filter((entry) => entry.id !== item.id);
+            }
             return item;
         } catch (err) {
             console.warn('[SubtitleManager] 下载失败:', err?.message);

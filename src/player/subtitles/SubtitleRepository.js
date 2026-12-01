@@ -19,6 +19,11 @@ import { PeachService } from '../../services/PeachService.js';
 const INDEX_FILE = '_index.json';
 const UPLOAD_THROTTLE_MS = 1200;
 const REMOTE_DIR_PREFIX = 'media';
+const SEARCH_CACHE_PREFIX = 'sub_search:';
+export const SUBTITLE_SEARCH_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const SUBTITLE_SEARCH_EMPTY_TTL_MS = 6 * 60 * 60 * 1000;
+
+const searchMemCache = new Map();
 
 function normalizeKey(avcode) {
     return String(avcode || '').trim().toUpperCase();
@@ -184,18 +189,116 @@ export class SubtitleRepository {
     }
 
     /**
-     * 清理本地 IndexedDB 字幕缓存（支持按番号局部清理或全量清空）
+     * 读取多源字幕搜索缓存（先 L1 内存，后 IndexedDB STORES.MEDIA；非空缓存 7 天，确认无果 6 小时）
+     * @param {string} avcode
+     * @param {{ ttlMs?: number, emptyTtlMs?: number }} [options]
+     * @returns {Promise<{ hit: boolean, candidates: Array<Object>, updatedAt: number }>}
+     */
+    static async getSearchCache(avcode, { ttlMs = SUBTITLE_SEARCH_CACHE_TTL_MS, emptyTtlMs = SUBTITLE_SEARCH_EMPTY_TTL_MS } = {}) {
+        const code = normalizeKey(avcode);
+        if (!code) return { hit: false, candidates: [], updatedAt: 0 };
+        const cacheKey = `${SEARCH_CACHE_PREFIX}${code}`;
+
+        let rec = searchMemCache.get(code) || null;
+        if (!rec) {
+            try {
+                const stored = await idbGet(STORES.MEDIA, cacheKey);
+                if (stored && Array.isArray(stored.candidates)) {
+                    rec = stored;
+                }
+            } catch (_) {}
+        }
+        if (!rec || !Array.isArray(rec.candidates)) {
+            return { hit: false, candidates: [], updatedAt: 0 };
+        }
+        if ((Number(rec.epoch) || 0) !== SubtitleRepository._searchEpoch) {
+            searchMemCache.delete(code);
+            return { hit: false, candidates: [], updatedAt: 0 };
+        }
+
+        const updatedAt = Number(rec.updatedAt) || 0;
+        const effectiveTtl = rec.candidates.length > 0 ? ttlMs : emptyTtlMs;
+        if (!updatedAt || effectiveTtl <= 0 || (Date.now() - updatedAt) > effectiveTtl) {
+            searchMemCache.delete(code);
+            return { hit: false, candidates: [], updatedAt: 0 };
+        }
+
+        searchMemCache.set(code, rec);
+        return {
+            hit: true,
+            candidates: rec.candidates.map((c) => ({ ...c })),
+            updatedAt
+        };
+    }
+
+    /**
+     * 写入字幕搜索候选列表缓存（仅存元数据，不存储正文）
+     * @param {string} avcode
+     * @param {Array<Object>} candidates
+     */
+    static async setSearchCache(avcode, candidates = []) {
+        const code = normalizeKey(avcode);
+        if (!code || !Array.isArray(candidates)) return false;
+        const sanitized = candidates.map((item) => {
+            if (!item || typeof item !== 'object') return item;
+            const { content, cues, ...meta } = item;
+            return meta;
+        });
+        const rec = {
+            code,
+            epoch: SubtitleRepository._searchEpoch,
+            candidates: sanitized,
+            updatedAt: Date.now()
+        };
+        searchMemCache.set(code, rec);
+        try {
+            return await idbSet(STORES.MEDIA, `${SEARCH_CACHE_PREFIX}${code}`, rec);
+        } catch (_) {
+            return false;
+        }
+    }
+
+    /**
+     * 清理本地 IndexedDB 字幕缓存（含字幕正文与搜索结果缓存；支持按番号局部清理或全量清空）
      * @param {{ codes?: string[]|null }} [options]
      * @returns {Promise<{ clearedCount: number }>}
      */
     static async clearLocal({ codes = null, subtitleManager = null } = {}) {
         let clearedCount = 0;
-        const targets = (Array.isArray(codes) && codes.length > 0)
+        const hasScopedCodes = Array.isArray(codes) && codes.length > 0;
+        const normalizedCodes = hasScopedCodes
             ? Array.from(new Set(codes.map((c) => normalizeKey(c)).filter(Boolean)))
+            : [];
+        const targets = hasScopedCodes
+            ? normalizedCodes
             : (await idbGetAll(STORES.SUBTITLES)).map((r) => r?.key).filter(Boolean);
         for (const key of targets) {
             if (await idbDelete(STORES.SUBTITLES, key)) clearedCount += 1;
         }
+
+        if (hasScopedCodes) {
+            for (const code of normalizedCodes) {
+                searchMemCache.delete(code);
+                try {
+                    if (await idbDelete(STORES.MEDIA, `${SEARCH_CACHE_PREFIX}${code}`)) {
+                        clearedCount += 1;
+                    }
+                } catch (_) {}
+            }
+        } else {
+            SubtitleRepository._searchEpoch += 1;
+            searchMemCache.clear();
+            try {
+                const mediaRows = await idbGetAll(STORES.MEDIA);
+                for (const row of mediaRows) {
+                    const key = row?.key || '';
+                    if (typeof key === 'string' && key.startsWith(SEARCH_CACHE_PREFIX)) {
+                        if (await idbDelete(STORES.MEDIA, key)) clearedCount += 1;
+                    }
+                }
+            } catch (_) {}
+        }
+
         if (subtitleManager) {
             subtitleManager.onlineResults = [];
             subtitleManager._autoSearchedCodes?.clear?.();
@@ -333,3 +436,4 @@ export class SubtitleRepository {
 SubtitleRepository._lastSyncAt = 0;
 SubtitleRepository._pendingTimer = null;
 SubtitleRepository._pendingDirtyItems = new Map();
+SubtitleRepository._searchEpoch = 0;

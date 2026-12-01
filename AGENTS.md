@@ -131,7 +131,7 @@ Miss Player 遵循高内聚、单一职责的微前端模块化设计：
 ### 3. 增强业务功能
 * **评论系统**：`src/player/controls/CommentPanel.js`、`CommentScraper.js` 与模块化视图/辅助组件（`src/player/comments/`：`CommentCardRenderer.js` 安全渲染、`CommentCodePreview.js` 番号预览、`CommentReportModal.js` 问题上报；多源异步抓取 Jable / JavDB / JavLibrary、时间戳解析、逆向倒数时间校准）
 * **疯狂采集引擎**：`src/player/comments/CrazyScraper.js`（宿主页面全量番号多页循环爬取、四级防重跳过）
-* **字幕系统**：`src/player/subtitles/`（`SubtitleEngine.js` 多源并发采集 + 置信度排序、`providers/` 迅雷 Oracle 与 SubtitleCat 适配器、`SubtitleDecoder.js` 常用字频加权编码嗅探、`SubtitleFormat.js` SRT/ASS/VTT 容错解析与 WebVTT 标准化、`SubtitleLanguageDetector.js` 内容优先语种纠偏与中日/中英双语拆轨、`SubtitleQualityScorer.js` SQI 质量体检与自动优选回退、`SubtitlePlotAnalyzer.js` 剧情锚点聚类与 30s 去重安全高亮、`SubtitleChineseConverter.js` / `SubtitleChineseMaps.js` 零依赖简繁互备选与格式保真双向转换、`SubtitleRepository.js` IndexedDB + WebDAV 番号独立文件仓储、`SubtitleManager.js` 视频内嵌渲染层、双语切换与时间轴看点导航）。在线采集受「实验功能 (`betaMode`)」总开关约束
+* **字幕系统**：`src/player/subtitles/`（`SubtitleEngine.js` 多源并发检索 + 7 天 IndexedDB 搜索结果缓存 + 置信度排序、`providers/` 迅雷 Oracle 与 SubtitleCat 适配器、`SubtitleDecoder.js` 常用字频加权编码嗅探、`SubtitleFormat.js` SRT/ASS/VTT 容错解析与 WebVTT 标准化、`SubtitleLanguageDetector.js` 内容优先语种纠偏与中日/中英双语拆轨、`SubtitleQualityScorer.js` SQI + AI 批量质量分级与最优轨融合优选、`SubtitlePlotAnalyzer.js` 剧情锚点聚类与 30s 去重安全高亮、`SubtitleChineseConverter.js` / `SubtitleChineseMaps.js` 零依赖简繁互备选与格式保真双向转换、`SubtitleRepository.js` IndexedDB (`STORES.SUBTITLES` 正文 + `STORES.MEDIA` `sub_search:` 搜索缓存) + WebDAV 番号独立文件仓储、`SubtitleManager.js` 并行候选下载、AI 严选 (`AI严选`) 标记展示、视频内嵌渲染与时间轴看点导航）。在线采集受「实验功能 (`betaMode`)」总开关约束
 * **多维语义标签库**：`src/player/managers/tagTaxonomy.js`（体位姿势、相貌身材、行为特征等系统化标签矩阵）
 * **自动登录**：`src/autologin/`（多站点凭据管理、跨域 iframe 签名桥接）
 * **广告拦截**：`src/adblock/`（DOM 净化与弹窗拦截）
@@ -144,7 +144,7 @@ Miss Player 遵循高内聚、单一职责的微前端模块化设计：
 * **社区高能边缘缓存**：`services/cf-heatmap-cache/`（Cloudflare Worker）— 社区高能进度条边缘 24h 缓存只读网关，单番号恒定 160 字符 Base64，免费层 10 万次/天充沛覆盖。
 
 ### 4. 服务与数据通道 (`src/services/` & `src/sync/`)
-* **BYOK AI 服务 (可选)**：`src/services/LlmService.js`、`src/services/LlmTasks.js`、`src/services/AiDebugLogger.js`、`src/services/AiBatchTestRunner.js` 与 `src/player/managers/settings_v2/sections/S2AiSectionBuilder.js` — OpenAI 兼容接口（支持本地 Ollama / OpenRouter / 中转，经 `GM_xmlhttpRequest` 穿透 CORS）、密钥仅存本机、拒答检测与降级、IndexedDB + WebDAV (`ai-cache/`) 7 天 TTL 跨端缓存；首次进入播放器自动静默生成，卡片内提供手动「重新生成」、事实生成依据与免责声明展示、左侧时间胶囊左对齐时间点清单以及单条/批量时间点一键导入高光胶囊清单；聚焦三大高价值能力：选片导览（跨站评论口碑整理 + 跳过开场铺垫持续亲密前定位 + 按个人 XP 字幕/评论参考时间点、无明确起止依据不猜区间）、评论降级简报与收藏片段自动打标（已下线 AI 字幕分幕，不向 LLM 注入低样本热力波峰）；Debug 面板内置批量番号实测队列与本地字幕缓存清理
+* **BYOK AI 服务 (可选)**：`src/services/LlmService.js`、`src/services/LlmTasks.js`、`src/services/AiDebugLogger.js`、`src/services/AiBatchTestRunner.js` 与 `src/player/managers/settings_v2/sections/S2AiSectionBuilder.js` — OpenAI 兼容接口（支持本地 Ollama / OpenRouter / 中转，经 `GM_xmlhttpRequest` 穿透 CORS）、密钥仅存本机、拒答检测与降级、IndexedDB + WebDAV (`ai-cache/`) 7 天 TTL 跨端缓存；首次进入播放器自动静默生成，卡片内提供手动「重新生成」、事实生成依据与免责声明展示、左侧时间胶囊左对齐时间点清单以及单条/批量时间点一键导入高光胶囊清单；聚焦三大高价值能力：选片导览（跨站评论去灌水高信噪比摘要 + 精简 `跳过开场` 直达互动现场 + 优先以 AI 认证高质量字幕结合偏好提取参考时间点、无明确起止依据不猜区间）、批量候选字幕 AI 质量甄别、评论降级简报与收藏片段自动打标（已下线 AI 字幕分幕，不向 LLM 注入低样本热力波峰）；Debug 面板内置批量番号实测队列与本地字幕缓存清理
 * **Supabase 服务**：`src/services/SupabaseService.js` — 方案 1 高密度 JSONB 聚合仓储读取与服务端 RPC 原子合并
 * **版本检测与更新**：`src/services/SleazyForkService.js` — 官方只读 JSON API 握手与语义化 Semver 版本比对
 * **WebDAV 客户端**：`src/sync/WebDavClient.js` — 跨域原子文件落盘、PROPFIND 嗅探与目录逐级自愈
@@ -231,7 +231,7 @@ Miss Player 严格遵循 Apple 界面交互设计哲学，注重毛玻璃质感�
 
 ## 💅 CSS 架构与样式治理准则 (CSS Governance & Architecture)
 
-Miss Player 运行于复杂的多域名第三方宿主环境（Jable、MissAV、JavDB 等），必须在 SleazyFork/GreasyFork 单文件无混淆（`mangle: false`）、体积 1.0MB 安全线及 Shadow DOM 隔离的强约束下运行。所有样式开发与重构必须严格遵守以下法则：
+Miss Player 运行于复杂的多域名第三方宿主环境（Jable、MissAV、JavDB 等），必须在单文件无混淆（`mangle: false`）与 Shadow DOM 隔离的强约束下运行。所有样式开发与重构必须严格遵守以下法则：
 
 ### 1. 核心技术红线与禁令 (Blacklist & Mandates)
 * **严禁引入 Tailwind CSS 及外部大型原子化框架**：
@@ -499,8 +499,8 @@ Miss Player 严格执行性能棘轮与零长任务守卫。完整测试方法�
 2. **严禁代码混淆与压缩 (No Obfuscation / No Mangling)**：
    - `webpack.config.js` 与 Vite 打包必须永久保持 `mangle: false`，确保编译后变量名与函数名清晰透明、完全可审计；
    - Babel 编译目标必须锁定为现代浏览器（Chrome 90+ / Safari 14+），严禁降级到古老的 ES5，避免引入携带单字母变量的冗余辅助垫片。
-3. **单文件体积限制 (2.0 MB Hard Limit)**：
-   - 平台硬性限制单脚本体积不可超过 2.0 MB，本项目构建体积安全线控制在 1.0 MB 以内。
+3. **产物体积预算策略（已取消 1.8 MB 构建拦截）**：
+   - 已取消 `compliance-lint.js` 的 1.8 MB 硬性限制，CI 仅统计输出当前产物体积；仍需避免引入重型第三方库或未压缩静态大块资源。
 4. **合规审计与危机应对纪律**：
    - 收到平台举报或问询时，必须严格遵守“**代码先行修复上线 -> 携带 Commit 实证客观回复申诉**”的 SOP 流程，严禁辩解推脱，严禁私自重新发布已被下架的脚本。
 

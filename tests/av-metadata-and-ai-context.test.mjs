@@ -57,6 +57,9 @@ const {
     AI_PROMPT_VERSION,
     buildVersionedTaskHash,
     compressCuesForLlm,
+    filterNonSpamComments,
+    sampleSubtitleForQualityAudit,
+    evaluateSubtitleCandidatesWithLlm,
     summarizeCommentsWithLlm,
     buildHighlightGraphWithLlm,
     autoTagMarkerWithLlm,
@@ -1890,7 +1893,7 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             const subMgrSrc = fs.readFileSync('src/player/subtitles/SubtitleManager.js', 'utf8');
             assert.equal(subMgrSrc.includes('mp-sub-ai-btn'), false, '下线 AI 智能分幕后 SubtitleManager 不得再挂载分幕按钮');
             const panelSrc = fs.readFileSync('src/player/controls/CommentPanel.js', 'utf8');
-            assert.ok(panelSrc.includes('commentAiSkipIntro') && panelSrc.includes('跳过开场铺垫'), 'CommentPanel 必须采用客观清晰的「跳过开场铺垫 · 跳至」主入口');
+            assert.ok(panelSrc.includes('commentAiSkipIntro') && panelSrc.includes('跳过开场') && !panelSrc.includes('跳过开场铺垫 · 跳至'), 'CommentPanel 必须采用简洁清晰的「跳过开场 · MM:SS」主入口');
             assert.ok(panelSrc.includes('if (fusionRes?.skipped && !comments.length)'), 'CommentPanel 在图谱跳过且存在评论时不得早退，必须降级至评论简报');
         } finally {
             gmResponder = prevGm;
@@ -2660,7 +2663,8 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
                 panel._renderAiBriefCard(resOver.graph.brief, resOver.graph, { fromCache: false });
 
                 const skipChip = panel.commentsList.querySelector('.mp-ai-brief-skip-chip');
-                assert.ok(skipChip && skipChip.textContent.includes('跳过开场铺垫 · 跳至 10:00') && !skipChip.textContent.includes('开干'));
+                assert.ok(skipChip && skipChip.textContent.includes('跳过开场 · 10:00') && !skipChip.textContent.includes('开干') && !skipChip.textContent.includes('跳过开场铺垫'), `skipChip 文案应为简洁「跳过开场 · 10:00」，实际: ${skipChip?.textContent}`);
+                assert.ok(skipChip.title.includes('开场'), `skipChip title 应保留详细理由，实际: ${skipChip?.title}`);
 
                 const timeCapsules = panel.commentsList.querySelectorAll('.mp-ai-brief-ts-time');
                 const descBlocks = panel.commentsList.querySelectorAll('.mp-ai-brief-ts-desc');
@@ -2678,6 +2682,229 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
                 globalThis.window.dispatchEvent = prevDispatch;
                 globalThis.window.__missPlayerUIManager = prevUiManager;
             }
+        } finally {
+            gmResponder = prevGm;
+        }
+    });
+
+    it('评论去灌水与高信噪比采样应剔除 SPAM/水贴并控制送入 AI 的评论上限', async () => {
+        const rawComments = [];
+        for (let i = 0; i < 6; i++) {
+            rawComments.push({
+                id: `spam-dup-${i}`,
+                text: '加微信看完整版无码资源 www.spam-link.example 免费领取',
+                date: '2026-01-01',
+                source: 'Jable'
+            });
+        }
+        rawComments.push(
+            { id: 'spam-explicit', text: '普通文本但已打标灌水', spam: { label: 'SPAM', reasons: ['duplicate'] }, source: 'JavDB' },
+            { id: 'short-1', text: '好', date: '2026-01-02', source: 'Jable' },
+            { id: 'short-2', text: '不错', date: '2026-01-02', source: 'Jable' }
+        );
+        for (let i = 0; i < 45; i++) {
+            const hasTs = i < 25;
+            const mm = String(10 + i).padStart(2, '0');
+            rawComments.push({
+                id: `clean-${i}`,
+                text: hasTs
+                    ? `${mm}:15 黑丝高跟鞋骑乘位节奏非常稳，后面那段视觉冲击很足 (${i})`
+                    : `演员演技和镜头运镜都很到位，服装质感与收音细节都值得推荐 (${i})`,
+                date: '2026-01-03',
+                source: i % 2 === 0 ? 'Jable' : 'JavDB'
+            });
+        }
+
+        const filtered = filterNonSpamComments(rawComments);
+        assert.ok(!filtered.some((c) => c.id?.startsWith('spam-')), '所有 SPAM 与广告评论必须被彻底过滤');
+        assert.equal(filtered.length, 45, 'SPAM 广告与超短水贴「好/不错」均应被过滤，仅保留 45 条有效评论');
+
+        const { CommentPanel } = await import('../src/player/controls/CommentPanel.js');
+        const mockPanel = new CommentPanel({});
+        mockPanel.sites.jable.comments = rawComments.slice(0, 30);
+        mockPanel.sites.javdb.comments = rawComments.slice(30);
+        const eligible = mockPanel._collectAiEligibleComments();
+        assert.ok(!eligible.some((c) => c.id?.startsWith('spam-')), 'CommentPanel._collectAiEligibleComments 必须剔除 SPAM');
+        assert.equal(eligible.length, 45);
+
+        let capturedUserPrompt = '';
+        const prevGm = gmResponder;
+        LlmService.saveConfig({
+            enabled: true,
+            apiKey: 'sk-spam-test-key',
+            baseUrl: 'https://api.openai.com/v1',
+            model: 'gpt-4o-mini'
+        });
+        await LlmCache.clearAll?.();
+        gmResponder = (opts) => {
+            if (String(opts.url || '').includes('/chat/completions')) {
+                const body = JSON.parse(opts.data || '{}');
+                capturedUserPrompt = body.messages?.[1]?.content || '';
+                opts.onload?.({
+                    status: 200,
+                    responseText: JSON.stringify({
+                        choices: [{
+                            message: {
+                                content: JSON.stringify({
+                                    highlights: '高跟黑丝表现亮眼，10:15 起节奏进入佳境',
+                                    warnings: '暂无明显雷点',
+                                    consensus: '制作精良，老司机一致好评',
+                                    timestamps: [{ seconds: 615, endSeconds: 780, tag: '骑乘位', reason: '10:15 黑丝骑乘位节奏稳' }]
+                                })
+                            }
+                        }]
+                    })
+                });
+                return;
+            }
+            opts.onload?.({ status: 404, responseText: '' });
+        };
+
+        try {
+            const summaryRes = await summarizeCommentsWithLlm({
+                avcode: 'SPAM-901',
+                comments: eligible,
+                metadata: { code: 'SPAM-901', title: 'Test Movie' },
+                forceRefresh: true
+            });
+            assert.equal(summaryRes.ok, true);
+            assert.equal(summaryRes.brief.basis.commentsCount, 45, 'basis.commentsCount 应记录去灌水后的有效评论数');
+            assert.ok(summaryRes.brief.basis.sampledCommentsCount <= 35, `送入 AI 的样本评论数必须受控上限 35 条，实际: ${summaryRes.brief.basis.sampledCommentsCount}`);
+            assert.ok(!capturedUserPrompt.includes('www.spam-link.example'), '广告灌水文本绝不能送入 LLM Prompt');
+        } finally {
+            gmResponder = prevGm;
+        }
+    });
+
+    it('字幕 AI 批量质检、7天指纹缓存、selectBestQualityCandidate 与 assessAiContextValue 强联动', async () => {
+        LlmService.saveConfig({
+            enabled: true,
+            apiKey: 'sk-sub-audit-key',
+            baseUrl: 'https://api.openai.com/v1',
+            model: 'gpt-4o-mini'
+        });
+        await LlmCache.clearAll?.();
+
+        const buildSrt = (lines) => lines.map((line, idx) => {
+            const s = idx * 120 + 5;
+            const e = s + 6;
+            const fmt = (sec) => {
+                const hh = String(Math.floor(sec / 3600)).padStart(2, '0');
+                const mm = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+                const ss = String(sec % 60).padStart(2, '0');
+                return `${hh}:${mm}:${ss},000`;
+            };
+            return `${idx + 1}\n${fmt(s)} --> ${fmt(e)}\n${line}\n`;
+        }).join('\n');
+
+        const mismatchCues = Array.from({ length: 34 }, (_, i) => ({
+            start: i * 150,
+            end: i * 150 + 5,
+            text: `星际联邦舰长第 ${i + 1} 号命令：全速跃迁避开小行星带。`
+        }));
+        const highCues = Array.from({ length: 34 }, (_, i) => ({
+            start: i * 150,
+            end: i * 150 + 5,
+            text: i < 4
+                ? `部长这次出差酒店安排得不错，先喝一杯再讨论企划 (${i})`
+                : `不要在这里脱衣服啦……啊……慢一点，丝袜要被扯破了 (${i})`
+        }));
+
+        const sampleLines = sampleSubtitleForQualityAudit(highCues, { maxLines: 9 });
+        assert.ok(sampleLines.length > 0 && sampleLines.length <= 9, '微采样应控制在 9 条以内');
+
+        const candidates = [
+            {
+                id: 'cand-mismatch',
+                lang: 'zh',
+                title: 'TEST-888 看起来像正常的假字幕',
+                content: buildSrt(mismatchCues.map((c) => c.text)),
+                cues: mismatchCues,
+                quality: { score: 88, usable: true, overlapRatio: 0, effectiveCueCount: 34, coverageMinutes: 80 }
+            },
+            {
+                id: 'cand-high',
+                lang: 'zh',
+                title: 'TEST-888 精校中文',
+                content: buildSrt(highCues.map((c) => c.text)),
+                cues: highCues,
+                quality: { score: 82, usable: true, overlapRatio: 0, effectiveCueCount: 34, coverageMinutes: 80 }
+            }
+        ];
+
+        let llmCalls = 0;
+        const prevGm = gmResponder;
+        gmResponder = (opts) => {
+            if (String(opts.url || '').includes('/chat/completions')) {
+                llmCalls += 1;
+                opts.onload?.({
+                    status: 200,
+                    responseText: JSON.stringify({
+                        choices: [{
+                            message: {
+                                content: JSON.stringify({
+                                    results: [
+                                        { idx: 0, score: 18, tier: 'low', isMismatch: true, reason: '明显为科幻电影串台字幕' },
+                                        { idx: 1, score: 94, tier: 'high', isMismatch: false, reason: '翻译自然，符合上司出差剧情' }
+                                    ]
+                                })
+                            }
+                        }]
+                    })
+                });
+                return;
+            }
+            opts.onload?.({ status: 404, responseText: '' });
+        };
+
+        try {
+            const evalRes1 = await evaluateSubtitleCandidatesWithLlm({
+                avcode: 'TEST-888',
+                candidates,
+                metadata: { code: 'TEST-888', title: '女上司出差同房实录' }
+            });
+            assert.equal(evalRes1.ok, true);
+            assert.equal(llmCalls, 1, '多个候选应在单次 LLM 调用中完成批量评估');
+            assert.equal(evalRes1.resultsMap.get('cand-mismatch')?.isMismatch, true);
+            assert.equal(evalRes1.resultsMap.get('cand-high')?.tier, 'high');
+
+            // Second call must hit 7d fingerprint cache cleanly
+            const evalRes2 = await evaluateSubtitleCandidatesWithLlm({
+                avcode: 'TEST-888',
+                candidates,
+                metadata: { code: 'TEST-888', title: '女上司出差同房实录' }
+            });
+            assert.equal(evalRes2.ok, true);
+            assert.equal(llmCalls, 1, '第二次评估同指纹候选应命中 7 天本地缓存，0 网络请求');
+            assert.equal(evalRes2.fromCacheCount, 2);
+
+            const annotated = candidates.map((c) => ({
+                ...c,
+                parsed: { cues: c.cues },
+                aiQuality: evalRes2.resultsMap.get(c.id)
+            }));
+            const best = selectBestQualityCandidate(annotated);
+            assert.equal(best?.id, 'cand-high', 'selectBestQualityCandidate 必须淘汰 AI 判定串台的假字幕，选择 AI 严选字幕');
+
+            const mismatchGate = assessAiContextValue({
+                cues: mismatchCues,
+                subtitleQuality: candidates[0].quality,
+                subtitleAiQuality: evalRes2.resultsMap.get('cand-mismatch'),
+                comments: [],
+                videoDuration: 5400
+            });
+            assert.equal(mismatchGate.isSubTrustworthy, false, 'AI 判定串台/低质的字幕不得送入剧情导览 LLM');
+
+            const highGate = assessAiContextValue({
+                cues: highCues,
+                subtitleQuality: candidates[1].quality,
+                subtitleAiQuality: evalRes2.resultsMap.get('cand-high'),
+                comments: [],
+                videoDuration: 5400
+            });
+            assert.equal(highGate.isSubTrustworthy, true);
+            assert.equal(highGate.subAiTier, 'high');
+            assert.equal(highGate.worthHighlightGraph, true, 'AI 严选高质量字幕无评论时也应直接激活剧情图谱分析');
         } finally {
             gmResponder = prevGm;
         }

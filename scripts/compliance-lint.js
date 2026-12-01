@@ -1,8 +1,8 @@
 /**
  * Miss Player 生产构建合规检查门禁 (Compliance Linter)
  * 
- * 严格遵从 GreasyFork & SleazyFork 审核规则：
- * 1. 产物体积预算守卫 (严格阻断 > 1.8 MB)
+ * 严格遵从 GreasyFork & SleazyFork 核心合规规则：
+ * 1. 产物体积统计与可审计性展示 (已取消 1.8 MB 硬性限制)
  * 2. 违规未声明追踪端点扫描 (零容忍外部分析域名)
  * 3. 代码混淆特征与变量命名分布审计 (No Mangling)
  * 4. 元数据完整性校验 (@namespace, @match 根域名完备性)
@@ -28,9 +28,7 @@ const BLOCKED_DOMAINS = [
     'clarity.ms'
 ];
 
-// 硬性红线标准
-const MAX_ALLOWED_SIZE_BYTES = 1.8 * 1024 * 1024; // 1.8 MB 阻断线
-const WARN_SIZE_BYTES = 1.0 * 1024 * 1024;        // 1.0 MB 告警线
+// 硬性红线标准（已按用户指示取消 1.8 MB 产物体积限制）
 const REQUIRED_NAMESPACE = 'loadingi.local';
 
 function runCheck() {
@@ -51,19 +49,11 @@ function runCheck() {
     const meta = fs.existsSync(META_FILE) ? fs.readFileSync(META_FILE, 'utf8') : code;
     const pkg = JSON.parse(fs.readFileSync(PKG_FILE, 'utf8'));
 
-    // 1. 体积检查
+    // 1. 体积审计（仅记录，不做 1.8 MB 阻断）
     const stat = fs.statSync(DIST_FILE);
     const sizeKB = (stat.size / 1024).toFixed(2);
-    console.log(`📦 [1/4] 产物体积审核: ${sizeKB} KiB (${stat.size} 字节)`);
-    if (stat.size > MAX_ALLOWED_SIZE_BYTES) {
-        console.error(`   ❌ 严重违规: 产物大小超过 1.8 MB 上限 (当前 ${sizeKB} KiB)！触碰平台 2.0 MB 封禁线。`);
-        hasErrors = true;
-    } else if (stat.size > WARN_SIZE_BYTES) {
-        console.warn(`   ⚠️ 体积警告: 产物超过 1.0 MB 推荐安全线，建议进一步优化。`);
-        hasWarnings = true;
-    } else {
-        console.log('   ✅ 体积健康，完全处于安全预算内。');
-    }
+    console.log(`📦 [1/4] 产物体积统计: ${sizeKB} KiB (${stat.size} 字节)`);
+    console.log('   ✅ 已取消 1.8 MB 体积限制，产物放行。');
 
     // 2. 违规网络追踪端点扫描
     console.log('\n🌐 [2/4] 外部回传与遥测端点审计:');

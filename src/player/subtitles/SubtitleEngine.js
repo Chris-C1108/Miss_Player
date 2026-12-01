@@ -14,6 +14,7 @@ import { parseSubtitles } from './SubtitleFormat.js';
 import { codeMatchesText } from './SubtitleCode.js';
 import { detectSubtitleLanguage } from './SubtitleLanguageDetector.js';
 import { scoreSubtitleQuality } from './SubtitleQualityScorer.js';
+import { SubtitleRepository } from './SubtitleRepository.js';
 import { XunleiSubtitleProvider } from './providers/XunleiSubtitleProvider.js';
 import { SubtitleCatProvider } from './providers/SubtitleCatProvider.js';
 
@@ -48,32 +49,65 @@ export function inferCandidateTargetLang(candidate) {
 export class SubtitleEngine {
     constructor() {
         this.providers = [new XunleiSubtitleProvider(), new SubtitleCatProvider()];
+        this._inFlightSearches = new Map();
     }
 
     /**
-     * 多源并发检索（单源失败独立熔断）
+     * 多源并发检索（单源失败独立熔断；默认命中 7 天本地搜索结果缓存，支持 forceRefresh 强制穿透）
      * @param {string} code 标准化番号
-     * @returns {Promise<{candidates: Array<Object>, errors: Array<{provider:string,message:string}>}>}
+     * @param {{ forceRefresh?: boolean }} [options]
+     * @returns {Promise<{candidates: Array<Object>, errors: Array<{provider:string,message:string}>, fromCache?: boolean, cachedAt?: number}>}
      */
-    async search(code) {
-        const errors = [];
-        const results = await Promise.allSettled(
-            this.providers.map(async (provider) => {
-                try {
-                    const list = await withTimeout(provider.search(code), PROVIDER_TIMEOUT_MS, `${provider.id}_TIMEOUT`);
-                    return Array.isArray(list) ? list : [];
-                } catch (err) {
-                    errors.push({ provider: provider.id, message: err?.message || 'UNKNOWN' });
-                    return [];
-                }
-            })
-        );
+    async search(code, { forceRefresh = false } = {}) {
+        const cacheKey = String(code || '').trim().toUpperCase();
+        if (!forceRefresh && cacheKey) {
+            const cached = await SubtitleRepository.getSearchCache(cacheKey);
+            if (cached.hit) {
+                return {
+                    candidates: cached.candidates,
+                    errors: [],
+                    fromCache: true,
+                    cachedAt: cached.updatedAt || 0
+                };
+            }
+            if (this._inFlightSearches.has(cacheKey)) {
+                return this._inFlightSearches.get(cacheKey);
+            }
+        }
 
-        const flat = results
-            .filter((r) => r.status === 'fulfilled' && Array.isArray(r.value))
-            .flatMap((r) => r.value);
+        const run = (async () => {
+            const errors = [];
+            const results = await Promise.allSettled(
+                this.providers.map(async (provider) => {
+                    try {
+                        const list = await withTimeout(provider.search(code), PROVIDER_TIMEOUT_MS, `${provider.id}_TIMEOUT`);
+                        return Array.isArray(list) ? list : [];
+                    } catch (err) {
+                        errors.push({ provider: provider.id, message: err?.message || 'UNKNOWN' });
+                        return [];
+                    }
+                })
+            );
 
-        return { candidates: this._rank(flat, code), errors };
+            const flat = results
+                .filter((r) => r.status === 'fulfilled' && Array.isArray(r.value))
+                .flatMap((r) => r.value);
+
+            const ranked = this._rank(flat, code);
+            if (cacheKey && (ranked.length > 0 || errors.length === 0)) {
+                await SubtitleRepository.setSearchCache(cacheKey, ranked);
+            }
+            return { candidates: ranked, errors, fromCache: false, cachedAt: Date.now() };
+        })().finally(() => {
+            if (cacheKey && this._inFlightSearches.get(cacheKey) === run) {
+                this._inFlightSearches.delete(cacheKey);
+            }
+        });
+
+        if (cacheKey) {
+            this._inFlightSearches.set(cacheKey, run);
+        }
+        return run;
     }
 
     /**
