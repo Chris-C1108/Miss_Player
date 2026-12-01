@@ -1081,7 +1081,7 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             if (url.includes('/chat/completions')) {
                 const body = JSON.parse(opts.data || '{}');
                 const sys = body.messages?.[0]?.content || '';
-                if (sys.includes('场景定位分析引擎')) {
+                if (sys.includes('skipZones')) {
                     return opts.onload?.({
                         status: 200,
                         responseText: JSON.stringify({
@@ -1213,7 +1213,7 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
         gmResponder = (opts) => {
             const body = JSON.parse(opts.data || '{}');
             const sys = body.messages?.[0]?.content || '';
-            if (sys.includes('场景定位分析引擎')) {
+            if (sys.includes('skipZones')) {
                 return opts.onload?.({
                     status: 200,
                     responseText: JSON.stringify({
@@ -1428,7 +1428,7 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
                 const payload = JSON.parse(opts.data || '{}');
                 const sys = payload.messages?.[0]?.content || '';
                 if (sys.includes('扫雷助手')) briefPrompt = sys;
-                if (sys.includes('AV 场景定位分析引擎')) fgPrompt = sys;
+                if (sys.includes('skipZones')) fgPrompt = sys;
                 opts.onload?.({
                     status: 200,
                     responseText: JSON.stringify({
@@ -1675,7 +1675,7 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             const res = await buildHighlightGraphWithLlm({
                 avcode: 'DRAMA-101',
                 cues,
-                comments: [{ id: 'c1', text: '10:00 前都是日常说话，30:00 边操边骂太顶了' }],
+                comments: [{ id: 'c1', text: '10:00 前都是日常说话，30:00-35:00 边操边骂太顶了' }],
                 videoDuration: 3600,
                 vibeTags: [],
                 forceRefresh: true
@@ -1683,14 +1683,15 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             graph = res.graph;
             assert.equal(res.ok, true);
             assert.equal(graph.highlights.length, 1);
+            assert.equal(graph.highlights[0].endSeconds, 2100);
         } finally {
             gmResponder = prevGm;
         }
 
-        assert.ok(capturedSystemNoPlot.includes('分类边界') && capturedSystemNoPlot.includes('一键直达开干'), 'Prompt 应明确聚焦单条片头跳过直达开干');
-        assert.ok(capturedSystemNoPlot.includes('铁证跳转点') && capturedSystemNoPlot.includes('严禁把评论后半段的体位名称强套'), 'Prompt 应要求仅收铁证节点并防跨时间点张冠李戴');
-        assert.ok(capturedSystemNoPlot.includes('NTR') && capturedSystemNoPlot.includes('尚未开始真实亲密'), 'Prompt 应覆盖开场亲密前铺垫与片尾 NTR 冲突保护');
-        assert.equal(graph.skipZones.length, 1, '聚焦片头直达开干：中段(1200s)与含口交/调教或碎过场必须被全部拦截');
+        assert.ok(capturedSystemNoPlot.includes('分类边界') && capturedSystemNoPlot.includes('持续身体接触'), 'Prompt 应要求延展至持续身体接触前，防止被片头单句挑逗截断');
+        assert.ok(capturedSystemNoPlot.includes('语气与措辞规范') && capturedSystemNoPlot.includes('严禁把评论后半段的体位名称强套'), 'Prompt 应约束客观措辞并防跨时间点张冠李戴');
+        assert.ok(!capturedSystemNoPlot.includes('直达开干') && capturedSystemNoPlot.includes('禁止使用“字幕铁证”'), 'Prompt 不得诱导过度肯定或粗俗“开干”措辞');
+        assert.equal(graph.skipZones.length, 1, '聚焦片头铺垫跳过：中段(1200s)与含口交/调教或碎过场必须被全部拦截');
         assert.equal(graph.skipZones[0].seconds, 0);
         assert.equal(graph.skipZones[0].endSeconds, 600);
         assert.equal(graph.skipZones[0].kind, 'dialogue');
@@ -1889,7 +1890,7 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             const subMgrSrc = fs.readFileSync('src/player/subtitles/SubtitleManager.js', 'utf8');
             assert.equal(subMgrSrc.includes('mp-sub-ai-btn'), false, '下线 AI 智能分幕后 SubtitleManager 不得再挂载分幕按钮');
             const panelSrc = fs.readFileSync('src/player/controls/CommentPanel.js', 'utf8');
-            assert.ok(panelSrc.includes('跳过前戏 · 直达'), 'CommentPanel 必须升级为「跳过前戏 · 直达开干」单主入口');
+            assert.ok(panelSrc.includes('commentAiSkipIntro') && panelSrc.includes('跳过开场铺垫'), 'CommentPanel 必须采用客观清晰的「跳过开场铺垫 · 跳至」主入口');
             assert.ok(panelSrc.includes('if (fusionRes?.skipped && !comments.length)'), 'CommentPanel 在图谱跳过且存在评论时不得早退，必须降级至评论简报');
         } finally {
             gmResponder = prevGm;
@@ -2406,6 +2407,277 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             globalThis.window.__missPlayerUIManager = prevUiManager;
             globalThis.requestAnimationFrame = prevRaf;
             globalThis.document = prevDoc;
+        }
+    });
+
+    it('protects REAL-799 opening against premature 02:00 truncation, grounds endSeconds cleanly, softens copy tone, and renders left-aligned UI', async () => {
+        LlmService.saveConfig({
+            enabled: true,
+            baseUrl: 'https://apihub.agnes-ai.com/v1',
+            model: 'agnes-3.0-flash',
+            apiKey: 'sk-test-v41'
+        });
+
+        // Build realistic 2h REAL-799 subtitle track:
+        // - 02:10 (130s): isolated verbal threat / preview cue followed by normal dialogue
+        // - 03:00 (180s), 03:30 (210s): everyday MT words ("好湿", "好爽")
+        // - 10:00..11:10 (600..670s): sustained physical-contact cluster -> grab chest, forced undress, oral/deepthroat
+        const real799Cues = [];
+        for (let t = 0; t <= 7100; t += 25) {
+            let text = `普通办公室剧情对白第 ${Math.floor(t / 25)} 句`;
+            if (t === 125) text = '再不听话小心我强行口交你，先把企划书交上来';
+            if (t === 175) text = '今天外面下雨好湿啊';
+            if (t === 200) text = '这杯冰饮料喝起来好爽';
+            if (t === 600) text = '别抓胸，快放开我';
+            if (t === 625) text = '强行脱衣摸臀抠逼真受不了';
+            if (t === 650) text = '把肉棒含进嘴里深喉';
+            if (t === 750) text = '这里暂时先停下来喘口气';
+            real799Cues.push({ start: t, end: t + 5, text });
+        }
+
+        // Lookup line index in compressed entries by checking start timestamp around 650 and 750
+        const subIdx650 = 650 / 25;
+        const subIdx750 = 750 / 25;
+
+        let capturedSystem = '';
+        let skipZoneEndFromLlm = 600;
+        const prevGm = gmResponder;
+        gmResponder = (opts) => {
+            const body = JSON.parse(opts.data || '{}');
+            capturedSystem = body.messages?.[0]?.content || '';
+            return opts.onload?.({
+                status: 200,
+                statusText: 'OK',
+                responseHeaders: 'Content-Type: application/json\r\n',
+                responseText: JSON.stringify({
+                    choices: [{
+                        message: {
+                            content: JSON.stringify({
+                                skipZones: [
+                                    { seconds: 0, endSeconds: skipZoneEndFromLlm, kind: 'dialogue', reason: '实锤：开场纯对话铺垫至接触前' }
+                                ],
+                                highlights: [
+                                    // Ungrounded default +120s endSeconds (endSubLine=null) -> must strip endSeconds to null
+                                    { seconds: 650, endSeconds: 770, subLine: subIdx650, endSubLine: null, tag: '深喉口交', reason: '字幕铁证：强制脱衣口交', sources: ['sub'], score: 94 },
+                                    // Grounded by explicit comment range 12:00-14:30 -> must preserve endSeconds=870
+                                    { seconds: 720, endSeconds: 870, tag: '强制连续', reason: '实锤：观众标注高能连段', sources: ['comment'], score: 92 },
+                                    // Grounded by subtitle endSubLine -> resolves endSeconds from sub cue index
+                                    { seconds: 600, endSeconds: null, subLine: 600 / 25, endSubLine: subIdx750, tag: '抓胸强吻', reason: '开场肢体接触升级', sources: ['sub'], score: 90 }
+                                ],
+                                commentTags: [],
+                                brief: {
+                                    highlights: '字幕铁证：10分钟起出现强制脱衣与深喉交互',
+                                    warnings: '实锤：前10分钟多为办公室对话铺垫',
+                                    consensus: '整体节奏前慢后快值得参考'
+                                }
+                            })
+                        }
+                    }]
+                }),
+                finalUrl: opts.url
+            });
+        };
+
+        try {
+            const resExact = await buildHighlightGraphWithLlm({
+                avcode: 'REAL-799',
+                cues: real799Cues,
+                comments: [{ id: 'c1', text: '12:00-14:30 深喉连发太顶了，前面铺垫挺长的' }],
+                videoDuration: 7200,
+                forceRefresh: true
+            });
+            assert.equal(resExact.ok, true);
+            assert.ok(capturedSystem.includes('禁止使用“字幕铁证”') && !capturedSystem.includes('直达开干'));
+            assert.equal(resExact.graph.skipZones.length, 1);
+            assert.ok(resExact.graph.skipZones[0].endSeconds >= 580 && resExact.graph.skipZones[0].endSeconds <= 600,
+                `02:10 孤立威胁句与日常"好湿/好爽"不得误截断为 120s，实际: ${resExact.graph.skipZones[0].endSeconds}`);
+            assert.equal(resExact.graph.skipZones[0].reason, '开场纯对话铺垫至接触前');
+
+            // Tone sanitization verified across highlights & brief
+            const hOral = resExact.graph.highlights.find((h) => h.seconds === 650);
+            assert.ok(hOral, '650s 深喉高光应存在');
+            assert.equal(hOral.reason, '字幕提及：强制脱衣口交', '过度肯定的“字幕铁证”应柔化为“字幕提及”');
+            assert.equal(hOral.endSeconds, null, '无端猜测的 +120s endSeconds 必须被剥离，只保留开始时间');
+            assert.ok(!resExact.graph.brief.highlights.includes('铁证') && !resExact.graph.brief.warnings.includes('实锤'));
+
+            const hCommentRange = resExact.graph.highlights.find((h) => h.seconds === 720);
+            assert.equal(hCommentRange?.endSeconds, 870, '评论显式写明 12:00-14:30 区间时应保留 endSeconds');
+
+            const hSubRange = resExact.graph.highlights.find((h) => h.seconds === 600);
+            assert.equal(hSubRange?.endSeconds, 750, '提供合法 endSubLine 时应解析出实际字幕结束秒数');
+
+            // Test 2: If LLM overestimates skipZone endSeconds=700 past 10:00 sustained contact, trim right before 600s -> 590s
+            skipZoneEndFromLlm = 700;
+            const resOver = await buildHighlightGraphWithLlm({
+                avcode: 'REAL-799-TRIM',
+                cues: real799Cues,
+                comments: [{ id: 'c1', text: '12:00-14:30 深喉连发太顶了' }],
+                videoDuration: 7200,
+                forceRefresh: true
+            });
+            assert.equal(resOver.graph.skipZones.length, 1);
+            assert.equal(resOver.graph.skipZones[0].endSeconds, 590, '超出持续接触起点的 skipZone 应精准截断至 600s 前 10 秒 (590s)');
+
+            // Test 3: LoopManager imports start-only as highlight and grounded interval as interval (never coerced to 0)
+            const { LoopManager } = await import('../src/player/managers/LoopManager.js');
+            const { CommentPanel } = await import('../src/player/controls/CommentPanel.js');
+
+            const prevDoc = globalThis.document;
+            const prevDispatch = globalThis.window.dispatchEvent;
+            const prevUiManager = globalThis.window.__missPlayerUIManager;
+            globalThis.window.dispatchEvent = () => true;
+            globalThis.window.__missPlayerUIManager = { showRollingToast: () => {} };
+
+            class UiMockEl {
+                constructor(tag = 'div') {
+                    this.tagName = tag.toUpperCase();
+                    this.className = '';
+                    this.id = '';
+                    this._textContent = '';
+                    this._innerHTML = '';
+                    this.dataset = {};
+                    this.attributes = {};
+                    this.children = [];
+                    this.listeners = {};
+                    this.classList = {
+                        add: (...cls) => {
+                            const s = new Set(this.className.split(/\s+/).filter(Boolean));
+                            cls.forEach((c) => s.add(c));
+                            this.className = Array.from(s).join(' ');
+                        },
+                        remove: (...cls) => {
+                            const s = new Set(this.className.split(/\s+/).filter(Boolean));
+                            cls.forEach((c) => s.delete(c));
+                            this.className = Array.from(s).join(' ');
+                        },
+                        toggle: (c, f) => {
+                            const next = f !== undefined ? Boolean(f) : !this.classList.contains(c);
+                            if (next) this.classList.add(c);
+                            else this.classList.remove(c);
+                            return next;
+                        },
+                        contains: (c) => this.className.split(/\s+/).filter(Boolean).includes(c)
+                    };
+                }
+                get textContent() {
+                    if (this._textContent) return this._textContent;
+                    if (this.children.length > 0) return this.children.map((c) => c.textContent).join('');
+                    return this._innerHTML.replace(/<[^>]+>/g, '');
+                }
+                set textContent(v) { this._textContent = String(v ?? ''); this.children = []; this._innerHTML = ''; }
+                get innerHTML() { return this._innerHTML; }
+                set innerHTML(v) {
+                    const raw = String(v ?? '');
+                    this._innerHTML = raw;
+                    if (raw.includes('tm-comment-section-body')) {
+                        const sec = new UiMockEl('div');
+                        sec.id = 'tm-comment-section-ai';
+                        const body = new UiMockEl('div');
+                        body.className = 'tm-comment-section-body mp-ai-screen-body';
+                        sec.appendChild(body);
+                        this.children = [sec];
+                    } else {
+                        this.children = [];
+                    }
+                }
+                setAttribute(k, v) { this.attributes[k] = String(v); }
+                appendChild(ch) { this.children.push(ch); return ch; }
+                append(...nodes) { nodes.forEach((n) => n && this.appendChild(n)); }
+                replaceChildren(...nodes) { this.children = []; this._textContent = ''; this._innerHTML = ''; this.append(...nodes); }
+                addEventListener(evt, fn) { (this.listeners[evt] ||= []).push(fn); }
+                querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+                querySelectorAll(sel) {
+                    const groups = sel.trim().split(/\s+/).filter(Boolean);
+                    const matchToken = (node, grp) => grp.startsWith('#') ? node.id === grp.slice(1) : grp.split('.').filter(Boolean).every((c) => node.classList.contains(c));
+                    let scope = [this];
+                    for (const grp of groups) {
+                        const next = [];
+                        const walk = (n) => {
+                            for (const ch of n.children) {
+                                if (matchToken(ch, grp)) next.push(ch);
+                                walk(ch);
+                            }
+                        };
+                        scope.forEach(walk);
+                        scope = next;
+                    }
+                    return scope;
+                }
+            }
+            globalThis.document = {
+                body: new UiMockEl('body'),
+                createElement: (tag) => new UiMockEl(tag),
+                querySelector: () => null,
+                querySelectorAll: () => []
+            };
+
+            try {
+                I18n.setGlobalLang('zh-CN');
+                const lm = Object.create(LoopManager.prototype);
+                lm.videoCode = 'REAL-799';
+                lm.tabs = [];
+                lm._allocateColorForTime = () => '#8fa399';
+                lm._sortTabs = () => { lm.tabs.sort((a, b) => a.startTime - b.startTime); };
+                lm._saveTabs = () => {};
+                lm.renderTabs = () => {};
+                lm._updateBottomSheet = () => {};
+
+                const rPoint = lm.importAiTimestampToCapsules({
+                    seconds: hOral.seconds,
+                    endSeconds: hOral.endSeconds,
+                    tag: hOral.tag,
+                    note: hOral.reason
+                });
+                assert.equal(rPoint.ok, true);
+                assert.equal(rPoint.tab.type, 'highlight', '无有效区间时应仅添加单点开始时间高光，不生成默认 2 分钟区间');
+                assert.equal(rPoint.tab.endTime, undefined);
+
+                const rInterval = lm.importAiTimestampToCapsules({
+                    seconds: hCommentRange.seconds,
+                    endSeconds: hCommentRange.endSeconds,
+                    tag: hCommentRange.tag,
+                    note: hCommentRange.reason
+                });
+                assert.equal(rInterval.ok, true);
+                assert.equal(rInterval.tab.type, 'interval', '评论有明确起止区间时应保存为 interval 区间');
+                assert.equal(rInterval.tab.endTime, 870);
+
+                // Test 4: CommentPanel renders left-aligned time pill + description rows and calm skip chip
+                const panel = Object.create(CommentPanel.prototype);
+                panel.videoCode = 'REAL-799';
+                panel.activeCommentSource = 'ai';
+                panel.commentsList = new UiMockEl('div');
+                panel.commentsList.innerHTML = '<div id="tm-comment-section-ai"><div class="tm-comment-section-body mp-ai-screen-body"></div></div>';
+                panel.sites = { jable: { key: 'jable', name: 'Jable', comments: [] } };
+                panel.controlManager = { subtitleManager: { cues: real799Cues } };
+                panel.playerCore = { controlManager: panel.controlManager, targetVideo: { duration: 7200 } };
+                panel.getLoopManager = () => lm;
+                panel.getTabs = () => lm.tabs;
+                panel.updateTabBar = () => {};
+                panel.renderCommentsList = () => {};
+                panel._renderAiBriefCard(resOver.graph.brief, resOver.graph, { fromCache: false });
+
+                const skipChip = panel.commentsList.querySelector('.mp-ai-brief-skip-chip');
+                assert.ok(skipChip && skipChip.textContent.includes('跳过开场铺垫 · 跳至 09:50') && !skipChip.textContent.includes('开干'));
+
+                const timeCapsules = panel.commentsList.querySelectorAll('.mp-ai-brief-ts-time');
+                const descBlocks = panel.commentsList.querySelectorAll('.mp-ai-brief-ts-desc');
+                assert.equal(timeCapsules.length, 3);
+                assert.equal(descBlocks.length, 3);
+                // Sorted by seconds: 600..750 (10:00–12:30), 650 (10:50 point-only), 720..870 (12:00–14:30)
+                assert.equal(timeCapsules[0].textContent, '10:00–12:30');
+                assert.equal(timeCapsules[1].textContent, '10:50', '仅开始时间时左侧胶囊只显示开始时间 10:50');
+                assert.equal(timeCapsules[2].textContent, '12:00–14:30');
+                assert.ok(descBlocks[1].querySelector('.mp-ai-brief-ts-tag')?.textContent === '深喉口交');
+                assert.ok(descBlocks[1].querySelector('.mp-ai-brief-ts-note')?.textContent === '字幕提及：强制脱衣口交');
+            } finally {
+                I18n.setGlobalLang('auto');
+                globalThis.document = prevDoc;
+                globalThis.window.dispatchEvent = prevDispatch;
+                globalThis.window.__missPlayerUIManager = prevUiManager;
+            }
+        } finally {
+            gmResponder = prevGm;
         }
     });
 });

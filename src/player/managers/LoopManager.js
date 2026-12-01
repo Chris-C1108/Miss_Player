@@ -1083,7 +1083,9 @@ export class LoopManager {
             const sec = Number(h?.seconds);
             if (!Number.isFinite(sec) || sec < 0) continue;
             if (this.tabs.some((t) => !t.isAiSuggestion && Math.abs(t.startTime - sec) <= 15)) continue;
-            const endSec = Number(h?.endSeconds);
+            const endSec = (h?.endSeconds !== null && h?.endSeconds !== undefined && h?.endSeconds !== '')
+                ? Number(h.endSeconds)
+                : NaN;
             const hasInterval = Number.isFinite(endSec) && endSec > sec + 3;
             const comment = `${h.tag ? `#${h.tag} ` : ''}${h.reason || ''}`.trim();
             this.tabs.push({
@@ -1141,7 +1143,9 @@ export class LoopManager {
         }
 
         this.tabs = this.tabs.filter((t) => !(t?.isAiSuggestion && Math.abs(t.startTime - sec) <= 5));
-        const endNum = Number(endSeconds);
+        const endNum = (endSeconds !== null && endSeconds !== undefined && endSeconds !== '')
+            ? Number(endSeconds)
+            : NaN;
         const hasInterval = Number.isFinite(endNum) && endNum > sec + 3;
         const comment = this._formatAiImportComment(tag, note);
         const tab = this.addTabFromTime(hasInterval ? [sec, endNum] : sec, comment);
@@ -1176,7 +1180,9 @@ export class LoopManager {
             }
 
             this.tabs = this.tabs.filter((t) => !(t?.isAiSuggestion && Math.abs(t.startTime - sec) <= 5));
-            const endNum = Number(item?.endSeconds);
+            const endNum = (item?.endSeconds !== null && item?.endSeconds !== undefined && item?.endSeconds !== '')
+                ? Number(item.endSeconds)
+                : NaN;
             const hasInterval = Number.isFinite(endNum) && endNum > sec + 3;
             const comment = this._formatAiImportComment(item?.tag, item?.note ?? item?.reason ?? '');
             this.tabs.push({

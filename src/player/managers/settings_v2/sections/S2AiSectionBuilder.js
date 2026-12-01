@@ -443,7 +443,7 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
     const featuresBox = el('div', 'mp-s2-conditional');
     const guideRow = createToggleRow({
         title: 'AI 选片导览',
-        subtext: '3 秒评论扫雷避坑、一键跳过片头前戏，并按偏好捞出玩法节点',
+        subtext: '整理跨站评论看点避坑、开场跳过建议，并按偏好提取参考时间点',
         checked: cfg.featureCommentBrief !== false,
         onChange: persistConfig
     });

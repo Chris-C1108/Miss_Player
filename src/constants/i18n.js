@@ -129,6 +129,7 @@ export class I18n {
             commentAiBasisComments: 'Comments',
             commentAiBasisSubtitles: 'Subtitles',
             commentAiCacheTag: '7d cache',
+            commentAiSkipIntro: 'Skip intro · Jump to',
             commentAiDisclaimer: 'AI-generated for reference only and may not be 100% accurate.',
             // 一、播放控制与核心模式
             modeNormal: 'Normal Play',
@@ -399,6 +400,7 @@ export class I18n {
             commentAiBasisComments: '采集评论',
             commentAiBasisSubtitles: '外挂字幕',
             commentAiCacheTag: '7天缓存',
+            commentAiSkipIntro: '跳过开场铺垫 · 跳至',
             commentAiDisclaimer: 'AI 生成结果仅供参考，未必百分百正确',
             // 一、播放控制与核心模式
             modeNormal: '正常播放',
@@ -649,6 +651,7 @@ export class I18n {
             commentAiBasisComments: '採集評論',
             commentAiBasisSubtitles: '外掛字幕',
             commentAiCacheTag: '7天快取',
+            commentAiSkipIntro: '跳過開場鋪墊 · 跳至',
             commentAiDisclaimer: 'AI 生成結果僅供參考，未必百分百正確',
             // 一、播放控制与核心模式
             modeNormal: '正常播放',
@@ -897,6 +900,7 @@ export class I18n {
             commentAiBasisComments: '収集コメント',
             commentAiBasisSubtitles: '字幕',
             commentAiCacheTag: '7日間キャッシュ',
+            commentAiSkipIntro: '導入をスキップ · 移動',
             commentAiDisclaimer: 'AI生成結果は参考情報であり、100%正確とは限りません',
             // 一、播放控制与核心模式
             modeNormal: '通常再生',
@@ -1144,6 +1148,7 @@ export class I18n {
             commentAiBasisComments: 'Bình luận',
             commentAiBasisSubtitles: 'Phụ đề',
             commentAiCacheTag: 'Bộ đệm 7 ngày',
+            commentAiSkipIntro: 'Bỏ qua mở đầu · Tới',
             commentAiDisclaimer: 'Kết quả AI chỉ mang tính tham khảo, có thể không chính xác 100%',
             // 一、播放控制与核心模式
             modeNormal: 'Phát bình thường',

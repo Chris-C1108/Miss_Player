@@ -3801,7 +3801,7 @@ export class CommentPanel {
             emptyCard.className = 'mp-ai-brief-card mp-ai-screen-empty';
             const desc = document.createElement('div');
             desc.className = 'mp-ai-screen-empty-desc';
-            desc.textContent = this._aiBriefError || '汇总跨站评论 3 秒扫雷避坑、一键跳过片头前戏，并按你的性癖偏好从字幕中精准捞点。';
+            desc.textContent = this._aiBriefError || '结合跨站评论与字幕内容，整理看点避坑、开场跳过建议及参考跳转时间点。';
             const genBtn = document.createElement('button');
             genBtn.type = 'button';
             genBtn.className = 'mp-ai-brief-generate-btn';
@@ -3829,16 +3829,20 @@ export class CommentPanel {
         const tsItems = Array.isArray(graph?.highlights) && graph.highlights.length > 0
             ? graph.highlights.map((h) => ({
                 seconds: Number(h?.seconds),
-                endSeconds: Number.isFinite(Number(h?.endSeconds)) ? Number(h.endSeconds) : null,
+                endSeconds: (h?.endSeconds !== null && h?.endSeconds !== undefined && h?.endSeconds !== '' && Number.isFinite(Number(h.endSeconds)))
+                    ? Number(h.endSeconds)
+                    : null,
                 tag: h?.tag || '',
                 note: h?.reason || h?.tag || ''
             })).filter((x) => Number.isFinite(x.seconds) && x.seconds >= 0)
             : (Array.isArray(brief.timestamps)
                 ? brief.timestamps.map((t) => ({
                     seconds: Number(t?.seconds),
-                    endSeconds: null,
-                    tag: '',
-                    note: t?.note || ''
+                    endSeconds: (t?.endSeconds !== null && t?.endSeconds !== undefined && t?.endSeconds !== '' && Number.isFinite(Number(t.endSeconds)))
+                        ? Number(t.endSeconds)
+                        : null,
+                    tag: t?.tag || '',
+                    note: t?.note || t?.tag || ''
                 })).filter((x) => Number.isFinite(x.seconds) && x.seconds >= 0)
                 : []);
 
@@ -3895,7 +3899,7 @@ export class CommentPanel {
                 const chip = document.createElement('button');
                 chip.type = 'button';
                 chip.className = 'mp-ai-brief-skip-chip';
-                chip.textContent = `跳过前戏 · 直达 ${formatSeconds(jumpTo)} 开干${zone.reason ? ' · ' + zone.reason : ''}`;
+                chip.textContent = `${__('commentAiSkipIntro') || '跳过开场铺垫 · 跳至'} ${formatSeconds(jumpTo)}${zone.reason ? ' · ' + zone.reason : ''}`;
                 chip.addEventListener('click', () => this.handleTimeClick(jumpTo, chip));
                 skipRow.appendChild(chip);
                 children.push(skipRow);
@@ -3935,10 +3939,35 @@ export class CommentPanel {
                 const chip = document.createElement('button');
                 chip.type = 'button';
                 chip.className = 'mp-ai-brief-ts-chip';
-                const displayNote = item.tag && item.note && item.note !== item.tag
-                    ? `${item.tag} · ${item.note}`
-                    : (item.note || item.tag);
-                chip.textContent = `${formatSeconds(item.seconds)}${displayNote ? ' · ' + displayNote : ''}`;
+                const rawTag = String(item.tag || '').trim();
+                let cleanNote = String(item.note || '').trim();
+                if (rawTag && cleanNote.startsWith(`${rawTag} · `)) {
+                    cleanNote = cleanNote.slice(rawTag.length + 3).trim();
+                }
+                const showTagBadge = Boolean(rawTag && cleanNote && cleanNote !== rawTag);
+                const hasInterval = item.endSeconds !== null && Number.isFinite(item.endSeconds) && item.endSeconds > item.seconds + 3;
+
+                const timeEl = document.createElement('span');
+                timeEl.className = 'mp-ai-brief-ts-time';
+                timeEl.textContent = hasInterval
+                    ? `${formatSeconds(item.seconds)}–${formatSeconds(item.endSeconds)}`
+                    : formatSeconds(item.seconds);
+
+                const descEl = document.createElement('span');
+                descEl.className = 'mp-ai-brief-ts-desc';
+                if (showTagBadge) {
+                    const tagEl = document.createElement('span');
+                    tagEl.className = 'mp-ai-brief-ts-tag';
+                    tagEl.textContent = rawTag;
+                    const noteEl = document.createElement('span');
+                    noteEl.className = 'mp-ai-brief-ts-note';
+                    noteEl.textContent = cleanNote;
+                    descEl.append(tagEl, noteEl);
+                } else {
+                    descEl.textContent = cleanNote || rawTag;
+                }
+
+                chip.append(timeEl, descEl);
                 chip.addEventListener('click', () => this.handleTimeClick(item.seconds, chip));
                 wrap.appendChild(chip);
 
@@ -3963,7 +3992,7 @@ export class CommentPanel {
                                 res.ok ? 'success' : 'info'
                             );
                         } else if (typeof lm?.addTabFromTime === 'function') {
-                            lm.addTabFromTime(item.seconds, displayNote);
+                            lm.addTabFromTime(item.seconds, cleanNote || rawTag);
                             this._syncAiBriefImportStates();
                             Toast(`已导入 ${formatSeconds(item.seconds)} 至高光清单`, 2000, 'success');
                         }

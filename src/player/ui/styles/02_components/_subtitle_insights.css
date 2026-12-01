@@ -447,51 +447,100 @@
 
 .mp-ai-brief-ts-row {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    flex-direction: column;
+    align-items: stretch;
     gap: 6px;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
     padding-top: 2px;
 }
 
 .mp-ai-brief-ts-item {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 4px;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
     max-width: 100%;
-    padding: 2px;
-    border-radius: 9999px;
-    border: 1px solid rgba(10, 132, 255, 0.24);
-    background-color: rgba(10, 132, 255, 0.08);
+    box-sizing: border-box;
+    padding: 6px 8px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background-color: rgba(255, 255, 255, 0.035);
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.mp-ai-brief-ts-item:hover {
+    border-color: rgba(10, 132, 255, 0.28);
+    background-color: rgba(10, 132, 255, 0.07);
 }
 
 .mp-ai-brief-ts-chip {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background-color: transparent;
+    color: rgba(255, 255, 255, 0.88);
+    text-align: left;
+    cursor: pointer;
+    transition: color 0.15s ease;
+}
+
+.mp-ai-brief-ts-chip:hover {
+    color: #ffffff;
+}
+
+.mp-ai-brief-ts-time {
+    flex-shrink: 0;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    justify-content: center;
+    min-width: 48px;
     height: 22px;
     padding: 0 8px;
-    border: none;
     border-radius: 9999px;
-    background-color: transparent;
+    border: 1px solid rgba(10, 132, 255, 0.28);
+    background-color: rgba(10, 132, 255, 0.14);
     color: #64b5ff;
     font-size: 11px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    cursor: pointer;
-    transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+    white-space: nowrap;
 }
 
-.mp-ai-brief-ts-chip:hover {
-    background-color: rgba(10, 132, 255, 0.2);
+.mp-ai-brief-ts-desc {
+    flex: 1;
+    min-width: 0;
+    padding-top: 2px;
+    text-align: left;
+    font-size: 12px;
+    line-height: 1.45;
+    color: rgba(255, 255, 255, 0.84);
+    overflow-wrap: break-word;
+}
+
+.mp-ai-brief-ts-tag {
+    font-weight: 600;
     color: #ffffff;
+    margin-right: 5px;
+}
+
+.mp-ai-brief-ts-note {
+    color: rgba(255, 255, 255, 0.82);
 }
 
 .mp-ai-brief-ts-import-btn {
+    flex-shrink: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    height: 22px;
-    padding: 0 8px;
+    height: 24px;
+    padding: 0 9px;
     border-radius: 9999px;
     border: 1px solid rgba(255, 159, 10, 0.36);
     background-color: rgba(255, 159, 10, 0.14);
