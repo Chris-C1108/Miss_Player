@@ -2,7 +2,7 @@
  * LlmService & LlmCache — BYOK OpenAI-Compatible AI 服务层与双层结果缓存
  *
  * 职责：
- * 1. 管理本地持久化配置（默认关闭，API Key 仅存本机，不同步至云端）
+ * 1. 管理本地持久化配置（默认关闭，支持经 WebDAV 多端同步）
  * 2. 安全校验接口地址（强制 HTTPS，仅对 localhost / 私网 LAN / .local / .lan / .ts.net 放行 HTTP，禁止内嵌凭据）
  * 3. 解析 /chat/completions 与 /models 端点、脱敏密钥、识别模型安全策略拒绝、剥离 <think> 与 Markdown 代码块解析 JSON
  * 4. 统一通过 fetchWithTransport (preferGM: true) 发起跨域请求与连通性探测
@@ -455,7 +455,7 @@ export class LlmService {
         };
     }
 
-    static saveConfig(patch = {}) {
+    static saveConfig(patch = {}, { silentSync = false } = {}) {
         const prev = this.getConfig();
         const next = {
             ...prev,
@@ -526,6 +526,12 @@ export class LlmService {
             [LLM_KEY_PROVIDERS, next.providers], [LLM_KEY_ACTIVE_PROVIDER_ID, next.activeProviderId]
         ]) {
             setValue(storageKey, val);
+        }
+        if (!silentSync) {
+            try {
+                SyncManager.recordSettingUpdate('aiConfig');
+                SyncManager.triggerAutoSync(null, 'change');
+            } catch (_) {}
         }
         return next;
     }
@@ -976,6 +982,10 @@ export class LlmCache {
         const prevEpoch = this.getCacheEpoch();
         const epoch = Math.max(Date.now(), prevEpoch + 1);
         setValue(LLM_KEY_CACHE_EPOCH, epoch);
+        try {
+            SyncManager.recordSettingUpdate('aiCacheEpoch');
+            SyncManager.triggerAutoSync(null, 'change');
+        } catch (_) {}
         return { clearedLocal, epoch };
     }
 

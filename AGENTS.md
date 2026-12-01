@@ -144,11 +144,11 @@ Miss Player 遵循高内聚、单一职责的微前端模块化设计：
 * **社区高能边缘缓存**：`services/cf-heatmap-cache/`（Cloudflare Worker）— 社区高能进度条边缘 24h 缓存只读网关，单番号恒定 160 字符 Base64，免费层 10 万次/天充沛覆盖。
 
 ### 4. 服务与数据通道 (`src/services/` & `src/sync/`)
-* **BYOK AI 服务 (可选)**：`src/services/LlmService.js`、`src/services/LlmTasks.js`、`src/services/AiDebugLogger.js`、`src/services/AiBatchTestRunner.js` 与 `src/player/managers/settings_v2/sections/S2AiSectionBuilder.js` — OpenAI 兼容接口（支持本地 Ollama / OpenRouter / 中转，经 `GM_xmlhttpRequest` 穿透 CORS）、密钥仅存本机、拒答检测与降级、IndexedDB + WebDAV (`ai-cache/`) 7 天 TTL 跨端缓存；首次进入播放器自动静默生成，卡片内提供手动「重新生成」、事实生成依据与免责声明展示、左侧时间胶囊左对齐时间点清单以及单条/批量时间点一键导入高光胶囊清单；聚焦三大高价值能力：选片导览（跨站评论去灌水高信噪比摘要 + 精简 `跳过开场` 直达互动现场 + 优先以 AI 认证高质量字幕结合偏好提取参考时间点、无明确起止依据不猜区间）、批量候选字幕 AI 质量甄别、评论降级简报与收藏片段自动打标（已下线 AI 字幕分幕，不向 LLM 注入低样本热力波峰）；Debug 面板内置批量番号实测队列与本地字幕缓存清理
+* **BYOK AI 服务 (可选)**：`src/services/LlmService.js`、`src/services/LlmTasks.js`、`src/services/AiDebugLogger.js`、`src/services/AiBatchTestRunner.js` 与 `src/player/managers/settings_v2/sections/S2AiSectionBuilder.js` — OpenAI 兼容接口（支持本地 Ollama / OpenRouter / 中转，经 `GM_xmlhttpRequest` 穿透 CORS）、服务配置/偏好与密钥随 WebDAV 多端同步、拒答检测与降级、IndexedDB + WebDAV (`ai-cache/`) 7 天 TTL 跨端缓存（含 `mp_llm_cache_epoch` 跨端失效纪元）；首次进入播放器自动静默生成，卡片内提供手动「重新生成」、事实生成依据与免责声明展示、左侧时间胶囊左对齐时间点清单以及单条/批量时间点一键导入高光胶囊清单；聚焦三大高价值能力：选片导览（跨站评论去灌水高信噪比摘要 + 精简 `跳过开场` 直达互动现场 + 优先以 AI 认证高质量字幕结合偏好提取参考时间点、无明确起止依据不猜区间）、批量候选字幕 AI 质量甄别、评论降级简报与收藏片段自动打标（已下线 AI 字幕分幕，不向 LLM 注入低样本热力波峰）；Debug 面板内置批量番号实测队列（仅本地保存）与本地字幕缓存清理
 * **Supabase 服务**：`src/services/SupabaseService.js` — 方案 1 高密度 JSONB 聚合仓储读取与服务端 RPC 原子合并
 * **版本检测与更新**：`src/services/SleazyForkService.js` — 官方只读 JSON API 握手与语义化 Semver 版本比对
 * **WebDAV 客户端**：`src/sync/WebDavClient.js` — 跨域原子文件落盘、PROPFIND 嗅探与目录逐级自愈
-* **同步协调器**：`src/sync/SyncManager.js` — 分布式双向增量合并与墓碑垃圾回收 (GC)
+* **同步协调器**：`src/sync/SyncManager.js` — 分布式双向增量合并与墓碑垃圾回收 (GC)；除核心播放/字幕/实验设置、`deviceLayouts`（含单手模式位置与收起态）与 `tabs_*` 胶囊外，同步纳入 AI 服务配置与密钥 (`aiConfig`)、Peach 与流网关全套配置/令牌 (`peachConfig`)、站点自动登录凭据 (`autologin`)，并在设置/配置变更时触发 3s 防抖自动合并；`mp_ai_batch_test_codes`、`mp_comment_draft_*` 与字幕条目 `timeOffsetMs`/墓碑保持本地不同步
 * **字幕存储通道**：本地以 IndexedDB `subtitles` store 承载字幕正文；WebDAV 端优先复用已配置的 Peach STRM 目录，未配置时落盘 `media/[AVCODE]/`，目录内 `_index.json` 为轻量索引（标题/语言/评分/收藏/file 映射），字幕正文按 `[AVCODE].[lang].[hash].[ext]` 独立成文件，按 `id` 并集合并、`addedAt` 新者胜
 
 ### 5. 共享基础设施 (`src/utils/` & `src/constants/`)

@@ -3,6 +3,7 @@
  * 负责多站点凭据的安全存储、读取和清除，支持跨域/平行域名凭据共享与密码轻量混淆
  */
 import { getLocalStorage, setLocalStorage } from '../utils/index.js';
+import { SyncManager } from '../sync/SyncManager.js';
 
 const OBFUSCATION_SALT = "MissPlayerSalt_2026";
 const OBFUSCATION_PREFIX = "_mp_obf_:";
@@ -96,7 +97,7 @@ export class CredentialManager {
                     autoLogin = getLocalStorage('autologin_autoLogin', true);
                     
                     // 自动同步到新命名规则
-                    this.save(siteKey, email, xorDeobfuscate(passwordObfuscated), autoLogin);
+                    this.save(siteKey, email, xorDeobfuscate(passwordObfuscated), autoLogin, false);
                 }
             }
         }
@@ -109,7 +110,7 @@ export class CredentialManager {
             // 数据自愈升级：如果读取出来的存储密文没有 OBFUSCATION_PREFIX 前缀，说明是明文，自动执行升级保存
             if (!passwordObfuscated.startsWith(OBFUSCATION_PREFIX) && email) {
                 console.log(`[CredentialManager] 监测到站点 [${siteKey}] 使用旧版明文凭据，正在自动加密升级存储...`);
-                this.save(siteKey, email, password, autoLogin);
+                this.save(siteKey, email, password, autoLogin, false);
             }
         }
 
@@ -127,7 +128,7 @@ export class CredentialManager {
      * @param {string} password - 明文密码
      * @param {boolean} autoLogin - 是否开启自动登录
      */
-    static save(siteKey, email, password, autoLogin) {
+    static save(siteKey, email, password, autoLogin, recordSync = true) {
         if (!siteKey) return;
         const prefix = siteKey;
         const emailKey = `${prefix}_autologin_userEmail`;
@@ -151,13 +152,20 @@ export class CredentialManager {
         setLocalStorage(emailKey, email);
         setLocalStorage(passwordKey, passwordObfuscated);
         setLocalStorage(autoLoginKey, autoLogin);
+
+        if (recordSync) {
+            try {
+                SyncManager.recordSettingUpdate(`autologin_${siteKey}`);
+                SyncManager.triggerAutoSync(null, 'change');
+            } catch (_) {}
+        }
     }
 
     /**
      * 清除指定站点的凭据信息
      * @param {string} siteKey - 站点唯一 Key
      */
-    static clear(siteKey) {
+    static clear(siteKey, recordSync = true) {
         if (!siteKey) return;
         const prefix = siteKey;
         const emailKey = `${prefix}_autologin_userEmail`;
@@ -181,6 +189,13 @@ export class CredentialManager {
             localStorage.removeItem(autoLoginKey);
         } catch (e) {
             console.debug(`[CredentialManager] 清除 LocalStorage 失败:`, e);
+        }
+
+        if (recordSync) {
+            try {
+                SyncManager.recordSettingUpdate(`autologin_${siteKey}`);
+                SyncManager.triggerAutoSync(null, 'change');
+            } catch (_) {}
         }
     }
 }

@@ -6,7 +6,7 @@
 // @name:ja            Miss Player | シアターモード (片手プレーヤー)
 // @name:vi            Miss Player | Chế Độ Rạp Hát (Trình Phát Một Tay)
 // @namespace          loadingi.local
-// @version            5.7.125-beta.002
+// @version            5.7.125-beta.003
 // @author             Chris_C
 // @description        MissAV去广告|单手模式|MissAV自动展开详情|MissAV自动高画质|MissAV重定向支持|MissAV自动登录|定制播放器|多语言支持 支持 jable po*nhub 等通用
 // @description:en     MissAV ad-free|one-handed mode|MissAV auto-expand details|MissAV auto high quality|MissAV redirect support|MissAV auto login|custom player|multilingual support for jable po*nhub etc.
@@ -2002,7 +2002,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.125-beta.002";
+		return "5.7.125-beta.003";
 	}
 	var EventCollector = class {
 		constructor() {
@@ -5556,6 +5556,61 @@
 		];
 	}
 	var AV_CODE_ALIASES_KEY = "mp_avcode_migrated_aliases";
+	var LLM_SYNC_KEYS = {
+		enabled: "mp_llm_enabled",
+		baseUrl: "mp_llm_base_url",
+		apiKey: "mp_llm_api_key",
+		model: "mp_llm_model",
+		timeoutMs: "mp_llm_timeout_ms",
+		featureCommentBrief: "mp_llm_feat_comment_brief",
+		featureAutoTag: "mp_llm_feat_auto_tag",
+		autoTagOnMark: "mp_llm_auto_tag_on_mark",
+		featureHighlightFusion: "mp_llm_feat_highlight_fusion",
+		vibeTags: "mp_llm_vibe_tags",
+		aiDebugEnabled: "mp_llm_debug_enabled",
+		aiDebugDir: "mp_llm_debug_webdav_dir",
+		providers: "mp_llm_providers",
+		activeProviderId: "mp_llm_active_provider_id",
+		cacheEpoch: "mp_llm_cache_epoch"
+	};
+	var PEACH_SYNC_KEYS = {
+		enabled: "mp_peach_enabled",
+		base: "mp_peach_base",
+		origins: "mp_peach_origins",
+		token: "mp_peach_token",
+		strmDir: "mp_peach_strm_dir",
+		remoteScraper: "mp_peach_remote_scraper",
+		gatewayBase: "mp_peach_gateway_base",
+		gatewayToken: "mp_peach_gateway_token",
+		webdavMode: "mp_peach_webdav_mode",
+		webdavCustomDir: "mp_peach_webdav_custom_dir",
+		webdavStandaloneUrl: "mp_peach_webdav_standalone_url",
+		webdavStandaloneLanUrl: "mp_peach_webdav_standalone_lan_url",
+		webdavStandaloneUser: "mp_peach_webdav_standalone_user",
+		webdavStandalonePass: "mp_peach_webdav_standalone_pass",
+		webdavStandaloneDir: "mp_peach_webdav_standalone_dir",
+		dismissedLibAdvice: "mp_peach_dismissed_lib_advice"
+	};
+	var KNOWN_AUTOLOGIN_SITES = ["MISSAV", "JABLE"];
+	function hasAiConfig(cfg) {
+		if (!cfg || typeof cfg !== "object") return false;
+		if (cfg.enabled === true) return true;
+		if (Array.isArray(cfg.providers) && cfg.providers.some((p) => p && (p.baseUrl || p.model || Array.isArray(p.apiKeys) && p.apiKeys.length > 0))) return true;
+		if (cfg.baseUrl || cfg.model || cfg.apiKey || Array.isArray(cfg.apiKeys) && cfg.apiKeys.length > 0) return true;
+		return Array.isArray(cfg.vibeTags) && cfg.vibeTags.length > 0;
+	}
+	function hasPeachConfig(cfg) {
+		if (!cfg || typeof cfg !== "object") return false;
+		return Boolean(cfg.enabled || cfg.base || Array.isArray(cfg.origins) && cfg.origins.length > 0 || cfg.token || cfg.gatewayBase || cfg.webdavStandaloneUrl);
+	}
+	function resolveLwwChoice(lTs, rTs, localLastMod, remoteLastMod) {
+		const hasL = typeof lTs === "number" && lTs > 0;
+		const hasR = typeof rTs === "number" && rTs > 0;
+		if (!hasL && hasR) return "remote";
+		if (hasL && !hasR) return "local";
+		if (hasL && hasR) return lTs >= rTs ? "local" : "remote";
+		return (localLastMod || 0) >= (remoteLastMod || 0) ? "local" : "remote";
+	}
 	function resolveCanonicalMarkerKey(rawKey, aliasMap = null) {
 		if (!rawKey || typeof rawKey !== "string" || !rawKey.startsWith("tabs_")) return rawKey;
 		if (aliasMap && typeof aliasMap === "object" && aliasMap[rawKey]) return aliasMap[rawKey];
@@ -5569,7 +5624,7 @@
 	var SETTING_TIMESTAMPS_KEY = "mp_setting_timestamps";
 	var CURRENT_SCHEMA_VERSION = 2;
 	var MAX_TOMBSTONE_AGE = 2592e6;
-	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.125-beta.002";
+	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.125-beta.003";
 	function getOrCreateClientId() {
 		let storedId = getValue(CLIENT_ID_KEY, "");
 		if (storedId) return storedId;
@@ -5748,6 +5803,7 @@
 				updateChannel: getValue("updateChannel", "stable"),
 				telemetryEnabled: false,
 				debugMode: getValue("debugMode", false),
+				debugFilterHasNumbers: getBool("debugFilterHasNumbers", false),
 				betaMode: getValue("betaMode", false),
 				dataMode: getValue("dataMode", "local") === "shared" ? "shared" : "local",
 				hidePrivateData: getValue("hidePrivateData", false),
@@ -5763,6 +5819,7 @@
 				betaDbApiKey: getValue("betaDbApiKey", "") || "",
 				betaSingleHandMode: getValue("betaSingleHandMode", false),
 				singleHandPosition: getValue("singleHandPosition", "right") || "right",
+				subtitleDisplayMode: getValue("subtitleDisplayMode", "primary") || "primary",
 				crazyScrapeMode: getValue("crazyScrapeMode", false),
 				crazyForceRescrape: getValue("crazyForceRescrape", false)
 			};
@@ -5805,11 +5862,17 @@
 				console.warn("[SyncManager] 收集打点数据遇到异常:", e);
 			}
 			const deviceType = getDeviceType();
+			const layoutTs = Math.max(settingTimestamps.sidebarPosition || 0, settingTimestamps.sidebarHidden || 0, settingTimestamps.singleHandPosition || 0, settingTimestamps.singleHandCollapsed || 0, settingTimestamps.betaSingleHandMode || 0);
 			const deviceLayouts = { [deviceType]: {
 				sidebarPosition: getValue("sidebarPosition", "right"),
-				sidebarHidden: getValue("sidebarHidden", false),
-				updatedAt: settingTimestamps.sidebarPosition || settingTimestamps.sidebarHidden || now
+				sidebarHidden: getBool("sidebarHidden", false),
+				singleHandPosition: getValue("singleHandPosition", "right") || "right",
+				singleHandCollapsed: getBool("singleHandCollapsed", false),
+				updatedAt: layoutTs
 			} };
+			const aiConfig = this._gatherAiConfig(settingTimestamps);
+			const peachConfig = this._gatherPeachConfig(settingTimestamps);
+			const autologin = this._gatherAutologin(settingTimestamps);
 			return {
 				schemaVersion: CURRENT_SCHEMA_VERSION,
 				scriptVersion: SCRIPT_VERSION,
@@ -5824,9 +5887,119 @@
 				deviceLayouts,
 				settings,
 				settingTimestamps,
+				aiConfig,
+				peachConfig,
+				autologin,
 				markers,
 				tombstones
 			};
+		}
+		static _gatherAiConfig(settingTimestamps = {}) {
+			let rawProviders = getValue(LLM_SYNC_KEYS.providers, []);
+			if (typeof rawProviders === "string") try {
+				rawProviders = JSON.parse(rawProviders);
+			} catch (_) {
+				rawProviders = [];
+			}
+			const providers = Array.isArray(rawProviders) ? rawProviders : [];
+			let vibeTags = getValue(LLM_SYNC_KEYS.vibeTags, []);
+			if (typeof vibeTags === "string") try {
+				vibeTags = JSON.parse(vibeTags);
+			} catch (_) {
+				vibeTags = [];
+			}
+			return {
+				enabled: getBool(LLM_SYNC_KEYS.enabled, false),
+				baseUrl: String(getValue(LLM_SYNC_KEYS.baseUrl, "") || ""),
+				apiKey: String(getValue(LLM_SYNC_KEYS.apiKey, "") || ""),
+				model: String(getValue(LLM_SYNC_KEYS.model, "") || ""),
+				providers,
+				activeProviderId: String(getValue(LLM_SYNC_KEYS.activeProviderId, "") || ""),
+				timeoutMs: Number(getValue(LLM_SYNC_KEYS.timeoutMs, 6e4)) || 6e4,
+				featureCommentBrief: getBool(LLM_SYNC_KEYS.featureCommentBrief, true),
+				featureAutoTag: getBool(LLM_SYNC_KEYS.featureAutoTag, true),
+				autoTagOnMark: getBool(LLM_SYNC_KEYS.autoTagOnMark, false),
+				featureHighlightFusion: getBool(LLM_SYNC_KEYS.featureHighlightFusion, true),
+				vibeTags: Array.isArray(vibeTags) ? vibeTags : [],
+				aiDebugEnabled: getBool(LLM_SYNC_KEYS.aiDebugEnabled, false),
+				aiDebugDir: String(getValue(LLM_SYNC_KEYS.aiDebugDir, "logs/ai-debug") || "logs/ai-debug"),
+				cacheEpoch: Number(getValue(LLM_SYNC_KEYS.cacheEpoch, 0)) || 0,
+				updatedAt: Number(settingTimestamps?.aiConfig) || 0
+			};
+		}
+		static _gatherPeachConfig(settingTimestamps = {}) {
+			let origins = [];
+			try {
+				const rawOrigins = getValue(PEACH_SYNC_KEYS.origins, "[]");
+				const parsed = typeof rawOrigins === "string" ? JSON.parse(rawOrigins) : rawOrigins;
+				if (Array.isArray(parsed)) origins = parsed.filter(Boolean);
+			} catch (_) {}
+			return {
+				enabled: getBool(PEACH_SYNC_KEYS.enabled, false),
+				base: String(getValue(PEACH_SYNC_KEYS.base, "") || ""),
+				origins,
+				token: String(getValue(PEACH_SYNC_KEYS.token, "") || ""),
+				strmDir: String(getValue(PEACH_SYNC_KEYS.strmDir, "/Media/STRM/") || "/Media/STRM/"),
+				remoteScraper: String(getValue(PEACH_SYNC_KEYS.remoteScraper, "") || ""),
+				gatewayBase: String(getValue(PEACH_SYNC_KEYS.gatewayBase, "") || ""),
+				gatewayToken: String(getValue(PEACH_SYNC_KEYS.gatewayToken, "dev") || "dev"),
+				webdavMode: String(getValue(PEACH_SYNC_KEYS.webdavMode, "sync_default") || "sync_default"),
+				webdavCustomDir: String(getValue(PEACH_SYNC_KEYS.webdavCustomDir, "") || ""),
+				webdavStandaloneUrl: String(getValue(PEACH_SYNC_KEYS.webdavStandaloneUrl, "") || ""),
+				webdavStandaloneLanUrl: String(getValue(PEACH_SYNC_KEYS.webdavStandaloneLanUrl, "") || ""),
+				webdavStandaloneUser: String(getValue(PEACH_SYNC_KEYS.webdavStandaloneUser, "") || ""),
+				webdavStandalonePass: String(getValue(PEACH_SYNC_KEYS.webdavStandalonePass, "") || ""),
+				webdavStandaloneDir: String(getValue(PEACH_SYNC_KEYS.webdavStandaloneDir, "/Media/STRM/") || "/Media/STRM/"),
+				dismissedLibAdvice: getBool(PEACH_SYNC_KEYS.dismissedLibAdvice, false),
+				updatedAt: Number(settingTimestamps?.peachConfig) || 0
+			};
+		}
+		static _readAutologinSite(siteKey) {
+			const emailKey = `${siteKey}_autologin_userEmail`;
+			const passwordKey = `${siteKey}_autologin_userPassword`;
+			const autoLoginKey = `${siteKey}_autologin_autoLogin`;
+			let email = "";
+			let passwordObfuscated = "";
+			let autoLogin = true;
+			if (typeof GM_getValue === "function") try {
+				email = GM_getValue(emailKey, "");
+				passwordObfuscated = GM_getValue(passwordKey, "");
+				autoLogin = GM_getValue(autoLoginKey, true);
+			} catch (_) {}
+			if (!email) {
+				email = getLocalStorage(emailKey, "");
+				passwordObfuscated = getLocalStorage(passwordKey, "");
+				autoLogin = getLocalStorage(autoLoginKey, true);
+			}
+			return {
+				email: String(email || ""),
+				passwordObfuscated: String(passwordObfuscated || ""),
+				autoLogin: Boolean(autoLogin)
+			};
+		}
+		static _gatherAutologin(settingTimestamps = {}) {
+			const sites = new Set(KNOWN_AUTOLOGIN_SITES);
+			try {
+				if (typeof GM_listValues === "function") for (const k of GM_listValues()) {
+					const m = typeof k === "string" && k.match(/^([A-Z0-9_]+)_autologin_userEmail$/);
+					if (m) sites.add(m[1]);
+				}
+				if (typeof localStorage !== "undefined") for (let i = 0; i < localStorage.length; i++) {
+					const k = localStorage.key(i);
+					const m = typeof k === "string" && k.match(/^([A-Z0-9_]+)_autologin_userEmail$/);
+					if (m) sites.add(m[1]);
+				}
+			} catch (_) {}
+			const out = {};
+			for (const siteKey of sites) {
+				const entry = this._readAutologinSite(siteKey);
+				const updatedAt = Number(settingTimestamps?.[`autologin_${siteKey}`]) || 0;
+				if (entry.email || entry.passwordObfuscated || updatedAt > 0) out[siteKey] = {
+					...entry,
+					updatedAt
+				};
+			}
+			return out;
 		}
 		static migrateBackupSchema(data) {
 			if (!data || typeof data !== "object") return null;
@@ -6000,16 +6173,129 @@
 				lastModified: now,
 				lastModifiedBy: clientId,
 				devices: mergedDevices,
-				deviceLayouts: Object.assign({}, remoteMigrated.deviceLayouts || {}, localData.deviceLayouts || {}),
+				deviceLayouts: this._mergeDeviceLayouts(localData.deviceLayouts || {}, remoteMigrated.deviceLayouts || {}, localData.lastModified, remoteMigrated.lastModified),
 				settings: mergedSettings,
 				settingTimestamps: mergedSettingTimestamps,
+				aiConfig: this._mergeAiConfig(localData.aiConfig, remoteMigrated.aiConfig, localTimestamps, remoteTimestamps, localData.lastModified, remoteMigrated.lastModified, mergedSettingTimestamps),
+				peachConfig: this._mergePeachConfig(localData.peachConfig, remoteMigrated.peachConfig, localTimestamps, remoteTimestamps, localData.lastModified, remoteMigrated.lastModified, mergedSettingTimestamps),
+				autologin: this._mergeAutologin(localData.autologin, remoteMigrated.autologin, localTimestamps, remoteTimestamps, localData.lastModified, remoteMigrated.lastModified, mergedSettingTimestamps),
 				markers: mergedMarkers,
 				tombstones: mergedTombstones
 			};
 		}
+		static _mergeDeviceLayouts(localLayouts = {}, remoteLayouts = {}, localLastMod = 0, remoteLastMod = 0) {
+			const merged = {};
+			const types = new Set([...Object.keys(remoteLayouts || {}), ...Object.keys(localLayouts || {})]);
+			for (const dtype of types) {
+				const l = localLayouts?.[dtype] || null;
+				const r = remoteLayouts?.[dtype] || null;
+				if (!l) {
+					merged[dtype] = r;
+					continue;
+				}
+				if (!r) {
+					merged[dtype] = l;
+					continue;
+				}
+				const lTs = Number(l.updatedAt) || 0;
+				const rTs = Number(r.updatedAt) || 0;
+				const winnerSide = resolveLwwChoice(lTs, rTs, localLastMod, remoteLastMod);
+				merged[dtype] = Object.assign({}, winnerSide === "local" ? r : l, winnerSide === "local" ? l : r, { updatedAt: Math.max(lTs, rTs) });
+			}
+			return merged;
+		}
+		static _mergeAiConfig(localAi, remoteAi, localTimestamps, remoteTimestamps, localLastMod, remoteLastMod, mergedTimestamps) {
+			const mergedEpoch = Math.max(Number(localAi?.cacheEpoch) || 0, Number(remoteAi?.cacheEpoch) || 0);
+			if (localTimestamps?.aiCacheEpoch || remoteTimestamps?.aiCacheEpoch) mergedTimestamps.aiCacheEpoch = Math.max(Number(localTimestamps?.aiCacheEpoch) || 0, Number(remoteTimestamps?.aiCacheEpoch) || 0);
+			if (!localAi && !remoteAi) return void 0;
+			const lTs = Number(localAi?.updatedAt) || Number(localTimestamps?.aiConfig) || 0;
+			const rTs = Number(remoteAi?.updatedAt) || Number(remoteTimestamps?.aiConfig) || 0;
+			const localHas = hasAiConfig(localAi);
+			const remoteHas = hasAiConfig(remoteAi);
+			let chosenSide;
+			if (localHas && !remoteHas && !(rTs > lTs && rTs > 0)) chosenSide = "local";
+			else if (remoteHas && !localHas && !(lTs > rTs && lTs > 0)) chosenSide = "remote";
+			else chosenSide = resolveLwwChoice(lTs, rTs, localLastMod, remoteLastMod);
+			const primary = chosenSide === "local" ? localAi || remoteAi : remoteAi || localAi;
+			const secondary = chosenSide === "local" ? remoteAi : localAi;
+			const chosenTs = chosenSide === "local" ? lTs : rTs;
+			if (chosenTs > 0) mergedTimestamps.aiConfig = chosenTs;
+			let mergedProviders = Array.isArray(primary.providers) ? primary.providers.map((p) => ({ ...p })) : [];
+			if (Array.isArray(secondary?.providers) && chosenTs === 0) {
+				const byId = new Map(mergedProviders.map((p) => [p.id, p]));
+				for (const sp of secondary.providers) {
+					if (!sp?.id) continue;
+					const existing = byId.get(sp.id);
+					if (!existing) mergedProviders.push({ ...sp });
+					else if ((!existing.apiKeys || existing.apiKeys.length === 0) && Array.isArray(sp.apiKeys) && sp.apiKeys.length > 0) {
+						existing.apiKeys = [...sp.apiKeys];
+						existing.apiKey = sp.apiKeys[0] || existing.apiKey || "";
+					}
+				}
+			}
+			return {
+				...primary,
+				providers: mergedProviders,
+				cacheEpoch: mergedEpoch,
+				updatedAt: chosenTs
+			};
+		}
+		static _mergePeachConfig(localPeach, remotePeach, localTimestamps, remoteTimestamps, localLastMod, remoteLastMod, mergedTimestamps) {
+			if (!localPeach && !remotePeach) return void 0;
+			const lTs = Number(localPeach?.updatedAt) || Number(localTimestamps?.peachConfig) || 0;
+			const rTs = Number(remotePeach?.updatedAt) || Number(remoteTimestamps?.peachConfig) || 0;
+			const localHas = hasPeachConfig(localPeach);
+			const remoteHas = hasPeachConfig(remotePeach);
+			let chosenSide;
+			if (localHas && !remoteHas && !(rTs > lTs && rTs > 0)) chosenSide = "local";
+			else if (remoteHas && !localHas && !(lTs > rTs && lTs > 0)) chosenSide = "remote";
+			else chosenSide = resolveLwwChoice(lTs, rTs, localLastMod, remoteLastMod);
+			const primary = chosenSide === "local" ? localPeach || remotePeach : remotePeach || localPeach;
+			const secondary = chosenSide === "local" ? remotePeach : localPeach;
+			const chosenTs = chosenSide === "local" ? lTs : rTs;
+			if (chosenTs > 0) mergedTimestamps.peachConfig = chosenTs;
+			const out = {
+				...primary,
+				dismissedLibAdvice: Boolean(localPeach?.dismissedLibAdvice || remotePeach?.dismissedLibAdvice),
+				updatedAt: chosenTs
+			};
+			if (secondary && chosenTs === 0) {
+				if (!out.token && secondary.token && out.base && out.base === secondary.base) out.token = secondary.token;
+				if (!out.webdavStandalonePass && secondary.webdavStandalonePass && out.webdavStandaloneUrl && out.webdavStandaloneUrl === secondary.webdavStandaloneUrl) out.webdavStandalonePass = secondary.webdavStandalonePass;
+			}
+			return out;
+		}
+		static _mergeAutologin(localAuto = {}, remoteAuto = {}, localTimestamps = {}, remoteTimestamps = {}, localLastMod = 0, remoteLastMod = 0, mergedTimestamps = {}) {
+			const sites = new Set([...Object.keys(remoteAuto || {}), ...Object.keys(localAuto || {})]);
+			const merged = {};
+			for (const siteKey of sites) {
+				const l = localAuto?.[siteKey] || null;
+				const r = remoteAuto?.[siteKey] || null;
+				if (!l && !r) continue;
+				const tsKey = `autologin_${siteKey}`;
+				const lTs = Number(l?.updatedAt) || Number(localTimestamps?.[tsKey]) || 0;
+				const rTs = Number(r?.updatedAt) || Number(remoteTimestamps?.[tsKey]) || 0;
+				const lHas = Boolean(l?.email);
+				const rHas = Boolean(r?.email);
+				let chosenSide;
+				if (lHas && !rHas && !(rTs > lTs && rTs > 0)) chosenSide = "local";
+				else if (rHas && !lHas && !(lTs > rTs && lTs > 0)) chosenSide = "remote";
+				else chosenSide = resolveLwwChoice(lTs, rTs, localLastMod, remoteLastMod);
+				const winner = chosenSide === "local" ? l || r : r || l;
+				const chosenTs = chosenSide === "local" ? lTs : rTs;
+				if (chosenTs > 0) mergedTimestamps[tsKey] = chosenTs;
+				merged[siteKey] = {
+					...winner,
+					updatedAt: chosenTs
+				};
+			}
+			return merged;
+		}
 		static applyDataToLocal(data, playerState = null) {
 			if (!data) return;
-			const { settings, settingTimestamps, markers, deviceLayouts, tombstones } = data;
+			const { settings, settingTimestamps, markers, deviceLayouts, tombstones, aiConfig, peachConfig, autologin } = data;
+			const currentDeviceType = getDeviceType();
+			const activeDeviceLayout = deviceLayouts?.[currentDeviceType];
 			if (settings && typeof settings === "object") for (const [k, v] of Object.entries(settings)) {
 				if ((k === "betaDbEndpoint" || k === "betaDbApiKey") && !v) {
 					if (getValue(k, "")) continue;
@@ -6025,16 +6311,20 @@
 					setValue(k, v === "shared" ? "shared" : "local");
 					continue;
 				}
+				if ((k === "singleHandPosition" || k === "sidebarPosition" || k === "sidebarHidden") && activeDeviceLayout && activeDeviceLayout[k] !== void 0) continue;
 				setValue(k, v);
 			}
 			if (settingTimestamps && typeof settingTimestamps === "object") setValue(SETTING_TIMESTAMPS_KEY, settingTimestamps);
 			if (tombstones && typeof tombstones === "object") this.saveLocalTombstones(tombstones);
-			const currentDeviceType = getDeviceType();
-			if (deviceLayouts && deviceLayouts[currentDeviceType]) {
-				const layout = deviceLayouts[currentDeviceType];
-				if (layout.sidebarPosition !== void 0) setValue("sidebarPosition", layout.sidebarPosition);
-				if (layout.sidebarHidden !== void 0) setValue("sidebarHidden", layout.sidebarHidden);
+			if (activeDeviceLayout) {
+				if (activeDeviceLayout.sidebarPosition !== void 0) setValue("sidebarPosition", activeDeviceLayout.sidebarPosition);
+				if (activeDeviceLayout.sidebarHidden !== void 0) setValue("sidebarHidden", Boolean(activeDeviceLayout.sidebarHidden));
+				if (activeDeviceLayout.singleHandPosition !== void 0) setValue("singleHandPosition", activeDeviceLayout.singleHandPosition || "right");
+				if (activeDeviceLayout.singleHandCollapsed !== void 0) setValue("singleHandCollapsed", Boolean(activeDeviceLayout.singleHandCollapsed));
 			}
+			if (aiConfig && typeof aiConfig === "object") this._applyAiConfig(aiConfig);
+			if (peachConfig && typeof peachConfig === "object") this._applyPeachConfig(peachConfig);
+			if (autologin && typeof autologin === "object") this._applyAutologin(autologin);
 			if (markers && typeof markers === "object") {
 				for (const [k, v] of Object.entries(markers)) if (k.startsWith("tabs_")) {
 					if (Array.isArray(v) && v.length > 0) setValue(k, v);
@@ -6045,6 +6335,95 @@
 			try {
 				window.dispatchEvent(new CustomEvent("mp_sync_applied", { detail: { data } }));
 			} catch (_) {}
+		}
+		static _applyAiConfig(aiConfig) {
+			const localEpoch = Number(getValue(LLM_SYNC_KEYS.cacheEpoch, 0)) || 0;
+			const incomingEpoch = Number(aiConfig.cacheEpoch) || 0;
+			const nextEpoch = Math.max(localEpoch, incomingEpoch);
+			if (nextEpoch > 0) setValue(LLM_SYNC_KEYS.cacheEpoch, nextEpoch);
+			const localAi = this._gatherAiConfig();
+			const incomingHas = hasAiConfig(aiConfig);
+			const incomingTs = Number(aiConfig.updatedAt) || 0;
+			if (!incomingHas && incomingTs === 0 && hasAiConfig(localAi)) return;
+			const providers = Array.isArray(aiConfig.providers) ? aiConfig.providers : [];
+			const activeId = String(aiConfig.activeProviderId || providers[0]?.id || "").trim();
+			const active = providers.find((p) => p && p.id === activeId) || providers[0] || null;
+			const derivedBase = active ? active.baseUrl || "" : String(aiConfig.baseUrl || "");
+			const derivedModel = active ? active.model || "" : String(aiConfig.model || "");
+			const derivedKey = active ? Array.isArray(active.apiKeys) && active.apiKeys[0] || active.apiKey || "" : String(aiConfig.apiKey || "");
+			setValue(LLM_SYNC_KEYS.enabled, Boolean(aiConfig.enabled));
+			setValue(LLM_SYNC_KEYS.providers, providers);
+			setValue(LLM_SYNC_KEYS.activeProviderId, activeId);
+			setValue(LLM_SYNC_KEYS.baseUrl, derivedBase);
+			setValue(LLM_SYNC_KEYS.model, derivedModel);
+			setValue(LLM_SYNC_KEYS.apiKey, derivedKey);
+			if (aiConfig.timeoutMs !== void 0) setValue(LLM_SYNC_KEYS.timeoutMs, Number(aiConfig.timeoutMs) || 6e4);
+			if (aiConfig.featureCommentBrief !== void 0) setValue(LLM_SYNC_KEYS.featureCommentBrief, Boolean(aiConfig.featureCommentBrief));
+			if (aiConfig.featureAutoTag !== void 0) setValue(LLM_SYNC_KEYS.featureAutoTag, Boolean(aiConfig.featureAutoTag));
+			if (aiConfig.autoTagOnMark !== void 0) setValue(LLM_SYNC_KEYS.autoTagOnMark, Boolean(aiConfig.autoTagOnMark));
+			if (aiConfig.featureHighlightFusion !== void 0) setValue(LLM_SYNC_KEYS.featureHighlightFusion, Boolean(aiConfig.featureHighlightFusion));
+			if (Array.isArray(aiConfig.vibeTags)) setValue(LLM_SYNC_KEYS.vibeTags, aiConfig.vibeTags);
+			if (aiConfig.aiDebugEnabled !== void 0) setValue(LLM_SYNC_KEYS.aiDebugEnabled, Boolean(aiConfig.aiDebugEnabled));
+			if (aiConfig.aiDebugDir !== void 0) setValue(LLM_SYNC_KEYS.aiDebugDir, String(aiConfig.aiDebugDir || "logs/ai-debug"));
+		}
+		static _applyPeachConfig(peachConfig) {
+			const localPeach = this._gatherPeachConfig();
+			const incomingHas = hasPeachConfig(peachConfig);
+			const incomingTs = Number(peachConfig.updatedAt) || 0;
+			if (!incomingHas && incomingTs === 0 && hasPeachConfig(localPeach)) return;
+			const standaloneEndpointChanged = localPeach.webdavStandaloneUrl !== String(peachConfig.webdavStandaloneUrl || "") || localPeach.webdavStandaloneLanUrl !== String(peachConfig.webdavStandaloneLanUrl || "") || localPeach.webdavStandaloneUser !== String(peachConfig.webdavStandaloneUser || "");
+			const origins = Array.isArray(peachConfig.origins) ? peachConfig.origins.filter(Boolean) : [];
+			setValue(PEACH_SYNC_KEYS.enabled, Boolean(peachConfig.enabled));
+			setValue(PEACH_SYNC_KEYS.base, String(peachConfig.base || ""));
+			setValue(PEACH_SYNC_KEYS.origins, JSON.stringify(origins));
+			setValue(PEACH_SYNC_KEYS.token, String(peachConfig.token || ""));
+			if (peachConfig.strmDir !== void 0) setValue(PEACH_SYNC_KEYS.strmDir, String(peachConfig.strmDir || "/Media/STRM/"));
+			if (peachConfig.remoteScraper !== void 0) setValue(PEACH_SYNC_KEYS.remoteScraper, String(peachConfig.remoteScraper || ""));
+			if (peachConfig.gatewayBase !== void 0) setValue(PEACH_SYNC_KEYS.gatewayBase, String(peachConfig.gatewayBase || ""));
+			if (peachConfig.gatewayToken !== void 0) setValue(PEACH_SYNC_KEYS.gatewayToken, String(peachConfig.gatewayToken || "dev"));
+			if (peachConfig.webdavMode !== void 0) setValue(PEACH_SYNC_KEYS.webdavMode, String(peachConfig.webdavMode || "sync_default"));
+			if (peachConfig.webdavCustomDir !== void 0) setValue(PEACH_SYNC_KEYS.webdavCustomDir, String(peachConfig.webdavCustomDir || ""));
+			if (peachConfig.webdavStandaloneUrl !== void 0) setValue(PEACH_SYNC_KEYS.webdavStandaloneUrl, String(peachConfig.webdavStandaloneUrl || ""));
+			if (peachConfig.webdavStandaloneLanUrl !== void 0) setValue(PEACH_SYNC_KEYS.webdavStandaloneLanUrl, String(peachConfig.webdavStandaloneLanUrl || ""));
+			if (peachConfig.webdavStandaloneUser !== void 0) setValue(PEACH_SYNC_KEYS.webdavStandaloneUser, String(peachConfig.webdavStandaloneUser || ""));
+			if (peachConfig.webdavStandalonePass !== void 0) setValue(PEACH_SYNC_KEYS.webdavStandalonePass, String(peachConfig.webdavStandalonePass || ""));
+			if (peachConfig.webdavStandaloneDir !== void 0) setValue(PEACH_SYNC_KEYS.webdavStandaloneDir, String(peachConfig.webdavStandaloneDir || "/Media/STRM/"));
+			if (peachConfig.dismissedLibAdvice !== void 0) setValue(PEACH_SYNC_KEYS.dismissedLibAdvice, Boolean(localPeach.dismissedLibAdvice || peachConfig.dismissedLibAdvice));
+			if (standaloneEndpointChanged) WebDavClient.clearEndpointLease();
+		}
+		static _applyAutologin(autologin) {
+			for (const [siteKey, entry] of Object.entries(autologin)) {
+				if (!siteKey || !entry || typeof entry !== "object") continue;
+				const emailKey = `${siteKey}_autologin_userEmail`;
+				const passwordKey = `${siteKey}_autologin_userPassword`;
+				const autoLoginKey = `${siteKey}_autologin_autoLogin`;
+				if (entry.email) {
+					const email = String(entry.email);
+					const pass = String(entry.passwordObfuscated || "");
+					const auto = Boolean(entry.autoLogin);
+					if (typeof GM_setValue === "function") try {
+						GM_setValue(emailKey, email);
+						GM_setValue(passwordKey, pass);
+						GM_setValue(autoLoginKey, auto);
+					} catch (_) {}
+					setLocalStorage(emailKey, email);
+					setLocalStorage(passwordKey, pass);
+					setLocalStorage(autoLoginKey, auto);
+				} else if (Number(entry.updatedAt) > 0 && !entry.email) {
+					if (typeof GM_deleteValue === "function") try {
+						GM_deleteValue(emailKey);
+						GM_deleteValue(passwordKey);
+						GM_deleteValue(autoLoginKey);
+					} catch (_) {}
+					try {
+						if (typeof localStorage !== "undefined") {
+							localStorage.removeItem(emailKey);
+							localStorage.removeItem(passwordKey);
+							localStorage.removeItem(autoLoginKey);
+						}
+					} catch (_) {}
+				}
+			}
 		}
 		static async executeSync(options) {
 			const { mode = "merge", config = this.getWebDavConfig(), playerState = null } = options;
@@ -6104,6 +6483,7 @@
 			};
 		}
 		static triggerAutoSync(playerState = null, reason = "startup") {
+			if (typeof window === "undefined" || typeof document === "undefined" || typeof window.addEventListener !== "function") return;
 			const config = this.getWebDavConfig();
 			if (!WebDavClient.hasValidEndpoint(config) || config.autoSync === false) return;
 			this.startPeriodicSync(playerState);
@@ -6126,7 +6506,7 @@
 					} finally {
 						this._isAutoSyncing = false;
 					}
-				}, 1e3);
+				}, 1e3)?.unref?.();
 				return;
 			}
 			if (reason === "startup") {
@@ -6144,7 +6524,7 @@
 					} finally {
 						this._isAutoSyncing = false;
 					}
-				}, 1500);
+				}, 1500)?.unref?.();
 				return;
 			}
 			if (reason === "change") {
@@ -6164,9 +6544,11 @@
 						this._isAutoSyncing = false;
 					}
 				}, 3e3);
+				this._autoSyncDebounceTimer?.unref?.();
 			}
 		}
 		static startPeriodicSync(playerState = null) {
+			if (typeof window === "undefined" || typeof document === "undefined" || typeof window.addEventListener !== "function") return;
 			if (this._periodicTimer) return;
 			this._periodicTimer = setInterval(async () => {
 				const config = this.getWebDavConfig();
@@ -6188,6 +6570,7 @@
 					this._isAutoSyncing = false;
 				}
 			}, 25e3);
+			this._periodicTimer?.unref?.();
 		}
 	};
 	var PEACH_KEY_BASE = "mp_peach_base";
@@ -6260,25 +6643,37 @@
 			if (activeBase && !pool.includes(activeBase)) pool.unshift(activeBase);
 			return Array.from(new Set(pool));
 		}
-		static addOrigin(rawUrl) {
+		static addOrigin(rawUrl, { skipSync = false } = {}) {
 			const clean = this.sanitizeBaseUrl(rawUrl);
 			if (!clean) return;
 			const currentPool = this.getOrigins().filter((u) => u !== clean);
 			currentPool.unshift(clean);
 			const limited = currentPool.slice(0, 8);
 			setValue(PEACH_KEY_ORIGINS, JSON.stringify(limited));
+			if (!skipSync) try {
+				SyncManager.recordSettingUpdate("peachConfig");
+				SyncManager.triggerAutoSync(null, "change");
+			} catch (_) {}
 		}
 		static setActiveBase(rawUrl) {
 			const clean = this.sanitizeBaseUrl(rawUrl);
 			if (clean) {
 				setValue(PEACH_KEY_BASE, clean);
-				this.addOrigin(clean);
+				this.addOrigin(clean, { skipSync: true });
+				try {
+					SyncManager.recordSettingUpdate("peachConfig");
+					SyncManager.triggerAutoSync(null, "change");
+				} catch (_) {}
 			}
 		}
 		static clearBase() {
 			setValue(PEACH_KEY_BASE, "");
 			setValue(PEACH_KEY_ORIGINS, "[]");
 			setValue(PEACH_KEY_TOKEN, "");
+			try {
+				SyncManager.recordSettingUpdate("peachConfig");
+				SyncManager.triggerAutoSync(null, "change");
+			} catch (_) {}
 		}
 		static removeOrigin(rawUrl) {
 			const clean = this.sanitizeBaseUrl(rawUrl);
@@ -6286,6 +6681,10 @@
 			const origins = this.getOrigins().filter((u) => u !== clean);
 			setValue(PEACH_KEY_ORIGINS, JSON.stringify(origins));
 			if (getValue("mp_peach_base", "") === clean) setValue(PEACH_KEY_BASE, origins[0] || "");
+			try {
+				SyncManager.recordSettingUpdate("peachConfig");
+				SyncManager.triggerAutoSync(null, "change");
+			} catch (_) {}
 		}
 		static getConfig() {
 			const base = getValue(PEACH_KEY_BASE, "");
@@ -6325,7 +6724,7 @@
 			if (typeof base === "string") {
 				const clean = this.sanitizeBaseUrl(base);
 				setValue(PEACH_KEY_BASE, clean);
-				if (clean) this.addOrigin(clean);
+				if (clean) this.addOrigin(clean, { skipSync: true });
 			}
 			if (typeof token === "string") setValue(PEACH_KEY_TOKEN, token.trim());
 			if (typeof remoteScraper === "string") setValue(PEACH_KEY_REMOTE_SCRAPER$1, remoteScraper.trim());
@@ -6369,6 +6768,10 @@
 				setValue(PEACH_KEY_WEBDAV_STANDALONE_DIR, normalized);
 			}
 			if (typeof enabled === "boolean") setValue(PEACH_KEY_ENABLED, enabled);
+			try {
+				SyncManager.recordSettingUpdate("peachConfig");
+				SyncManager.triggerAutoSync(null, "change");
+			} catch (_) {}
 		}
 		static buildGatewayPlayUrl(avcode) {
 			if (!avcode) return "";
@@ -6999,6 +7402,10 @@
 			const primaryBtn = card.querySelector(".tm-peach-advisor-btn-primary");
 			const doDismiss = () => {
 				setValue(PEACH_KEY_DISMISSED_LIB_ADVICE, true);
+				try {
+					SyncManager.recordSettingUpdate("peachConfig");
+					SyncManager.triggerAutoSync(null, "change");
+				} catch (_) {}
 				card.remove();
 			};
 			closeBtn.addEventListener("click", doDismiss);
@@ -7407,6 +7814,13 @@
 			const avcode = this.playerCore?.getVideoCode?.() || this.controlManager?.commentPanel?.videoCode || getVideoCodeFromUrl(this.targetVideo) || "";
 			if (avcode) setTimeout(() => this.checkPeachStatus(avcode), 1e3);
 			this.updatePeachButtonVisibility();
+			if (!this._onSyncApplied) {
+				this._onSyncApplied = () => {
+					this.updatePeachButtonVisibility();
+					this.controlManager?.commentPanel?.refreshAiBriefVisibility?.();
+				};
+				window.addEventListener("mp_sync_applied", this._onSyncApplied);
+			}
 		}
 		updatePeachButtonVisibility() {
 			if (!this.peachIngestBtn) return;
@@ -7727,6 +8141,10 @@
 			};
 		}
 		cleanup() {
+			if (this._onSyncApplied) {
+				window.removeEventListener("mp_sync_applied", this._onSyncApplied);
+				this._onSyncApplied = null;
+			}
 			if (this.surfaceMachine) this.surfaceMachine.cleanup();
 			if (this._cleanupLayoutSchedulers) this._cleanupLayoutSchedulers();
 			if (this.viewportKeyboardAdapter) {
@@ -9111,7 +9529,7 @@
 				aiDebugDir: sanitizeDebugDir(getValue(LLM_KEY_AI_DEBUG_WEBDAV_DIR, DEFAULT_AI_DEBUG_DIR))
 			};
 		}
-		static saveConfig(patch = {}) {
+		static saveConfig(patch = {}, { silentSync = false } = {}) {
 			const prev = this.getConfig();
 			const next = {
 				...prev,
@@ -9195,6 +9613,10 @@
 				[LLM_KEY_PROVIDERS, next.providers],
 				[LLM_KEY_ACTIVE_PROVIDER_ID, next.activeProviderId]
 			]) setValue(storageKey, val);
+			if (!silentSync) try {
+				SyncManager.recordSettingUpdate("aiConfig");
+				SyncManager.triggerAutoSync(null, "change");
+			} catch (_) {}
 			return next;
 		}
 		static getRotationPool(cfg = null) {
@@ -9574,6 +9996,10 @@
 			const prevEpoch = this.getCacheEpoch();
 			const epoch = Math.max(Date.now(), prevEpoch + 1);
 			setValue(LLM_KEY_CACHE_EPOCH, epoch);
+			try {
+				SyncManager.recordSettingUpdate("aiCacheEpoch");
+				SyncManager.triggerAutoSync(null, "change");
+			} catch (_) {}
 			return {
 				clearedLocal,
 				epoch
@@ -16629,7 +17055,7 @@
 						email = legacyEmail;
 						passwordObfuscated = getLocalStorage("autologin_userPassword", "");
 						autoLogin = getLocalStorage("autologin_autoLogin", true);
-						this.save(siteKey, email, xorDeobfuscate(passwordObfuscated), autoLogin);
+						this.save(siteKey, email, xorDeobfuscate(passwordObfuscated), autoLogin, false);
 					}
 				}
 			}
@@ -16638,7 +17064,7 @@
 				password = xorDeobfuscate(passwordObfuscated);
 				if (!passwordObfuscated.startsWith(OBFUSCATION_PREFIX) && email) {
 					console.log(`[CredentialManager] 监测到站点 [${siteKey}] 使用旧版明文凭据，正在自动加密升级存储...`);
-					this.save(siteKey, email, password, autoLogin);
+					this.save(siteKey, email, password, autoLogin, false);
 				}
 			}
 			return {
@@ -16647,7 +17073,7 @@
 				autoLogin: !!autoLogin
 			};
 		}
-		static save(siteKey, email, password, autoLogin) {
+		static save(siteKey, email, password, autoLogin, recordSync = true) {
 			if (!siteKey) return;
 			const prefix = siteKey;
 			const emailKey = `${prefix}_autologin_userEmail`;
@@ -16664,8 +17090,12 @@
 			setLocalStorage(emailKey, email);
 			setLocalStorage(passwordKey, passwordObfuscated);
 			setLocalStorage(autoLoginKey, autoLogin);
+			if (recordSync) try {
+				SyncManager.recordSettingUpdate(`autologin_${siteKey}`);
+				SyncManager.triggerAutoSync(null, "change");
+			} catch (_) {}
 		}
-		static clear(siteKey) {
+		static clear(siteKey, recordSync = true) {
 			if (!siteKey) return;
 			const prefix = siteKey;
 			const emailKey = `${prefix}_autologin_userEmail`;
@@ -16685,6 +17115,10 @@
 			} catch (e) {
 				console.debug(`[CredentialManager] 清除 LocalStorage 失败:`, e);
 			}
+			if (recordSync) try {
+				SyncManager.recordSettingUpdate(`autologin_${siteKey}`);
+				SyncManager.triggerAutoSync(null, "change");
+			} catch (_) {}
 		}
 	};
 	init_domains();
@@ -19634,7 +20068,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.125-beta.002";
+		return "5.7.125-beta.003";
 	}
 	function compareVersions(v1, v2) {
 		if (!v1 && !v2) return 0;
@@ -24266,8 +24700,8 @@
 				},
 				onModeChange: (newMode) => {
 					this.getPlayMode();
-					if (playerState?.settings) playerState.settings.betaPlayMode = newMode;
-					setValue("betaPlayMode", newMode);
+					if (playerState?.updateSetting) playerState.updateSetting("betaPlayMode", newMode);
+					else setValue("betaPlayMode", newMode);
 					if (newMode === "normal") {
 						if (this._isCapsuleLoopPlaying) this.stopCapsulePlayback(false);
 					} else if (newMode === "preview" || newMode === "climax") {
@@ -24602,6 +25036,11 @@
 			this.createGutter();
 			this._bindEvents();
 			this.updateState();
+			this._onSyncApplied = () => {
+				this.isCollapsed = Boolean(getValue("singleHandCollapsed", false));
+				this.updateState();
+			};
+			window.addEventListener("mp_sync_applied", this._onSyncApplied);
 		}
 		createGutter() {
 			if (this.gutterElement) return;
@@ -24620,6 +25059,8 @@
 				playTapSound();
 				this.isCollapsed = true;
 				setValue("singleHandCollapsed", true);
+				SyncManager.recordSettingUpdate("singleHandCollapsed");
+				SyncManager.triggerAutoSync(this.playerState || this.playerCore?.options?.playerState, "change");
 				this.updateState();
 				Toast$1(__$1("restoredFullWidth") || "已还原为全宽模式", 1200, "info");
 			});
@@ -24765,12 +25206,16 @@
 					this.handPosition = "left";
 					this.isCollapsed = false;
 					setValue("singleHandCollapsed", false);
+					SyncManager.recordSettingUpdate("singleHandCollapsed");
+					SyncManager.triggerAutoSync(this.playerState || this.playerCore?.options?.playerState, "change");
 					this.updateState();
 					Toast$1(__$1("switchedToLeftHand") || "已切换至左手模式", 1200, "info");
 				} else {
 					this.handPosition = "right";
 					this.isCollapsed = false;
 					setValue("singleHandCollapsed", false);
+					SyncManager.recordSettingUpdate("singleHandCollapsed");
+					SyncManager.triggerAutoSync(this.playerState || this.playerCore?.options?.playerState, "change");
 					this.updateState();
 					Toast$1(__$1("switchedToRightHand") || "已切换至右手模式", 1200, "info");
 				}
@@ -24840,6 +25285,10 @@
 			this._syncHeight();
 		}
 		destroy() {
+			if (this._onSyncApplied) {
+				window.removeEventListener("mp_sync_applied", this._onSyncApplied);
+				this._onSyncApplied = null;
+			}
 			if (this._resizeHandler) {
 				window.removeEventListener("resize", this._resizeHandler);
 				window.removeEventListener("orientationchange", this._resizeHandler);
@@ -29255,6 +29704,7 @@
 			this.saveSettings();
 			try {
 				SyncManager.recordSettingUpdate(key);
+				SyncManager.triggerAutoSync(this, "change");
 			} catch (_) {}
 		}
 	};
@@ -35361,7 +35811,7 @@
 			modelField.element,
 			keyFieldWrap,
 			poolWrap,
-			el("div", "mp-s2-meta-line", "密钥仅存本机，不同步至云端；多 Key 与已启用提供商自动轮询"),
+			el("div", "mp-s2-meta-line", "配置与密钥随 WebDAV 多端同步；多 Key 与已启用提供商自动轮询"),
 			actionsRow,
 			statusBox,
 			featuresBox,
@@ -36410,6 +36860,7 @@
 			this.overlayClickHandler = null;
 			this._sections = null;
 			this._gestureCleanup = null;
+			this._syncAppliedHandler = null;
 		}
 		setPanel(panelEl) {
 			this.panel = panelEl;
@@ -36418,6 +36869,16 @@
 					stopMove: true,
 					stopWheel: true
 				});
+				if (!this._syncAppliedHandler && typeof window !== "undefined") {
+					this._syncAppliedHandler = () => {
+						if (!this.isVisible || !this.panel) return;
+						const activeEl = this.panel.getRootNode?.()?.activeElement || document.activeElement;
+						if (activeEl && this.panel.contains(activeEl) && /^(INPUT|TEXTAREA|SELECT)$/i.test(activeEl.tagName)) return;
+						this.sm?.syncState?.();
+						this.render();
+					};
+					window.addEventListener("mp_sync_applied", this._syncAppliedHandler);
+				}
 				if (LlmService.isAiDebugEnabled()) setTimeout(() => {
 					if (this.panel && LlmService.isAiDebugEnabled()) BatchTestFloatModal.open({
 						settingsManager: this.sm,
@@ -36631,6 +37092,10 @@
 		cleanup() {
 			this.close();
 			BatchTestFloatModal.destroyActive();
+			if (this._syncAppliedHandler && typeof window !== "undefined") {
+				window.removeEventListener("mp_sync_applied", this._syncAppliedHandler);
+				this._syncAppliedHandler = null;
+			}
 			if (this._gestureCleanup) {
 				this._gestureCleanup();
 				this._gestureCleanup = null;

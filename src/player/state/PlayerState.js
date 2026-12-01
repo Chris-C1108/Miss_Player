@@ -308,6 +308,7 @@ export class PlayerState {
         this.saveSettings();
         try {
             SyncManager.recordSettingUpdate(key);
+            SyncManager.triggerAutoSync(this, 'change');
         } catch (_) {}
     }
 } 

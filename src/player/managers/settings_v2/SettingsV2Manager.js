@@ -24,12 +24,25 @@ export class SettingsV2Manager {
         this.overlayClickHandler = null;
         this._sections = null;
         this._gestureCleanup = null;
+        this._syncAppliedHandler = null;
     }
 
     setPanel(panelEl) {
         this.panel = panelEl;
         if (panelEl) {
             UISurfaceMachine.bindOverlayGuard(panelEl, { stopMove: true, stopWheel: true });
+            if (!this._syncAppliedHandler && typeof window !== 'undefined') {
+                this._syncAppliedHandler = () => {
+                    if (!this.isVisible || !this.panel) return;
+                    const activeEl = this.panel.getRootNode?.()?.activeElement || document.activeElement;
+                    if (activeEl && this.panel.contains(activeEl) && /^(INPUT|TEXTAREA|SELECT)$/i.test(activeEl.tagName)) {
+                        return;
+                    }
+                    this.sm?.syncState?.();
+                    this.render();
+                };
+                window.addEventListener('mp_sync_applied', this._syncAppliedHandler);
+            }
             if (LlmService.isAiDebugEnabled()) {
                 setTimeout(() => {
                     if (this.panel && LlmService.isAiDebugEnabled()) {
@@ -286,6 +299,10 @@ export class SettingsV2Manager {
     cleanup() {
         this.close();
         BatchTestFloatModal.destroyActive();
+        if (this._syncAppliedHandler && typeof window !== 'undefined') {
+            window.removeEventListener('mp_sync_applied', this._syncAppliedHandler);
+            this._syncAppliedHandler = null;
+        }
         if (this._gestureCleanup) {
             this._gestureCleanup();
             this._gestureCleanup = null;

@@ -12,6 +12,7 @@
  */
 
 import { PeachService, PEACH_KEY_DISMISSED_LIB_ADVICE } from '../../services/PeachService.js';
+import { SyncManager } from '../../sync/SyncManager.js';
 import { fetchWithTransport } from '../../utils/http.js';
 import { getValue, setValue } from '../../utils/storage.js';
 import { Toast } from '../../utils/index.js';
@@ -310,6 +311,10 @@ export class PeachWebBridge {
 
         const doDismiss = () => {
             setValue(PEACH_KEY_DISMISSED_LIB_ADVICE, true);
+            try {
+                SyncManager.recordSettingUpdate('peachConfig');
+                SyncManager.triggerAutoSync(null, 'change');
+            } catch (_) {}
             card.remove();
         };
 

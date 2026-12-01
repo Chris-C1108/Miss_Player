@@ -13,6 +13,10 @@ globalThis.localStorage = {
 
 import { PlayerState } from '../src/player/state/PlayerState.js';
 import { SyncManager } from '../src/sync/SyncManager.js';
+import { LlmService, LlmCache } from '../src/services/LlmService.js';
+import { PeachService, PEACH_WEBDAV_MODE_STANDALONE } from '../src/services/PeachService.js';
+import { CredentialManager } from '../src/autologin/CredentialManager.js';
+import { setValue, getValue, getBool } from '../src/utils/storage.js';
 
 console.log('🧪 开始执行设置菜单防丢失与固定插槽顺序单元测试...');
 
@@ -199,4 +203,128 @@ console.log('✅ 5. dataMode / hidePrivateData 多设备 WebDAV 同步与防默�
 }
 console.log('✅ 6. S2AdvancedSection 分段器左关右开顺序校验通过');
 
-console.log('\n🎉 全部 6 项设置菜单防丢失、多设备同步与固定插槽测试 100% 通过！\n');
+// 7. 验证 Tier 1 + Tier 2 全量配置同步：subtitleDisplayMode / deviceLayouts / AI / Peach / Autologin & Tier 3 不同步
+{
+    storageStore.clear();
+    const psTier = new PlayerState();
+    psTier.updateSetting('subtitleDisplayMode', 'bilingual');
+    psTier.updateSetting('singleHandPosition', 'left');
+    setValue('singleHandCollapsed', true);
+    SyncManager.recordSettingUpdate('singleHandCollapsed');
+
+    // Tier 1 + 2: AI 配置与多 Key / 性癖标签 / 缓存纪元
+    LlmService.saveConfig({
+        enabled: true,
+        activeProviderId: 'gemini',
+        providers: [{
+            id: 'gemini',
+            presetId: 'gemini',
+            name: 'Gemini',
+            baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+            model: 'gemini-2.5-flash',
+            apiKeys: ['sk-key-1', 'sk-key-2'],
+            enabled: true
+        }],
+        featureCommentBrief: true,
+        featureAutoTag: true,
+        autoTagOnMark: true,
+        vibeTags: ['足控丝袜', '剧情对白']
+    });
+    setValue('mp_llm_cache_epoch', 123456789);
+
+    // Tier 1 + 2: Peach 与流网关配置
+    PeachService.saveConfig({
+        enabled: true,
+        base: 'https://peach.example.com',
+        token: 'peach_secret_tok',
+        gatewayBase: 'https://gw.example.com',
+        gatewayToken: 'gw_secret_tok',
+        webdavMode: PEACH_WEBDAV_MODE_STANDALONE,
+        webdavStandaloneUrl: 'https://nas.example.com/dav',
+        webdavStandaloneUser: 'nasuser',
+        webdavStandalonePass: 'naspass',
+        webdavStandaloneDir: '/STRM/'
+    });
+
+    // Tier 2: 站点自动登录凭据
+    CredentialManager.save('MISSAV', 'user@example.com', 'myPass!123', true);
+
+    // Tier 3 (不应纳入主同步包)
+    setValue('mp_ai_batch_test_codes', 'SSIS-001\nMIDV-207');
+    setValue('mp_comment_draft_ssis-001', 'draft comment');
+
+    const gathered = SyncManager.gatherLocalData(psTier);
+    assert.strictEqual(gathered.settings.subtitleDisplayMode, 'bilingual', 'gatherLocalData 必须收集 subtitleDisplayMode');
+    assert.ok(gathered.deviceLayouts.desktop, 'gatherLocalData 必须包含当前设备形态 layout');
+    assert.strictEqual(gathered.deviceLayouts.desktop.singleHandPosition, 'left');
+    assert.strictEqual(gathered.deviceLayouts.desktop.singleHandCollapsed, true);
+    assert.strictEqual(gathered.aiConfig.enabled, true);
+    assert.deepStrictEqual(gathered.aiConfig.providers[0].apiKeys, ['sk-key-1', 'sk-key-2']);
+    assert.deepStrictEqual(gathered.aiConfig.vibeTags, ['足控丝袜', '剧情对白']);
+    assert.strictEqual(gathered.aiConfig.cacheEpoch, 123456789);
+    assert.strictEqual(gathered.peachConfig.token, 'peach_secret_tok');
+    assert.strictEqual(gathered.peachConfig.gatewayBase, 'https://gw.example.com');
+    assert.strictEqual(gathered.peachConfig.gatewayToken, 'gw_secret_tok');
+    assert.strictEqual(gathered.peachConfig.webdavStandalonePass, 'naspass');
+    assert.strictEqual(gathered.autologin.MISSAV.email, 'user@example.com');
+    assert.ok(gathered.autologin.MISSAV.passwordObfuscated.startsWith('_mp_obf_:'), 'autologin 密码应保持混淆形态同步');
+    assert.strictEqual(gathered.batchTestCodes, undefined, 'Tier 3 批量实测番号不应同步');
+    assert.strictEqual(gathered.commentDrafts, undefined, 'Tier 3 评论草稿不应同步');
+
+    // 验证空设备冷启动合并并落盘恢复全部 Tier 1 + Tier 2 配置
+    storageStore.clear();
+    const freshLocal = SyncManager.gatherLocalData(new PlayerState());
+    const mergedRemoteWins = SyncManager.mergeData(freshLocal, gathered, 'client-fresh');
+    assert.strictEqual(mergedRemoteWins.aiConfig.enabled, true, '空设备应接收远端 AI 配置');
+    assert.deepStrictEqual(mergedRemoteWins.aiConfig.providers[0].apiKeys, ['sk-key-1', 'sk-key-2']);
+    assert.strictEqual(mergedRemoteWins.peachConfig.gatewayToken, 'gw_secret_tok');
+    assert.strictEqual(mergedRemoteWins.autologin.MISSAV.email, 'user@example.com');
+
+    SyncManager.applyDataToLocal(mergedRemoteWins);
+    const restoredAi = LlmService.getConfig();
+    assert.strictEqual(restoredAi.enabled, true);
+    assert.deepStrictEqual(restoredAi.apiKeys, ['sk-key-1', 'sk-key-2']);
+    assert.deepStrictEqual(restoredAi.vibeTags, ['足控丝袜', '剧情对白']);
+    assert.strictEqual(LlmCache.getCacheEpoch(), 123456789);
+
+    const restoredPeach = PeachService.getConfig();
+    assert.strictEqual(restoredPeach.enabled, true);
+    assert.strictEqual(restoredPeach.base, 'https://peach.example.com');
+    assert.strictEqual(restoredPeach.token, 'peach_secret_tok');
+    assert.strictEqual(restoredPeach.gatewayBase, 'https://gw.example.com');
+    assert.strictEqual(restoredPeach.gatewayToken, 'gw_secret_tok');
+    assert.strictEqual(restoredPeach.webdavStandalonePass, 'naspass');
+
+    const restoredCred = CredentialManager.get('MISSAV');
+    assert.strictEqual(restoredCred.email, 'user@example.com');
+    assert.strictEqual(restoredCred.password, 'myPass!123');
+    assert.strictEqual(restoredCred.autoLogin, true);
+
+    assert.strictEqual(getValue('singleHandPosition'), 'left');
+    assert.strictEqual(getBool('singleHandCollapsed', false), true);
+    assert.strictEqual(getValue('subtitleDisplayMode'), 'bilingual');
+
+    // 验证已配置设备遇到老版本空白备份时触发防抹杀保护
+    const legacyEmptyRemote = {
+        schemaVersion: 2,
+        lastModified: Date.now() + 999999,
+        settings: {},
+        settingTimestamps: {},
+        tombstones: { markers: {}, customSeekSteps: {}, videos: {} }
+    };
+    const mergedAntiWipe = SyncManager.mergeData(SyncManager.gatherLocalData(), legacyEmptyRemote, 'client-1');
+    assert.strictEqual(mergedAntiWipe.aiConfig.enabled, true, '老旧空备份不得抹杀本地 AI 配置');
+    assert.strictEqual(mergedAntiWipe.peachConfig.token, 'peach_secret_tok', '老旧空备份不得抹杀本地 Peach Token');
+    assert.strictEqual(mergedAntiWipe.autologin.MISSAV.email, 'user@example.com', '老旧空备份不得抹杀本地自动登录凭据');
+
+    // 验证显式清空自动登录凭据 (updatedAt > 0) 在同步落盘后同步清除
+    CredentialManager.clear('MISSAV');
+    const clearedLocal = SyncManager.gatherLocalData();
+    const mergedCleared = SyncManager.mergeData(clearedLocal, gathered, 'client-1');
+    assert.strictEqual(mergedCleared.autologin.MISSAV.email, '', '显式清空应以更新时间戳胜出');
+    SyncManager.applyDataToLocal(mergedCleared);
+    assert.strictEqual(CredentialManager.get('MISSAV').email, '', 'applyDataToLocal 应同步清除已删除的凭据');
+}
+console.log('✅ 7. Tier 1 & Tier 2 (AI/Peach/网关/自动登录/单手布局/双语模式) WebDAV 全生命周期同步校验通过');
+
+console.log('\n🎉 全部 7 项设置菜单防丢失、多设备同步与固定插槽测试 100% 通过！\n');

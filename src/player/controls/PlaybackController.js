@@ -88,10 +88,11 @@ export class PlaybackController {
             },
             onModeChange: (newMode) => {
                 const prevMode = this.getPlayMode();
-                if (playerState?.settings) {
-                    playerState.settings.betaPlayMode = newMode;
+                if (playerState?.updateSetting) {
+                    playerState.updateSetting('betaPlayMode', newMode);
+                } else {
+                    setValue('betaPlayMode', newMode);
                 }
-                setValue('betaPlayMode', newMode);
 
                 if (newMode === 'normal') {
                     // 切回正常模式：停止胶囊拦截，无缝原地连续播放

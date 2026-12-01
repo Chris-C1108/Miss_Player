@@ -1,6 +1,7 @@
 import { DOCK_SWITCH_LEFT, DOCK_SWITCH_RIGHT, EXPAND_FULL } from '../../constants/icons.js';
 import { __ } from '../../constants/i18n.js';
 import { Toast, playTapSound, getValue, setValue } from '../../utils/index.js';
+import { SyncManager } from '../../sync/index.js';
 
 /**
  * SingleHandManager - 竖屏单手操控模式管理器
@@ -68,6 +69,11 @@ export class SingleHandManager {
         this.createGutter();
         this._bindEvents();
         this.updateState();
+        this._onSyncApplied = () => {
+            this.isCollapsed = Boolean(getValue('singleHandCollapsed', false));
+            this.updateState();
+        };
+        window.addEventListener('mp_sync_applied', this._onSyncApplied);
     }
 
     createGutter() {
@@ -92,6 +98,8 @@ export class SingleHandManager {
             playTapSound();
             this.isCollapsed = true;
             setValue('singleHandCollapsed', true);
+            SyncManager.recordSettingUpdate('singleHandCollapsed');
+            SyncManager.triggerAutoSync(this.playerState || this.playerCore?.options?.playerState, 'change');
             this.updateState();
             Toast(__('restoredFullWidth') || '已还原为全宽模式', 1200, 'info');
         });
@@ -305,6 +313,8 @@ export class SingleHandManager {
                 this.handPosition = 'left';
                 this.isCollapsed = false;
                 setValue('singleHandCollapsed', false);
+                SyncManager.recordSettingUpdate('singleHandCollapsed');
+                SyncManager.triggerAutoSync(this.playerState || this.playerCore?.options?.playerState, 'change');
                 this.updateState();
                 Toast(__('switchedToLeftHand') || '已切换至左手模式', 1200, 'info');
             } else {
@@ -312,6 +322,8 @@ export class SingleHandManager {
                 this.handPosition = 'right';
                 this.isCollapsed = false;
                 setValue('singleHandCollapsed', false);
+                SyncManager.recordSettingUpdate('singleHandCollapsed');
+                SyncManager.triggerAutoSync(this.playerState || this.playerCore?.options?.playerState, 'change');
                 this.updateState();
                 Toast(__('switchedToRightHand') || '已切换至右手模式', 1200, 'info');
             }
@@ -429,6 +441,10 @@ export class SingleHandManager {
     }
 
     destroy() {
+        if (this._onSyncApplied) {
+            window.removeEventListener('mp_sync_applied', this._onSyncApplied);
+            this._onSyncApplied = null;
+        }
         if (this._resizeHandler) {
             window.removeEventListener('resize', this._resizeHandler);
             window.removeEventListener('orientationchange', this._resizeHandler);

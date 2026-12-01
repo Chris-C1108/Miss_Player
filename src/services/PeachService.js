@@ -126,7 +126,7 @@ export class PeachService {
      * 将新发现的 Origin 注入地址池（置顶），最多保留 8 个健康记录
      * @param {string} rawUrl 
      */
-    static addOrigin(rawUrl) {
+    static addOrigin(rawUrl, { skipSync = false } = {}) {
         const clean = this.sanitizeBaseUrl(rawUrl);
         if (!clean) return;
 
@@ -134,6 +134,12 @@ export class PeachService {
         currentPool.unshift(clean);
         const limited = currentPool.slice(0, 8);
         setValue(PEACH_KEY_ORIGINS, JSON.stringify(limited));
+        if (!skipSync) {
+            try {
+                SyncManager.recordSettingUpdate('peachConfig');
+                SyncManager.triggerAutoSync(null, 'change');
+            } catch (_) {}
+        }
     }
 
     /**
@@ -144,7 +150,11 @@ export class PeachService {
         const clean = this.sanitizeBaseUrl(rawUrl);
         if (clean) {
             setValue(PEACH_KEY_BASE, clean);
-            this.addOrigin(clean);
+            this.addOrigin(clean, { skipSync: true });
+            try {
+                SyncManager.recordSettingUpdate('peachConfig');
+                SyncManager.triggerAutoSync(null, 'change');
+            } catch (_) {}
         }
     }
 
@@ -155,6 +165,10 @@ export class PeachService {
         setValue(PEACH_KEY_BASE, '');
         setValue(PEACH_KEY_ORIGINS, '[]');
         setValue(PEACH_KEY_TOKEN, '');
+        try {
+            SyncManager.recordSettingUpdate('peachConfig');
+            SyncManager.triggerAutoSync(null, 'change');
+        } catch (_) {}
     }
 
     /**
@@ -170,6 +184,10 @@ export class PeachService {
         if (activeBase === clean) {
             setValue(PEACH_KEY_BASE, origins[0] || '');
         }
+        try {
+            SyncManager.recordSettingUpdate('peachConfig');
+            SyncManager.triggerAutoSync(null, 'change');
+        } catch (_) {}
     }
 
     /**
@@ -235,7 +253,7 @@ export class PeachService {
             const clean = this.sanitizeBaseUrl(base);
             setValue(PEACH_KEY_BASE, clean);
             if (clean) {
-                this.addOrigin(clean);
+                this.addOrigin(clean, { skipSync: true });
             }
         }
         if (typeof token === 'string') {
@@ -296,6 +314,10 @@ export class PeachService {
         if (typeof enabled === 'boolean') {
             setValue(PEACH_KEY_ENABLED, enabled);
         }
+        try {
+            SyncManager.recordSettingUpdate('peachConfig');
+            SyncManager.triggerAutoSync(null, 'change');
+        } catch (_) {}
     }
 
     /**

@@ -710,8 +710,15 @@ export class UIManager {
             setTimeout(() => this.checkPeachStatus(avcode), 1000);
         }
 
-        // 初始显隐状态同步
+        // 初始显隐状态同步 & 监听云同步完成事件即时刷新 Peach/AI 入口状态
         this.updatePeachButtonVisibility();
+        if (!this._onSyncApplied) {
+            this._onSyncApplied = () => {
+                this.updatePeachButtonVisibility();
+                this.controlManager?.commentPanel?.refreshAiBriefVisibility?.();
+            };
+            window.addEventListener('mp_sync_applied', this._onSyncApplied);
+        }
     }
 
     /**
@@ -1268,6 +1275,10 @@ export class UIManager {
      * 清理所有屏幕/大小监听器和定时器
      */
     cleanup() {
+        if (this._onSyncApplied) {
+            window.removeEventListener('mp_sync_applied', this._onSyncApplied);
+            this._onSyncApplied = null;
+        }
         if (this.surfaceMachine) {
             this.surfaceMachine.cleanup();
         }

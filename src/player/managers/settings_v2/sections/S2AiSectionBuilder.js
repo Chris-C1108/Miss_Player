@@ -501,7 +501,7 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
 
     [
         presetsWrap, rotateRow.element, baseField.element, modelField.element,
-        keyFieldWrap, poolWrap, el('div', 'mp-s2-meta-line', '密钥仅存本机，不同步至云端；多 Key 与已启用提供商自动轮询'),
+        keyFieldWrap, poolWrap, el('div', 'mp-s2-meta-line', '配置与密钥随 WebDAV 多端同步；多 Key 与已启用提供商自动轮询'),
         actionsRow, statusBox, featuresBox, aiDebugRow.element
     ].forEach((node) => form.appendChild(node));
     body.appendChild(form);
