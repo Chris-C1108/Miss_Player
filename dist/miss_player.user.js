@@ -6,7 +6,7 @@
 // @name:ja            Miss Player | シアターモード (片手プレーヤー)
 // @name:vi            Miss Player | Chế Độ Rạp Hát (Trình Phát Một Tay)
 // @namespace          loadingi.local
-// @version            5.7.124-beta.037
+// @version            5.7.124-beta.038
 // @author             Chris_C
 // @description        MissAV去广告|单手模式|MissAV自动展开详情|MissAV自动高画质|MissAV重定向支持|MissAV自动登录|定制播放器|多语言支持 支持 jable po*nhub 等通用
 // @description:en     MissAV ad-free|one-handed mode|MissAV auto-expand details|MissAV auto high quality|MissAV redirect support|MissAV auto login|custom player|multilingual support for jable po*nhub etc.
@@ -2002,7 +2002,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.124-beta.037";
+		return "5.7.124-beta.038";
 	}
 	var EventCollector = class {
 		constructor() {
@@ -5559,7 +5559,7 @@
 	var SETTING_TIMESTAMPS_KEY = "mp_setting_timestamps";
 	var CURRENT_SCHEMA_VERSION = 2;
 	var MAX_TOMBSTONE_AGE = 2592e6;
-	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.124-beta.037";
+	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.124-beta.038";
 	function getOrCreateClientId() {
 		let storedId = getValue(CLIENT_ID_KEY, "");
 		if (storedId) return storedId;
@@ -13789,8 +13789,8 @@
 		const actionVsPlainRubric = effectiveVibes.some((v) => /剧情|对白|情绪/.test(v)) ? "片头跳过与选片定位（用户勾选剧情偏好）：仅当片头确有>=30秒毫无关联的开场序言才可入 skipZones（严禁标中段与片尾）；有戏剧冲突或玩法特征的对白段保留在 highlights。" : [
 			"分类边界（宁缺毋滥，严禁靠片头预告或孤立言语挑逗提前截断）：",
 			"A. skipZones（最多 1 条，仅限片头纯剧情/非亲密铺垫区间，绝不标中段或片尾）：",
-			"   - 仅识别从片头 0s 起、持续存在实质身体接触/脱衣/抓胸/抚摸/口交等正片亲密动作之前的日常对话与职场/校园铺垫，`endSeconds` 应定在真正开始持续身体接触前；",
-			"   - 严防误截断：0~3 分钟内的片头预告、采访口播、或单句言语威胁/调情（随后仍持续数分钟日常剧情或普通对话）绝不能作为正片起点，必须延续至持续身体接触真正发生处再截止；若有观众评论明确指出正片或接触起点时间则优先对齐；若 45 秒内已持续进入实质亲密行为则直接填 []；",
+			"   - 仅识别从片头 0s 起、持续进入实质亲密互动（抓胸/摸臀/脱衣/爱抚/口交等）之前的日常对话与职场/校园铺垫，`endSeconds` 应直达持续亲密互动现场起点（无需留缓冲，想回看铺垫的用户会自行点快退）；",
+			"   - 严防误截断：0~3 分钟内的片头预告、采访口播、或单句言语威胁/调情（随后仍持续普通对话）绝不能作为正片起点，必须延续至持续亲密接触密集发生处再截止；若有观众评论指出正片起点则优先对齐；若 45 秒内已进入持续亲密行为则直接填 []；",
 			"   - 严禁标注任何中段(seconds>60)或片尾区间进 skipZones！",
 			"B. highlights（0-6 条，仅收录两类明确参考跳转点）：",
 			"   ① 评论明确提及/推荐的时间点；",
@@ -13815,7 +13815,7 @@
 				"<output_contract>",
 				"请严格按【先判断片头 skipZones → 再定位参考 highlights → 再标注 commentTags → 最后基于前三项客观总结 brief】的因果顺序输出合法 JSON（禁止 Markdown 围栏，禁止半截截断句子）：",
 				"1. highlights: 0-6条(tag用2-4字无斜杠，reason<=18字完整短句；endSeconds 默认 null，仅当评论显式给出起止时间范围或字幕有明确结束行号 endSubLine 时填写；绝禁把片头纯剧情铺垫放进 highlights);",
-				"2. skipZones: 0-1条且仅限片头(seconds 必须为 0 或 <=60，kind=\"dialogue\"，reason<=16字描述开场纯剧情铺垫且不与highlights重叠；需延展至持续身体接触/脱衣/爱抚真正开始前，勿被片头单个挑逗句或预告误截断，无明显铺垫或无字幕时填 []);",
+				"2. skipZones: 0-1条且仅限片头(seconds<=60，kind=\"dialogue\"，reason<=16字描述开场铺垫且不与highlights重叠；需直达持续亲密互动现场起点，无明显铺垫或无字幕时填 []);",
 				"3. commentTags: 最多8条(note<=12字，泛评 inferredSeconds 填 null);",
 				"4. brief: 简明观影参考，必须与上面 highlights/skipZones 一致；禁用原始秒数；warnings 只能写真实注意事项（男优/颜值/打码/开头铺垫时长等），严禁提及未在 skipZones 中出现的中段或片尾过场；",
 				"5. 语气与措辞规范：使用克制、客观、平实的笔记口吻描述参考线索，禁止使用“字幕铁证”“实锤”“绝对”“百分百”等过度肯定或夸张字眼。",
@@ -13986,6 +13986,7 @@
 					continue;
 				}
 				if (Array.isArray(effectiveCues) && effectiveCues.length > 0) {
+					const CLUSTER_GAP_SEC = 40;
 					const sustainedHits = effectiveCues.filter((c) => {
 						const cs = Number(c?.start);
 						const ce = Number(c?.end);
@@ -13997,14 +13998,14 @@
 						if (!isIntimateOrContactCue(cueText)) return false;
 						const hasFollowupInWindow = effectiveCues.some((c2) => {
 							const s2 = Number(c2?.start);
-							return Number.isFinite(s2) && s2 > cs + 1 && s2 <= cs + 120 && isIntimateOrContactCue(String(c2?.text || ""));
+							return Number.isFinite(s2) && s2 > cs + 1 && s2 <= cs + CLUSTER_GAP_SEC && isIntimateOrContactCue(String(c2?.text || ""));
 						});
-						const nearEndBoundary = endRaw - cs <= 90 && EROTIC_CUE_RE.test(cueText);
+						const nearEndBoundary = endRaw - cs <= 60 && EROTIC_CUE_RE.test(cueText);
 						return hasFollowupInWindow || nearEndBoundary;
 					});
 					if (sustainedHits.length > 0) {
 						const firstSustainedStart = Math.min(...sustainedHits.map((c) => Number(c.start)));
-						endRaw = Math.floor(firstSustainedStart) - 10;
+						endRaw = Math.floor(firstSustainedStart);
 					}
 				}
 				if (endRaw - sec < 30) {
@@ -19428,7 +19429,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.124-beta.037";
+		return "5.7.124-beta.038";
 	}
 	function compareVersions(v1, v2) {
 		if (!v1 && !v2) return 0;
@@ -22967,17 +22968,13 @@
 			title.textContent = "AI 选片导览";
 			const headActions = document.createElement("div");
 			headActions.className = "mp-ai-brief-head-actions";
-			const tsItems = Array.isArray(graph?.highlights) && graph.highlights.length > 0 ? graph.highlights.map((h) => ({
-				seconds: Number(h?.seconds),
-				endSeconds: h?.endSeconds !== null && h?.endSeconds !== void 0 && h?.endSeconds !== "" && Number.isFinite(Number(h.endSeconds)) ? Number(h.endSeconds) : null,
-				tag: h?.tag || "",
-				note: h?.reason || h?.tag || ""
-			})).filter((x) => Number.isFinite(x.seconds) && x.seconds >= 0) : Array.isArray(brief.timestamps) ? brief.timestamps.map((t) => ({
-				seconds: Number(t?.seconds),
-				endSeconds: t?.endSeconds !== null && t?.endSeconds !== void 0 && t?.endSeconds !== "" && Number.isFinite(Number(t.endSeconds)) ? Number(t.endSeconds) : null,
-				tag: t?.tag || "",
-				note: t?.note || t?.tag || ""
-			})).filter((x) => Number.isFinite(x.seconds) && x.seconds >= 0) : [];
+			const parseOptEnd = (v) => v != null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null;
+			const tsItems = (Array.isArray(graph?.highlights) && graph.highlights.length > 0 ? graph.highlights : Array.isArray(brief.timestamps) ? brief.timestamps : []).map((item) => ({
+				seconds: Number(item?.seconds),
+				endSeconds: parseOptEnd(item?.endSeconds),
+				tag: item?.tag || "",
+				note: item?.reason || item?.note || item?.tag || ""
+			})).filter((x) => Number.isFinite(x.seconds) && x.seconds >= 0);
 			if (tsItems.length > 0 && this.getLoopManager()) {
 				const importBtn = document.createElement("button");
 				importBtn.type = "button";

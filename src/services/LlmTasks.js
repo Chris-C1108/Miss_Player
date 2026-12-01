@@ -1235,8 +1235,8 @@ export async function buildHighlightGraphWithLlm({
         : [
             '分类边界（宁缺毋滥，严禁靠片头预告或孤立言语挑逗提前截断）：',
             'A. skipZones（最多 1 条，仅限片头纯剧情/非亲密铺垫区间，绝不标中段或片尾）：',
-            '   - 仅识别从片头 0s 起、持续存在实质身体接触/脱衣/抓胸/抚摸/口交等正片亲密动作之前的日常对话与职场/校园铺垫，`endSeconds` 应定在真正开始持续身体接触前；',
-            '   - 严防误截断：0~3 分钟内的片头预告、采访口播、或单句言语威胁/调情（随后仍持续数分钟日常剧情或普通对话）绝不能作为正片起点，必须延续至持续身体接触真正发生处再截止；若有观众评论明确指出正片或接触起点时间则优先对齐；若 45 秒内已持续进入实质亲密行为则直接填 []；',
+            '   - 仅识别从片头 0s 起、持续进入实质亲密互动（抓胸/摸臀/脱衣/爱抚/口交等）之前的日常对话与职场/校园铺垫，`endSeconds` 应直达持续亲密互动现场起点（无需留缓冲，想回看铺垫的用户会自行点快退）；',
+            '   - 严防误截断：0~3 分钟内的片头预告、采访口播、或单句言语威胁/调情（随后仍持续普通对话）绝不能作为正片起点，必须延续至持续亲密接触密集发生处再截止；若有观众评论指出正片起点则优先对齐；若 45 秒内已进入持续亲密行为则直接填 []；',
             '   - 严禁标注任何中段(seconds>60)或片尾区间进 skipZones！',
             'B. highlights（0-6 条，仅收录两类明确参考跳转点）：',
             '   ① 评论明确提及/推荐的时间点；',
@@ -1268,7 +1268,7 @@ export async function buildHighlightGraphWithLlm({
                 '<output_contract>',
                 '请严格按【先判断片头 skipZones → 再定位参考 highlights → 再标注 commentTags → 最后基于前三项客观总结 brief】的因果顺序输出合法 JSON（禁止 Markdown 围栏，禁止半截截断句子）：',
                 '1. highlights: 0-6条(tag用2-4字无斜杠，reason<=18字完整短句；endSeconds 默认 null，仅当评论显式给出起止时间范围或字幕有明确结束行号 endSubLine 时填写；绝禁把片头纯剧情铺垫放进 highlights);',
-                '2. skipZones: 0-1条且仅限片头(seconds 必须为 0 或 <=60，kind="dialogue"，reason<=16字描述开场纯剧情铺垫且不与highlights重叠；需延展至持续身体接触/脱衣/爱抚真正开始前，勿被片头单个挑逗句或预告误截断，无明显铺垫或无字幕时填 []);',
+                '2. skipZones: 0-1条且仅限片头(seconds<=60，kind="dialogue"，reason<=16字描述开场铺垫且不与highlights重叠；需直达持续亲密互动现场起点，无明显铺垫或无字幕时填 []);',
                 '3. commentTags: 最多8条(note<=12字，泛评 inferredSeconds 填 null);',
                 '4. brief: 简明观影参考，必须与上面 highlights/skipZones 一致；禁用原始秒数；warnings 只能写真实注意事项（男优/颜值/打码/开头铺垫时长等），严禁提及未在 skipZones 中出现的中段或片尾过场；',
                 '5. 语气与措辞规范：使用克制、客观、平实的笔记口吻描述参考线索，禁止使用“字幕铁证”“实锤”“绝对”“百分百”等过度肯定或夸张字眼。',
@@ -1439,8 +1439,9 @@ export async function buildHighlightGraphWithLlm({
                 droppedActionSkipZones.push({ seconds: sec, endSeconds: endRaw });
                 continue;
             }
-            // 原字幕持续亲密接触核查：忽略孤立预告/挑逗句与日常误伤词，仅在出现持续亲密集群或贴近截止边界时截断
+            // 原字幕持续亲密接触核查：收紧相邻集群窗口至 40s，且直接落点在持续接触起点（直达现场，无需 -10s 前摇缓冲）
             if (Array.isArray(effectiveCues) && effectiveCues.length > 0) {
+                const CLUSTER_GAP_SEC = 40;
                 const sustainedHits = effectiveCues.filter((c) => {
                     const cs = Number(c?.start);
                     const ce = Number(c?.end);
@@ -1455,15 +1456,15 @@ export async function buildHighlightGraphWithLlm({
                         const s2 = Number(c2?.start);
                         return Number.isFinite(s2) &&
                             s2 > cs + 1 &&
-                            s2 <= cs + 120 &&
+                            s2 <= cs + CLUSTER_GAP_SEC &&
                             isIntimateOrContactCue(String(c2?.text || ''));
                     });
-                    const nearEndBoundary = (endRaw - cs) <= 90 && EROTIC_CUE_RE.test(cueText);
+                    const nearEndBoundary = (endRaw - cs) <= 60 && EROTIC_CUE_RE.test(cueText);
                     return hasFollowupInWindow || nearEndBoundary;
                 });
                 if (sustainedHits.length > 0) {
                     const firstSustainedStart = Math.min(...sustainedHits.map((c) => Number(c.start)));
-                    endRaw = Math.floor(firstSustainedStart) - 10;
+                    endRaw = Math.floor(firstSustainedStart);
                 }
             }
             if ((endRaw - sec) < 30) {

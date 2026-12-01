@@ -3826,25 +3826,16 @@ export class CommentPanel {
         const headActions = document.createElement('div');
         headActions.className = 'mp-ai-brief-head-actions';
 
-        const tsItems = Array.isArray(graph?.highlights) && graph.highlights.length > 0
-            ? graph.highlights.map((h) => ({
-                seconds: Number(h?.seconds),
-                endSeconds: (h?.endSeconds !== null && h?.endSeconds !== undefined && h?.endSeconds !== '' && Number.isFinite(Number(h.endSeconds)))
-                    ? Number(h.endSeconds)
-                    : null,
-                tag: h?.tag || '',
-                note: h?.reason || h?.tag || ''
-            })).filter((x) => Number.isFinite(x.seconds) && x.seconds >= 0)
-            : (Array.isArray(brief.timestamps)
-                ? brief.timestamps.map((t) => ({
-                    seconds: Number(t?.seconds),
-                    endSeconds: (t?.endSeconds !== null && t?.endSeconds !== undefined && t?.endSeconds !== '' && Number.isFinite(Number(t.endSeconds)))
-                        ? Number(t.endSeconds)
-                        : null,
-                    tag: t?.tag || '',
-                    note: t?.note || t?.tag || ''
-                })).filter((x) => Number.isFinite(x.seconds) && x.seconds >= 0)
-                : []);
+        const parseOptEnd = (v) => (v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
+        const tsSource = Array.isArray(graph?.highlights) && graph.highlights.length > 0
+            ? graph.highlights
+            : (Array.isArray(brief.timestamps) ? brief.timestamps : []);
+        const tsItems = tsSource.map((item) => ({
+            seconds: Number(item?.seconds),
+            endSeconds: parseOptEnd(item?.endSeconds),
+            tag: item?.tag || '',
+            note: item?.reason || item?.note || item?.tag || ''
+        })).filter((x) => Number.isFinite(x.seconds) && x.seconds >= 0);
 
         if (tsItems.length > 0 && this.getLoopManager()) {
             const importBtn = document.createElement('button');

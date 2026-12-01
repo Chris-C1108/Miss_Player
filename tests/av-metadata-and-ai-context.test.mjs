@@ -1688,7 +1688,7 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             gmResponder = prevGm;
         }
 
-        assert.ok(capturedSystemNoPlot.includes('分类边界') && capturedSystemNoPlot.includes('持续身体接触'), 'Prompt 应要求延展至持续身体接触前，防止被片头单句挑逗截断');
+        assert.ok(capturedSystemNoPlot.includes('分类边界') && capturedSystemNoPlot.includes('持续亲密接触密集发生处'), 'Prompt 应要求直达持续亲密互动现场起点，防止被片头单句挑逗截断');
         assert.ok(capturedSystemNoPlot.includes('语气与措辞规范') && capturedSystemNoPlot.includes('严禁把评论后半段的体位名称强套'), 'Prompt 应约束客观措辞并防跨时间点张冠李戴');
         assert.ok(!capturedSystemNoPlot.includes('直达开干') && capturedSystemNoPlot.includes('禁止使用“字幕铁证”'), 'Prompt 不得诱导过度肯定或粗俗“开干”措辞');
         assert.equal(graph.skipZones.length, 1, '聚焦片头铺垫跳过：中段(1200s)与含口交/调教或碎过场必须被全部拦截');
@@ -2428,6 +2428,7 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             if (t === 125) text = '再不听话小心我强行口交你，先把企划书交上来';
             if (t === 175) text = '今天外面下雨好湿啊';
             if (t === 200) text = '这杯冰饮料喝起来好爽';
+            if (t === 500) text = '别碰我肩膀，还在谈公事';
             if (t === 600) text = '别抓胸，快放开我';
             if (t === 625) text = '强行脱衣摸臀抠逼真受不了';
             if (t === 650) text = '把肉棒含进嘴里深喉';
@@ -2506,7 +2507,8 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             const hSubRange = resExact.graph.highlights.find((h) => h.seconds === 600);
             assert.equal(hSubRange?.endSeconds, 750, '提供合法 endSubLine 时应解析出实际字幕结束秒数');
 
-            // Test 2: If LLM overestimates skipZone endSeconds=700 past 10:00 sustained contact, trim right before 600s -> 590s
+            // Test 2: If LLM overestimates skipZone endSeconds=700 past 10:00 sustained contact:
+            // sparse 500s cue (100s gap before 600s) must NOT pull cut back under tightened 40s window, and jump lands directly at 600s (no -10s cushion)
             skipZoneEndFromLlm = 700;
             const resOver = await buildHighlightGraphWithLlm({
                 avcode: 'REAL-799-TRIM',
@@ -2516,7 +2518,7 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
                 forceRefresh: true
             });
             assert.equal(resOver.graph.skipZones.length, 1);
-            assert.equal(resOver.graph.skipZones[0].endSeconds, 590, '超出持续接触起点的 skipZone 应精准截断至 600s 前 10 秒 (590s)');
+            assert.equal(resOver.graph.skipZones[0].endSeconds, 600, '超出持续接触起点的 skipZone 应直达 40s 密集集群现场 (600s)，不被 100s 前疏远试探拉偏也不回退 10s');
 
             // Test 3: LoopManager imports start-only as highlight and grounded interval as interval (never coerced to 0)
             const { LoopManager } = await import('../src/player/managers/LoopManager.js');
@@ -2658,7 +2660,7 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
                 panel._renderAiBriefCard(resOver.graph.brief, resOver.graph, { fromCache: false });
 
                 const skipChip = panel.commentsList.querySelector('.mp-ai-brief-skip-chip');
-                assert.ok(skipChip && skipChip.textContent.includes('跳过开场铺垫 · 跳至 09:50') && !skipChip.textContent.includes('开干'));
+                assert.ok(skipChip && skipChip.textContent.includes('跳过开场铺垫 · 跳至 10:00') && !skipChip.textContent.includes('开干'));
 
                 const timeCapsules = panel.commentsList.querySelectorAll('.mp-ai-brief-ts-time');
                 const descBlocks = panel.commentsList.querySelectorAll('.mp-ai-brief-ts-desc');
