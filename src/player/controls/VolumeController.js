@@ -1,7 +1,7 @@
 import { MUTE, VOLUME_LOW, VOLUME_HIGH } from '../../constants/icons.js';
 import { getValue, setValue, getBool } from '../../utils/storage.js';
 import { Toast } from '../../utils/index.js';
-import { __ } from '../../constants/i18n.js';
+import { __, _f } from '../../constants/i18n.js';
 import { telemetry } from '../../telemetry/index.js';
 
 /**
@@ -214,7 +214,7 @@ export class VolumeController {
             this.recordUnmutedTime();
             this._localLastAudibleTime = now;
             const currentVol = Math.round((this.targetVideo.volume || 1) * 100);
-            Toast(`已取消静音 (音量 ${currentVol}%)`, 'info');
+            Toast(_f('volumeUnmuted', { vol: currentVol }), 'info');
         } else {
             // 手动静音
             if (this.supportsVolumeControl) {
@@ -227,7 +227,7 @@ export class VolumeController {
             setValue('lastExplicitMuteTime', now);
             setValue('lastUnmutedTime', 0);
             this._localLastAudibleTime = 0;
-            Toast('已静音', 'info');
+            Toast(__('volumeMuted'), 'info');
         }
 
         this.updateVolumeUI();

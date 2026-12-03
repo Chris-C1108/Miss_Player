@@ -5,6 +5,7 @@ import { BaseLoginProvider } from './BaseLoginProvider.js';
 import { CrossDomainBridge } from './CrossDomainBridge.js';
 import { getSiteDomains } from '../constants/domains.js';
 import { Toast } from '../utils/index.js';
+import { __, _f } from '../constants/i18n.js';
 
 /**
  * 递归格式化错误信息，避免输出 [object Object]
@@ -12,12 +13,13 @@ import { Toast } from '../utils/index.js';
  * @param {string} defaultMsg - 默认错误信息
  * @returns {string} 格式化后的错误文本
  */
-function formatErrorMessage(errors, defaultMsg = '操作失败') {
-    if (!errors) return defaultMsg;
+function formatErrorMessage(errors, defaultMsg = '') {
+    const fallback = defaultMsg || __('authOpFailed');
+    if (!errors) return fallback;
     if (typeof errors === 'string') return errors;
     if (Array.isArray(errors)) {
-        if (errors.length === 0) return defaultMsg;
-        return formatErrorMessage(errors[0], defaultMsg);
+        if (errors.length === 0) return fallback;
+        return formatErrorMessage(errors[0], fallback);
     }
     if (typeof errors === 'object') {
         if (errors instanceof Error) return errors.message;
@@ -146,7 +148,7 @@ export class JableLoginProvider extends BaseLoginProvider {
 
         const activeDomain = this.getActiveDomain(domain);
         if (!username || !password) {
-            if (!silent) Toast('用户名和密码不能为空', 2000, 'error');
+            if (!silent) Toast(__('authJableEmptyCreds'), 2000, 'error');
             return false;
         }
 
@@ -180,19 +182,19 @@ export class JableLoginProvider extends BaseLoginProvider {
             
             if (result.status === 'success' || (result.html && !result.html.includes('error-field'))) {
                 this.cacheLoginStatus(true);
-                if (!silent) Toast('Jable.tv 登录成功', 2000, 'success');
+                if (!silent) Toast(__('authJableLoginOk'), 2000, 'success');
                 return true;
             } else if (result.errors) {
-                const errMsg = formatErrorMessage(result.errors, '登录失败');
-                if (!silent) Toast(`登录失败: ${errMsg}`, 3000, 'error');
+                const errMsg = formatErrorMessage(result.errors, __('authLoginFailedWord'));
+                if (!silent) Toast(_f('authJableLoginFailErr', { msg: errMsg }), 3000, 'error');
                 return false;
             } else {
-                if (!silent) Toast('登录失败，请检查账号和密码', 3000, 'error');
+                if (!silent) Toast(__('authJableLoginBadCreds'), 3000, 'error');
                 return false;
             }
         } catch (error) {
             console.error('[JableLoginProvider] 登录发生异常:', error);
-            if (!silent) Toast(`登录出错: ${error.message}`, 2000, 'error');
+            if (!silent) Toast(_f('authJableLoginError', { msg: error.message }), 2000, 'error');
             return false;
         }
     }
@@ -234,11 +236,11 @@ export class JableLoginProvider extends BaseLoginProvider {
      */
     async publishComment(commentText, { videoCode, videoId, commentForm, targetUrl, domain }) {
         if (!commentText) {
-            Toast('评论内容不能为空', 2000, 'warning');
+            Toast(__('authCommentEmpty'), 2000, 'warning');
             return false;
         }
         if (commentText.length < 3) {
-            Toast('评论内容太少，至少输入3个字', 2000, 'warning');
+            Toast(__('authCommentTooShort'), 2000, 'warning');
             return false;
         }
 
@@ -320,11 +322,11 @@ export class JableLoginProvider extends BaseLoginProvider {
                     const json = JSON.parse(resHtml);
                     console.log('[JableLoginProvider] 评论发表接口 JSON 响应:', json);
                     if (json.status === 'success') {
-                        Toast('评论发表成功！', 2000, 'success');
+                        Toast(__('authCommentPosted'), 2000, 'success');
                         return true;
                     } else if (json.errors) {
-                        const errMsg = formatErrorMessage(json.errors, '评论发表失败');
-                        Toast(`提交失败: ${errMsg}`, 3000, 'error');
+                        const errMsg = formatErrorMessage(json.errors, __('commentPostFailed'));
+                        Toast(_f('authCommentFailMsg', { msg: errMsg }), 3000, 'error');
                         return false;
                     }
                 } catch (e) {
@@ -334,20 +336,20 @@ export class JableLoginProvider extends BaseLoginProvider {
                 if (resHtml.includes('error-field') || resHtml.includes('class="error"') || resHtml.includes('class="err"')) {
                     const docErr = new DOMParser().parseFromString(resHtml, 'text/html');
                     const errEl = docErr.querySelector('.error') || docErr.querySelector('.err') || docErr.querySelector('.message-error');
-                    const errMsg = errEl ? errEl.textContent.trim() : '评论提交失败，可能包含敏感词或触发了频率限制。';
+                    const errMsg = errEl ? errEl.textContent.trim() : __('commentPostFailed');
                     Toast(errMsg, 3000, 'error');
                     return false;
                 } else {
-                    Toast('评论发表成功！', 2000, 'success');
+                    Toast(__('authCommentPosted'), 2000, 'success');
                     return true;
                 }
             } else {
-                Toast(`提交失败: HTTP ${response.status}`, 2000, 'error');
+                Toast(_f('authCommentFailHttp', { status: response.status }), 2000, 'error');
                 return false;
             }
         } catch (err) {
             console.error('[JableLoginProvider] 发表评论失败:', err);
-            Toast('网络请求出错，请重试', 2000, 'error');
+            Toast(__('authCommentNetErr'), 2000, 'error');
             return false;
         }
     }

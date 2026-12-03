@@ -3,6 +3,7 @@
  * 提供多平行域名或跨域名之间的同源高特权操作协同机制 (基于 GM 存储值监听器)
  */
 import { Toast } from '../utils/index.js';
+import { _f, __ } from '../constants/i18n.js';
 
 export class CrossDomainBridge {
     /**
@@ -150,7 +151,7 @@ export class CrossDomainBridge {
             // 超时保护
             const timeoutId = setTimeout(() => {
                 cleanUp();
-                Toast(`影子通道 [${siteKey}] 操作超时，请检查该站点的标签页是否开启`, 3000, 'error');
+                Toast(_f('authBridgeTimeout', { site: siteKey }), 3000, 'error');
                 resolve(false);
             }, timeout);
 
@@ -159,8 +160,8 @@ export class CrossDomainBridge {
                 if (res.status === 'SUCCESS') {
                     resolve(res.result !== undefined ? res.result : true);
                 } else {
-                    const errMsg = res.error || '执行失败';
-                    Toast(`通过影子页提交失败: ${errMsg}`, 3000, 'error');
+                    const errMsg = res.error || __('authOpFailed');
+                    Toast(_f('authBridgeSubmitFailed', { msg: errMsg }), 3000, 'error');
                     resolve(false);
                 }
             };

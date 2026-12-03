@@ -3,6 +3,7 @@ import { getVideoCodeFromUrl, matchAvCodeFromText, NON_AV_ROUTE_SLUGS, LANGUAGE_
 import { getValue } from '../utils/storage.js';
 import { findVideoElement } from '../utils/dom.js';
 import { Toast } from '../utils/ui-feedback.js';
+import { __ } from '../constants/i18n.js';
 import { QualityManager } from './QualityManager.js';
 
 const STRIP_SUFFIX_RE = /(?:[-_](?:chinese[-_]?subtitles?|chinese[-_]?sub|subtitles?|sub|ch|c|4k|fhd|hd|reduced[-_]mosaic))+$/i;
@@ -699,7 +700,7 @@ export class UncensoredSwitcher {
             if (!parseMissavVideoPage(window.location?.href)) return;
             this.checkAndSwitch({ force: false, allowInTheater: false, navigate: true, preferInPlace: true }).then((res) => {
                 if (res?.found && res.mode === 'stream' && res.reason !== 'already_applied') {
-                    Toast('已自动切换至无码版视频流', 2200, 'success');
+                    Toast(__('uncensoredSwitched'), 2200, 'success');
                 }
             }).catch(() => {});
         };

@@ -280,7 +280,7 @@ export class ControlManager {
         // 创建 PC 悬浮窗的拖拽句柄
         this.dragHandle = document.createElement('div');
         this.dragHandle.className = 'tm-control-drag-handle';
-        this.dragHandle.title = '拖动移动控制面板 (双击重置位置)';
+        this.dragHandle.title = __('ctrlDragHandleTitle');
         this.controlButtonsContainer.appendChild(this.dragHandle);
 
         // 1. 创建评论区行作为第一个 row (由 CommentPanel 委托处理)

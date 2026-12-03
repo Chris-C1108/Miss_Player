@@ -10,6 +10,7 @@
 
 import { fetchWithTransport } from '../../../utils/http.js';
 import { codeMatchesText } from '../SubtitleCode.js';
+import { __ } from '../../../constants/i18n.js';
 
 const ORACLE_ENDPOINT = 'https://api-shoulei-ssl.xunlei.com/oracle/subtitle';
 const CDN_HOST_REWRITE = /^http:\/\/(subtitle[^/]*\.(?:geilijiasu|xunlei)\.com)/i;
@@ -53,22 +54,22 @@ export function langLabelOf(item = {}) {
     const combined = `${structured} ${titleProbe} ${urlProbe}`;
 
     if (/(?:双[语語]|bilingual|中[日英]|[.\-_](?:chs|cht)[.\-_]?eng)/i.test(combined)) {
-        return { code: 'zh', label: '双语' };
+        return { code: 'zh', label: __('subtitleLangZhDual') };
     }
     if (/(?:繁[体體]|繁中|zh[-_]?tw|zh[-_]?hk|zh[-_]?hant|\bcht\b|traditional)/i.test(combined)) {
-        return { code: 'zh-TW', label: '繁体' };
+        return { code: 'zh-TW', label: '繁體' };
     }
     if (/(?:简[体體]|简中|zh[-_]?cn|zh[-_]?hans|\bchs\b|中[文文字]|国[语語]|\bchinese\b|\bzh\b)/i.test(combined)) {
-        return { code: 'zh', label: '简体' };
+        return { code: 'zh', label: '中文' };
     }
 
     // 仅在未命中显式中文标记时检查日/英（使用词边界且排除 uploader 昵称噪音）
     const nonZhProbe = `${structured} ${titleProbe}`;
     if (/(?:\b(?:ja|jp|jpn|japanese)\b|日[语語文本])|[.\-_]jp\.(?:srt|ass|ssa|vtt)/i.test(nonZhProbe)) {
-        return { code: 'ja', label: '日语' };
+        return { code: 'ja', label: '日本語' };
     }
     if (/(?:\b(?:en|eng|english)\b|英[语語文])|[.\-_]en\.(?:srt|ass|ssa|vtt)/i.test(nonZhProbe)) {
-        return { code: 'en', label: '英语' };
+        return { code: 'en', label: 'English' };
     }
     return { code: 'zh', label: '中文' };
 }
@@ -76,7 +77,7 @@ export function langLabelOf(item = {}) {
 export class XunleiSubtitleProvider {
     constructor() {
         this.id = 'xunlei';
-        this.label = '迅雷字幕库';
+        this.label = 'Xunlei';
     }
 
     /**

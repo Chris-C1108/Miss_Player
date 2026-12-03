@@ -16,6 +16,7 @@ import { SyncManager } from '../../sync/SyncManager.js';
 import { fetchWithTransport } from '../../utils/http.js';
 import { getValue, setValue } from '../../utils/storage.js';
 import { Toast } from '../../utils/index.js';
+import { __, _f } from '../../constants/i18n.js';
 
 export class PeachWebBridge {
     static initialized = false;
@@ -147,14 +148,14 @@ export class PeachWebBridge {
             const result = await PeachService.acquireDedicatedToken(currentOrigin);
 
             if (result.ok && result.status === 'full') {
-                Toast('🎉 Miss Player 已通过同源会话自动签发专用令牌！', 3500, 'success');
+                Toast(__('peachBridgeIssued'), 3500, 'success');
                 return;
             }
 
             if (result.status === 'strm_only') {
                 // 仅在首次纳管时弹出 STRM 就绪提示，避免页面反复刷新打扰
                 if (!config.enabled || !config.base) {
-                    Toast('🍑 已连接 Peach 服务端（STRM 虚拟入库就绪）', 3000, 'success');
+                    Toast(__('peachBridgeConnected'), 3000, 'success');
                 }
             }
         } catch (err) {
@@ -180,7 +181,7 @@ export class PeachWebBridge {
                                 token: parsed.token,
                                 enabled: true
                             });
-                            Toast('🎉 已自动捕获并同步 Peach 专用令牌！', 2500, 'success');
+                            Toast(__('peachBridgeSynced'), 2500, 'success');
                         }
                     }
                 } catch (_) {}
@@ -205,7 +206,7 @@ export class PeachWebBridge {
                                     token: val,
                                     enabled: true
                                 });
-                                Toast('🎉 已自动同步当前生成的 Peach 专用令牌！', 2500, 'success');
+                                Toast(__('peachBridgeSynced'), 2500, 'success');
                             }
                             break;
                         }
@@ -293,15 +294,15 @@ export class PeachWebBridge {
         card.className = 'tm-peach-advisor-card';
         card.innerHTML = `
             <div class="tm-peach-advisor-header">
-                <div class="tm-peach-advisor-title">🍑 Peach 媒体库未绑定虚拟 STRM 目录</div>
-                <button type="button" class="tm-peach-advisor-close" title="不再提示">×</button>
+                <div class="tm-peach-advisor-title">${__('peachAdvisorTitle')}</div>
+                <button type="button" class="tm-peach-advisor-close" title="${__('peachAdvisorDontShow')}">×</button>
             </div>
             <div class="tm-peach-advisor-desc">
-                检测到 Peach 媒体库尚未包含虚拟视频目录。建议将 WebDAV 写入路径 <span class="tm-peach-advisor-path">${strmDir}</span> 登记到 Peach 媒体库，即可在入库时享受自动封面刮削与秒级点播！
+                ${_f('peachAdvisorDesc', { path: `<span class="tm-peach-advisor-path">${strmDir}</span>` })}
             </div>
             <div class="tm-peach-advisor-actions">
-                <button type="button" class="tm-peach-advisor-btn-primary">复制路径并前往媒体库</button>
-                <button type="button" class="tm-peach-advisor-btn-dismiss">暂不提醒</button>
+                <button type="button" class="tm-peach-advisor-btn-primary">${__('peachAdvisorCopyGo')}</button>
+                <button type="button" class="tm-peach-advisor-btn-dismiss">${__('peachAdvisorDismiss')}</button>
             </div>
         `;
 
@@ -331,7 +332,7 @@ export class PeachWebBridge {
             } catch (_) {
                 navigator.clipboard.writeText(strmDir);
             }
-            Toast(`已复制路径 [${strmDir}]，正在打开媒体库设置...`, 2500, 'success');
+            Toast(_f('peachBridgeCopiedPath', { dir: strmDir }), 2500, 'success');
             setTimeout(() => {
                 window.location.href = `${window.location.origin}/settings/library`;
             }, 600);

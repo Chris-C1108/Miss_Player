@@ -10,6 +10,7 @@
 
 import { fetchWithTransport, detectCloudflare } from '../../../utils/http.js';
 import { codeMatchesText } from '../SubtitleCode.js';
+import { __ } from '../../../constants/i18n.js';
 
 const BASE_URL = 'https://www.subtitlecat.com';
 const DETAIL_CONCURRENCY = 4;
@@ -65,11 +66,11 @@ export function guessOriginLang(rowText) {
     const translatedMatch = text.match(/translated\s+from\s+([a-z\-]+)/i);
     const hint = translatedMatch ? translatedMatch[1] : text;
 
-    if (/\bjapanese\b|日语|日本語|\.ja(?:\.|\b)|_ja\b/i.test(hint)) return { code: 'ja', label: '日语' };
-    if (/\benglish\b|英语|\.en(?:\.|\b)|-rm\.en\b|_en\b/i.test(hint)) return { code: 'en', label: '英语' };
+    if (/\bjapanese\b|日语|日本語|\.ja(?:\.|\b)|_ja\b/i.test(hint)) return { code: 'ja', label: '日本語' };
+    if (/\benglish\b|英语|\.en(?:\.|\b)|-rm\.en\b|_en\b/i.test(hint)) return { code: 'en', label: 'English' };
     if (/\bchinese\b|zh-cn|zh-tw|中文|简体|繁體/i.test(hint)) return { code: 'zh', label: '中文' };
-    if (/\bkorean\b|韩语|\.ko(?:\.|\b)/i.test(hint)) return { code: 'ko', label: '韩语' };
-    return { code: 'unknown', label: '未知' };
+    if (/\bkorean\b|韩语|\.ko(?:\.|\b)/i.test(hint)) return { code: 'ko', label: '한국어' };
+    return { code: 'unknown', label: __('subtitleLangUnknown') };
 }
 
 export function resolveStaticSubtitleAnchorLang(anchorId = '', href = '') {
@@ -81,10 +82,10 @@ export function resolveStaticSubtitleAnchorLang(anchorId = '', href = '') {
         return { code: 'zh', label: '中文' };
     }
     if (/download_ja|\b-ja\.srt/.test(probe)) {
-        return { code: 'ja', label: '日语' };
+        return { code: 'ja', label: '日本語' };
     }
     if (/download_en|\b-en\.srt/.test(probe)) {
-        return { code: 'en', label: '英语' };
+        return { code: 'en', label: 'English' };
     }
     return { code: 'zh', label: '中文' };
 }
@@ -112,7 +113,7 @@ export function resolveSubtitleCatDetailHtml(entry, html) {
         title: entry.title,
         format: 'srt',
         durationSeconds: 0,
-        uploader: origin.code !== 'unknown' && origin.code !== 'zh' ? `原音: ${origin.label}` : '',
+        uploader: origin.code !== 'unknown' && origin.code !== 'zh' ? origin.label : '',
         originLang: origin.code,
         downloads: Number(entry.downloads) || 0
     };

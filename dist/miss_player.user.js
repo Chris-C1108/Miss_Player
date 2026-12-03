@@ -6,7 +6,7 @@
 // @name:ja            Miss Player | シアターモード (片手プレーヤー)
 // @name:vi            Miss Player | Chế Độ Rạp Hát (Trình Phát Một Tay)
 // @namespace          loadingi.local
-// @version            5.7.126-beta.002
+// @version            5.7.126-beta.003
 // @author             Chris_C
 // @description        MissAV去广告|单手模式|MissAV自动展开详情|MissAV自动高画质|MissAV重定向支持|MissAV自动登录|定制播放器|多语言支持 支持 jable po*nhub 等通用
 // @description:en     MissAV ad-free|one-handed mode|MissAV auto-expand details|MissAV auto high quality|MissAV redirect support|MissAV auto login|custom player|multilingual support for jable po*nhub etc.
@@ -2002,7 +2002,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.126-beta.002";
+		return "5.7.126-beta.003";
 	}
 	var EventCollector = class {
 		constructor() {
@@ -2512,8 +2512,8 @@
 		static normalizeGlobalLang(raw) {
 			const s = String(raw || "").trim().toLowerCase().replace(/_/g, "-");
 			if (!s || s === "auto") return "auto";
-			if (/^(?:zh-(?:tw|hk|mo|hant)|cht)$/.test(s)) return "zh-TW";
-			if (/^(?:zh(?:-(?:cn|sg|hans))?|chs)$/.test(s)) return "zh-CN";
+			if (/^(?:zh-(?:tw|hk|mo|hant)(?:-.*)?|cht)$/.test(s)) return "zh-TW";
+			if (/^(?:zh(?:-(?:cn|sg|hans))?(?:-.*)?|chs)$/.test(s)) return "zh-CN";
 			if (s === "ja" || s.startsWith("ja-") || s === "jp") return "ja";
 			if (s === "vi" || s.startsWith("vi-")) return "vi";
 			if (s === "en" || s.startsWith("en-")) return "en";
@@ -2523,16 +2523,21 @@
 			return typeof navigator !== "undefined" && (navigator.languages && navigator.languages[0] || navigator.language) || "en";
 		}
 		static getGlobalLang() {
-			return this.normalizeGlobalLang(getValue("globalLang", "auto"));
+			const stored = getValue("globalLang", null);
+			if (stored !== null && stored !== void 0 && stored !== "") return this.normalizeGlobalLang(stored);
+			return this._memoryGlobalLang || "auto";
 		}
 		static setGlobalLang(lang) {
 			const norm = this.normalizeGlobalLang(lang);
+			this._memoryGlobalLang = norm;
 			setValue("globalLang", norm);
 			return norm;
 		}
 		static getEffectiveLang(override = "") {
 			const chosen = override ? this.normalizeGlobalLang(override) : this.getGlobalLang();
-			return chosen && chosen !== "auto" ? chosen : this.browserLang;
+			if (chosen && chosen !== "auto") return chosen;
+			const browserNorm = this.normalizeGlobalLang(this.browserLang);
+			return browserNorm !== "auto" ? browserNorm : "en";
 		}
 		static get userLang() {
 			return this.getEffectiveLang();
@@ -2548,8 +2553,10 @@
 			};
 		}
 		static translate(id, lang = "") {
-			const selectedLang = lang || this.userLang;
-			return (this.strings[selectedLang] || this.strings[selectedLang.split("-")[0]] || this.strings.en)[id] || this.strings.en[id];
+			const rawSel = lang || this.userLang;
+			const norm = this.normalizeGlobalLang(rawSel);
+			const resolved = norm !== "auto" ? norm : this.strings[rawSel] ? rawSel : "en";
+			return (this.strings[resolved] || this.strings[String(rawSel).split("-")[0]] || this.strings.en)[id] || this.strings.en[id];
 		}
 	};
 	_defineProperty(I18n, "strings", {
@@ -2802,7 +2809,446 @@
 			login_accountNull: "Error: Email or password is empty.",
 			login_success: "Login successful, refreshing the page.",
 			login_networkFailed: "Status code error.",
-			login_autoLogin: "Auto Login"
+			login_autoLogin: "Auto Login",
+			aiBriefTitle: "AI Guide",
+			aiBriefEmptyDesc: "Summarize cross-site comments, skip-intro cues, and jump timestamps from subtitles.",
+			aiBriefGenerate: "Generate AI Guide",
+			aiBriefRegenerate: "Regenerate Guide",
+			aiBriefRegenerated: "AI Guide regenerated (7d cache)",
+			aiBriefSubLoadingUpgrade: "Subtitles still loading; generated from comments first and will auto-refresh once ready.",
+			aiBriefImportAllTitle: "Save all AI jump timestamps to your highlight list",
+			aiBriefImportOneTitle: "Save to your highlight list",
+			aiBriefRefreshTitle: "Bypass 7d cache and regenerate",
+			aiBriefImportAllAdded: "Imported {n} highlights to your list",
+			aiBriefImportAllDup: "All timestamps are already in your highlight list",
+			aiBriefImportOneAdded: "Imported {t} to your highlight list",
+			aiBriefImportOneDup: "This timestamp is already in your highlight list",
+			aiBriefImportFailed: "Import failed",
+			aiBriefLoadPlaylist: "Loaded {n} AI picks to preview list",
+			aiBriefPlaylistDup: "Recommended timestamps are already in your list",
+			aiBriefNeedEnabled: "Enable AI Service & Guide in Settings first",
+			aiWaitContexts: "Waiting for all comments & preferred subtitles…",
+			aiStatusComments: "Comments {n}",
+			aiStatusCommentsFetching: "Comments {n} (fetching)",
+			aiStatusSubtitles: "Subtitles {n} cues",
+			aiStatusSubLoading: "Loading subtitles",
+			aiStatusNoSubtitles: "No subtitles",
+			aiErrNoComments: "No usable comments to summarize",
+			aiErrBadBriefFormat: "Model output did not match brief schema",
+			aiErrBadTagFormat: "Model output did not match tag schema",
+			aiErrBadGraphFormat: "Model output did not match guide schema",
+			aiErrRefused: "Blocked by model safety policy",
+			aiErrBriefFailed: "Failed to generate brief",
+			aiErrAutoTagFailed: "Auto-tagging failed",
+			aiErrLowSignal: "Insufficient trusted subtitles or timed comments; skipped to prevent hallucinations",
+			aiErrBadSubLowSignal: "Subtitle quality below threshold (SQI {sqi}) without timed comments; skipped",
+			aiErrNoFusionData: "No usable comments or subtitles available for analysis",
+			aiFallbackNoHighlights: "No clear highlights found",
+			aiFallbackNoWarnings: "No major flaws",
+			aiFallbackNoConsensus: "No clear consensus yet",
+			aiFallbackHighlightSummary: "Key dialogue & comment cues summarized",
+			aiFallbackFollowProgress: "Use timeline highlights to jump quickly",
+			aiFallbackHighlightTag: "Highlight",
+			subtitleAiWeakBadge: "AI Weak",
+			subtitleAiOkBadge: "AI OK",
+			subtitleAiHighReasonDefault: "Natural fluent translation",
+			subtitleAiMismatchReasonDefault: "Content may mismatch this title",
+			subtitleAiOkReasonDefault: "Usable subtitle",
+			subtitleAiAutoLoadedToast: "AI selected and loaded high-quality subtitle",
+			subtitleQualityHigh: "Quality",
+			subtitleQualityLowTruncated: "Partial",
+			subtitleQualityMt: "MT",
+			subtitleQualityBad: "Broken",
+			subtitleLangUnknown: "Unknown",
+			subtitleLangZhDual: "Dual",
+			llmNeedBaseUrl: "Please enter a valid API base URL",
+			llmNeedModel: "Please enter a model name first",
+			llmModelsConnected: "Connected successfully",
+			llmChatConnected: "Chat endpoint connected",
+			llmConnectFailed: "Unable to reach server",
+			llmAuthFailed: "Authentication failed",
+			llmPresetAgnesCn: "Agnes CN",
+			llmPresetAgnesIntl: "Agnes Global",
+			llmPresetOpenAi: "OpenAI Compatible",
+			commentInputPlaceholder: "Write a comment...",
+			commentNoCodeError: "Cannot parse video code; comments unavailable.",
+			commentLogCopied: "{site} debug logs copied to clipboard!",
+			commentLogCopyFailed: "Copy failed; check console.",
+			commentFilterOnToast: "Timestamp filter enabled",
+			commentFilterOffToast: "Showing all comments",
+			commentTimeInListToast: "Timestamp already in highlight list (≤ 5s)",
+			commentTimeInListTitle: "Already saved in highlights (≤ 5s)",
+			commentStarTimeTitle: "Save as highlight and jump",
+			commentExternalImported: "Imported {n} shared highlights to timeline",
+			commentTimestampsSaved: "Saved {n} highlights to your list",
+			commentNeedLoginPopup: "Please finish logging in on the opened page",
+			commentNoLoginEntry: "No login entry detected for this site",
+			commentComposerNoCode: "Video code missing; cannot post",
+			commentCheckTimeout: "Environment check timed out, retry later",
+			commentCheckFailed: "Check failed: HTTP {status}",
+			commentNetFailed: "Network request failed, retry later",
+			commentNetTimeout: "Network request timed out, retry later",
+			commentNoClipHint: "No highlights yet — tap + on controls to mark",
+			commentClickJumpTitle: "Tap to jump to highlight",
+			commentNotePlaceholder: "Add clip note...",
+			commentSelectOrTypeWarn: "Select clips or write a comment first",
+			commentSending: "Sending...",
+			commentPostedSuccess: "Comment posted!",
+			commentSubmitFailed: "Submit failed: {msg}",
+			commentNetworkRetry: "Network error, please retry",
+			commentPostFailed: "Failed to post comment",
+			commentChecking: "Checking...",
+			commentLoginUserPlaceholder: "Username or email",
+			commentLoginPassPlaceholder: "Password",
+			commentLoginEmptyWarn: "Username and password cannot be empty",
+			commentLoggingIn: "Signing in...",
+			commentLoginBtn: "Sign in",
+			commentLoginRetryError: "Sign in failed, please retry",
+			commentTextPlaceholder: "Write your comment...",
+			commentEmptyWarn: "Comment cannot be empty",
+			commentTooShortWarn: "Enter at least 3 characters",
+			commentSubmitting: "Posting...",
+			commentSubmitBtn: "Post",
+			codeCopiedToast: "Code copied: {code}",
+			codeCopyFailedToast: "Copy failed, copy manually: {code}",
+			playerLoadFailed: "Player failed to load: {msg}",
+			playbackResumeBookmark: "Started at #1 highlight — tap to restore position",
+			playbackSingleLoopCleared: "Single-clip loop cleared",
+			playbackPaused: "Paused",
+			playbackResumed: "Playing",
+			playbackNoHighlights: "No highlights yet — add one on timeline first",
+			playbackSpeedReset: "Speed reset: 1.0x",
+			playbackSpeedSet: "Speed: {speed}x",
+			seekToast: "Seek {delta}s",
+			switcherCancelLoop: "Cancel Loop",
+			switcherCancelLoopTitle: "Tap to exit clip loop",
+			switcherReplay: "Replay",
+			switcherReplayTitle: "Replay from highlight #1",
+			switcherClickPause: "Tap to pause",
+			switcherClickPlay: "Tap to play",
+			volumeUnmuted: "Unmuted (Volume {vol}%)",
+			volumeMuted: "Muted",
+			ctrlDragHandleTitle: "Drag to move controls (double-tap to reset)",
+			progressBuffering: "Buffering video...",
+			uiSidebarHide: "Hide comments",
+			uiSidebarShow: "Show comments",
+			uiSidebarLeft: "Dock sidebar left",
+			uiSidebarRight: "Dock sidebar right",
+			uiPeachAddTitle: "Add to Peach library (STRM)",
+			uiPeachAddAria: "Add to Peach library",
+			uiPeachHubTitle: "Peach Library Hub ({code})",
+			uiPeachInWebdavTitle: "Saved in WebDAV ({code}.strm)",
+			uiPeachInscribedTitle: "In Peach: {path}",
+			uiPeachInHubCurrent: "In Peach Hub ({code} in library)",
+			uiPeachHubMode: "In self-hosted Peach Library Hub",
+			uiPeachNoCode: "Video code unrecognized; cannot ingest",
+			uiPeachWebdavReady: "{code} in library (WebDAV .strm ready)",
+			uiPeachIngestFailed: "Ingest failed; check settings",
+			uiSettingsAria: "Settings",
+			loopMarkedCurrent: "Marked: {time}",
+			loopMarkedA: "Start A: {time}",
+			loopMarkedB: "End B: {time}",
+			loopSaveBtnTitle: "Save highlight",
+			loopNeedPointErr: "Set at least one timestamp",
+			loopEndBeforeStartErr: "End (B) must be after Start (A)",
+			loopDraftCancelled: "Cancelled mark draft",
+			loopEditNoteTitle: "Edit note",
+			loopSaveEditTitle: "Save changes",
+			loopDeleteTitle: "Delete highlight",
+			loopSavedToast: "Highlight saved",
+			loopExitedToast: "Exited clip loop",
+			loopExternalDetectedToast: "Detected {n} shared highlights — import in comments",
+			markerSelectAllTitle: "Select / Deselect all",
+			markerNoShareToast: "No highlights to share yet",
+			markerEmptyHint: "No highlights yet — tap + above progress bar to mark",
+			markerJumpPillTitle: "Jump to timestamp",
+			markerJumpStartTitle: "Jump to start & loop",
+			markerJumpEndTitle: "Jump to end",
+			markerNotePlaceholder: "Add note...",
+			markerAiTagTitle: "AI auto-tag",
+			markerNeedSubForAi: "Load subtitles first to use AI tagging",
+			markerAiTagged: "AI tags applied",
+			markerAlreadyCompleteTags: "Already has complete tags",
+			markerNoMatchingTags: "No matching tags detected",
+			markerAiTagFailed: "AI tagging failed",
+			markerQuickTagTitle: "Quick semantic tags",
+			markerDeleteTitle: "Delete clip",
+			markerUndoSec: "Undo {sec}s",
+			markerDeepLinkCopied: "Share link copied!",
+			markerMarkdownCopied: "Markdown formatted list copied!",
+			s2CacheGroupLabel: "Local Temp Cache",
+			s2CachePrivacyNote: "Clears local temp caches only; keeps highlights, heatmaps, credentials & WebDAV data.",
+			s2CacheClearComments: "Clear Comments",
+			s2CacheClearSubtitles: "Clear Subtitles",
+			s2CacheClearAi: "Clear AI Cache",
+			s2CacheClearMeta: "Clear Metadata",
+			s2CacheClearedAll: "Cleared all local temp caches",
+			s2AiFetchingModels: "Fetching model list…",
+			s2AiNoModelList: "No list returned; type model name manually",
+			s2AiAddCustomEndpoint: "Add Endpoint",
+			s2AiEndpointUrl: "API Base URL",
+			s2AiToggleModelsAria: "Toggle model list",
+			s2AiModelName: "Model",
+			s2AiKeyPlaceholder: "API key (+ to add pool rotation)",
+			s2AiToggleKeyAria: "Show or hide key",
+			s2AiAddKeyAria: "Add key to pool",
+			s2AiTestingConn: "Testing AI connection…",
+			s2AiTestBtn: "Test AI Connection",
+			s2AiMaxVibesWarn: "Select up to 6 preferences",
+			s2AiDebugToast: "AI debug enabled — float panel appears in player",
+			s2ConnShowPassTitle: "Show or hide password",
+			s2ConnDevicePrefix: "Device",
+			s2ConnLastSyncPrefix: "Last",
+			s2ConnSyncSuccess: "Sync merge completed",
+			s2ConnNeedPeachUrl: "Enter or pick a valid Peach URL first",
+			s2ConnOpeningPeach: "Opening Peach Web to auto-pair…",
+			s2ConnDeleteBtn: "Remove",
+			s2ConnPeachUrlLabel: "Peach Server URL (supports pairing JSON paste)",
+			s2ConnPeachRefreshToken: "Refresh Token",
+			s2ConnPeachOpenPair: "Open Peach Pair",
+			s2ConnTokenRefreshed: "Token refreshed",
+			s2ConnFetchFailed: "Fetch failed",
+			s2ConnPeachImported: "Imported Peach pairing info",
+			s2ConnGatewayUrl: "Stream Gateway URL",
+			s2ConnGatewayToken: "Gateway Play Token",
+			s2ConnModeANote: "Mode A: Reuse sync WebDAV, write to {dir}",
+			s2ConnModeBLabel: "Custom Subdir (Mode B)",
+			s2ConnStandaloneUrl: "Standalone WebDAV URL (Mode C)",
+			s2ConnStandaloneLanUrl: "Backup / LAN URL (Optional)",
+			s2ConnUsername: "Username",
+			s2ConnPassword: "Password",
+			s2ConnSubdir: "Subdirectory",
+			s2ConnStrmMode: "STRM Target",
+			s2ConnModeReuse: "Reuse Default",
+			s2ConnModeCustom: "Custom Dir",
+			s2ConnModeStandalone: "Standalone DAV",
+			s2ConnTestPeachBtn: "Test Peach & Gateway",
+			s2ConnPeachOk: "Peach connected",
+			s2ConnConnectFailed: "Connection failed",
+			s2PlaybackDelStepTitle: "Delete custom step",
+			s2PlaybackStepPlaceholder: "e.g. 15s",
+			s2PlaybackStepFormatWarn: "Format like 15s or 2m",
+			s2PlaybackPresetApplied: "{label} set to {val}s",
+			s2PlaybackCheckingUncensored: "Checking uncensored version...",
+			syncUploadedOk: "Local config uploaded to cloud!",
+			syncPulledOk: "Restored config from cloud!",
+			syncRepairedOk: "Cloud state repaired from healthy baseline!",
+			syncMergedOk: "Cloud multi-device merge completed!",
+			uncensoredSwitched: "Switched to uncensored stream",
+			peachErrNoGateway: "Stream gateway URL not configured",
+			peachErrNoUrl: "No valid Peach server URL specified",
+			peachErrBadResponse: "Unexpected Peach settings format",
+			peachNoCloudReady: "Peach STRM ready (add cloud drive in Peach to enable library detection)",
+			peachTokenIssuedReady: "Peach token issued! All features ready",
+			peachConnectedNoToken: "Peach connected (STRM ready, dedicated token pending)",
+			peachNeedAddress: "Please enter Peach server URL first",
+			peachUnreachable: "Cannot reach Peach server; check IP, port, or network",
+			authBridgeTimeout: "Shadow bridge [{site}] timed out; verify tab is open",
+			authBridgeSubmitFailed: "Shadow submit failed: {msg}",
+			authJableEmptyCreds: "Username and password required",
+			authJableLoginOk: "Jable.tv signed in",
+			authJableLoginFailErr: "Sign in failed: {msg}",
+			authJableLoginBadCreds: "Sign in failed; check credentials",
+			authJableLoginError: "Sign in error: {msg}",
+			authMissavLoginFail: "Sign in failed: {msg}",
+			authMissavError: "Error: {msg}",
+			authCompleteInPopup: "Complete sign in inside the opened tab",
+			authCommentEmpty: "Comment cannot be empty",
+			authCommentTooShort: "Enter at least 3 characters",
+			authCommentPosted: "Comment posted!",
+			authCommentFailHttp: "Submit failed: HTTP {status}",
+			authCommentFailMsg: "Submit failed: {msg}",
+			authCommentNetErr: "Network error, retry",
+			peachBridgeIssued: "Dedicated Peach token issued via same-origin session!",
+			peachBridgeConnected: "Connected to Peach server (STRM ready)",
+			peachBridgeSynced: "Captured & synced Peach token!",
+			peachBridgeCopiedPath: "Copied path [{dir}], opening library settings...",
+			batchTestTitle: "Batch AI Test Console",
+			batchTestReady: "Ready",
+			batchTestMinTitle: "Minimize to pill",
+			batchTestClose: "Close",
+			batchTestBgToast: "Running in background; minimized to pill",
+			batchTestPlaceholder: "One code or URL per line, e.g.:\nEKDV-796\nMIDV-264",
+			batchTestEmptyHint: "Paste codes then tap Start Test below",
+			batchTestStartBtn: "Start Test",
+			batchTestClearBtn: "Clear",
+			batchTestStopping: "Stopping…",
+			batchTestEmptyBadge: "Empty",
+			batchTestNeedCode: "Enter at least one valid code",
+			batchTestNoCodeToast: "No valid code found",
+			batchTestNoSyncBadge: "No Sync",
+			batchTestNeedWebdav: "Configure WebDAV in Settings first to save debug logs",
+			batchTestNeedWebdavToast: "Configure WebDAV server first",
+			batchTestStopBtn: "Stop Test",
+			batchTestStarting: "Starting batch test: {n} items…",
+			batchTestRunning: "[{idx}/{total}] Fetching & analyzing {code}…",
+			batchTestAborted: "Aborted",
+			batchTestAllDone: "Done",
+			batchTestUploadDoneToast: "Batch test finished ({up}/{total} uploaded)",
+			batchTestErrorBadge: "Error",
+			batchTestExpandTitle: "Expand panel",
+			batchTestDoneSuffix: "done",
+			batchTestClearedSub: "Cleared {n} local subtitle caches",
+			hudCopyLogsBtn: "Copy Logs ({n})",
+			hudNoLogs: "No logs yet",
+			hudExpand: "Expand",
+			hudCollapse: "Collapse",
+			hudLogsCleared: "Logs cleared",
+			hudIosSheetOk: "Share sheet opened — tap Copy!",
+			hudIosLongPress: "Long-press the selected box below to copy",
+			hudCopiedBtn: "Copied!",
+			hudCopiedToast: "Logs copied to clipboard!",
+			hudClipboardBlocked: "Clipboard blocked; long-press text box below to copy",
+			hudCopyBtn: "Copy",
+			selectAll: "Select All",
+			clearAll: "Clear",
+			confirmBtn: "OK",
+			commentTipTitle: "Notice",
+			commentAttachHighlights: "Attach Highlights",
+			commentHideClipsTitle: "Collapse clips",
+			commentPublishTitle: "Post Comment",
+			commentShowControlsTitle: "Show Controls",
+			commentSavedRangeToast: "Saved clip {start} ~ {end} & jumped",
+			commentSavedPointToast: "Saved highlight {time} & jumped",
+			commentJableUnpublished: "This video is not listed on Jable.tv yet, so comments cannot be posted.",
+			commentLoginPromptDesc: "Sign in to post comments and highlights directly",
+			commentLoginSyncDesc: "Enter account credentials to sync login status",
+			commentLoginModalTitle: "Sign in to {site}",
+			commentLoginUserLabel: "Account / Email",
+			commentLoginPassLabel: "Password",
+			commentLoginRemember: "Remember credentials & enable auto-login",
+			aiNoBriefFromCommentsAndFusion: "No comments available and highlight fusion returned empty",
+			webdavTestConn: "Test Connection",
+			webdavRemotePath: "Remote Path",
+			atLeastOneSeekStep: "Keep at least one seek step",
+			confirmClearComments: "Confirm clear comments?",
+			clearedCommentsToast: "Cleared local comments cache",
+			confirmClearSubtitles: "Confirm clear subtitles?",
+			clearedSubtitlesMsg: "Cleared {n} subtitle caches",
+			confirmClearAi: "Confirm clear AI cache?",
+			clearedAiMsg: "Cleared {n} AI caches (epoch rotated)",
+			confirmClearMeta: "Confirm clear metadata?",
+			clearedMetaMsg: "Cleared {n} metadata caches",
+			s2CacheClearAllBtn: "Clear All Local Caches",
+			confirmClearAllCaches: "Confirm clear all 4 caches?",
+			s2CacheClearedSummary: "Cleared all: Subtitles {sub} · AI {ai} · Metadata {meta} · Comments reset",
+			s2AiServiceTitle: "AI Service",
+			s2StatusNotEnabled: "Off",
+			s2StatusConfiguredNodes: "Ready ({n} nodes)",
+			s2StatusIncomplete: "Incomplete",
+			s2AiEnableTitle: "Enable AI Service",
+			s2AiEnableSub: "Auto-generate when entering player (cached 7 days), manual refresh anytime",
+			s2AiModelsEmpty: "Click Refresh to fetch models, or type directly",
+			s2AiModelsNoMatch: "No match — manual input will be kept",
+			s2AiCustomEndpointName: "Endpoint {n}",
+			s2AiRotateTitle: "Join Rotation Pool",
+			s2AiRotateSub: "Auto-rotate & failover across multiple enabled providers",
+			s2AiApiModelsLabel: "API Models",
+			s2AiRefreshModelsBtn: "Refresh",
+			s2AiKeyLabel: "API Key (multi-key rotation)",
+			s2AiGetKeyLink: "Get Key",
+			s2AiModelUnset: "No model",
+			s2AiPoolActive: "Rotating",
+			s2AiPoolPaused: "Paused",
+			s2AiTestingBadge: "Testing…",
+			s2AiAvailableModelsNote: " ({n} models)",
+			s2AiConnectedBadge: "Connected",
+			s2AiDisconnectedBadge: "Failed",
+			s2AiGuideTitle: "AI Viewing Guide",
+			s2AiGuideSub: "Summarize cross-site reviews, skip intros, and extract timestamp highlights",
+			s2AiVibesLabel: "Your Viewing Preferences (up to 6)",
+			s2AiAutoTagTitle: "Auto-tag Clips",
+			s2AiAutoTagSub: "Auto-fill semantic tags in background when saving clips",
+			s2AiAutoTagOnMarkTitle: "Auto-suggest on Manual Mark",
+			s2AiAutoTagOnMarkSub: "When off, only runs when tapping AI Suggest",
+			s2AiDebugTitle: "AI Debug & Batch Float Console",
+			s2AiDebugSub: "Upload AI diagnostics to WebDAV & show floating batch test console",
+			s2AiMetaSyncNote: "Settings & keys sync via WebDAV; enabled keys & providers rotate automatically",
+			vibeDeepthroat: "Deepthroat",
+			vibeNtr: "NTR Drama",
+			vibeDirtyTalk: "Dirty Talk",
+			vibeFoot: "Legs & Stockings",
+			vibeDoggyCowgirl: "Doggy / Cowgirl",
+			vibeSquirtCreampie: "Squirt / Creampie",
+			vibeBondage: "Bondage / BDSM",
+			vibePlot: "Story / Dialogue",
+			s2ConnNotSyncedYet: "Never",
+			s2ConnJustNow: "Just now",
+			s2ConnMinsAgo: "{n}m ago",
+			s2ConnNeedDavUrl: "Enter WebDAV server URL first",
+			s2ConnTestingDav: "Checking WebDAV connection…",
+			s2ConnOk: "Connected",
+			s2ConnOnlineBadge: "Online",
+			s2ConnErrorBadge: "Error",
+			s2ConnMerging: "Merging multi-device changes…",
+			s2ConnSyncFailed: "Sync failed",
+			s2ConnConfirmUpload: "Confirm upload overwrite?",
+			s2ConnUploading: "Uploading local config to cloud…",
+			s2ConnUploadedOk: "Cloud backup overwritten",
+			s2ConnUploadFailed: "Upload failed",
+			s2ConnConfirmDownload: "Confirm restore overwrite?",
+			s2ConnDownloading: "Restoring cloud backup…",
+			s2ConnDownloadedOk: "Cloud backup restored",
+			s2ConnDownloadFailed: "Restore failed",
+			s2ConnPeachTitle: "Peach Library",
+			s2ConnPeachPendingPair: "Pairing needed",
+			s2ConnPeachFullBadge: "Full Ready",
+			s2ConnPeachIngestBadge: "STRM Only",
+			s2ConnPeachEnableTitle: "Enable Peach Ingest",
+			s2ConnPeachEnableSub: "Show quick ingest pill in header to write .strm via WebDAV",
+			s2ConnTokenBound: "Dedicated token bound",
+			s2ConnTokenMissing: "No dedicated token yet",
+			s2PlaybackNetError: "Network probe blocked; will retry after page reload",
+			markerShareBtn: "Share",
+			markerShareBtnCount: "Share ({n})",
+			markerShareModalTitle: "Share Highlights ({n})",
+			markerShareModalDesc: "Generated clip summary with quick-import deep link",
+			markerCopyDeepLinkBtn: "Copy Share Link (Recommended)",
+			markerCopyMarkdownBtn: "Copy Markdown Summary",
+			markerDefaultClipComment: "Highlight Clip",
+			markerMdTitle: "### Highlights for {code}",
+			markerMdCover: "Cover",
+			markerMdSpeed: "> Recommended Speed: **{speed}x**",
+			markerMdImportLink: "Import & play in Miss Player",
+			markerMdFooter: "*Generated by Miss Player*",
+			progressSkipPrefix: "Skip: {label}",
+			uiPeachInLibraryBadge: "In library",
+			batchTestListCountLabel: "Test Queue ({n} detected, auto-saved)",
+			batchTestListEmptyLabel: "Test Queue (1 per line, auto-saved)",
+			batchTestBadgeCount: "{n} items",
+			batchTestClearSubBtn: "Clear Sub Cache",
+			batchTestConfirmClear: "Confirm clear?",
+			batchTestUploadedTag: "Uploaded",
+			batchTestFailedTag: "Failed({err})",
+			batchTestLineSummary: "[{idx}/{total}] {code} · {sqi} · {comments}c · {up}",
+			batchTestSummaryDone: "{status}: {done}/{total} succeeded, {up} uploaded to {dir}",
+			batchTestDefaultErr: "Batch test failed",
+			hudSystemCopy: "Share",
+			hudSelectAll: "Select All",
+			webdavNeedServerUrl: "WebDAV server URL is not configured",
+			syncCloudBackupMissing: "Cloud backup file does not exist",
+			authOpFailed: "Operation failed",
+			authLoginFailedWord: "Sign in failed",
+			peachGwRunningMs: "Gateway OK! HLS playlist ready ({ms}ms)",
+			peachGwHealthy: "Gateway online (Health OK); sample responded",
+			peachGwErrHttp: "Connection failed (HTTP {status}): Check URL and Token",
+			peachGwHealthyNoSample: "Gateway online, sample playlist pending: {msg}",
+			peachNetErrorMsg: "Network connection failed: {msg}",
+			peachOriginsEmpty: "Peach candidate pool is empty",
+			peachTokenUnauthorized: "Peach dedicated token invalid or forbidden (401/403)",
+			peachServerErrHttp: "Peach server internal error (HTTP {status})",
+			peachAllUnreachable: "All Peach candidate channels are unreachable",
+			peachAuthBlocked: "Peach auth blocked (HTTP {status}): Sign in to Peach Web in browser",
+			peachSettingsErrHttp: "Failed to fetch Peach settings (HTTP {status})",
+			peachTokenIssueFail: "Token auto-issue failed: {msg}",
+			peachConnectedFullUrl: "Connected (Full ready: {url})",
+			peachOnlineTokenWarn: "Peach online (STRM ready, token inactive: {msg})",
+			peachOnlineStrmUrl: "Connected! Peach online (STRM mode: {url})",
+			peachAdvisorTitle: "Peach Library Missing Virtual STRM Folder",
+			peachAdvisorDontShow: "Don't show again",
+			peachAdvisorDesc: "Peach library has not registered your virtual video path yet. Add WebDAV write path {path} to Peach Library for auto-scraping and instant streaming!",
+			peachAdvisorCopyGo: "Copy Path & Open Library Settings",
+			peachAdvisorDismiss: "Dismiss"
 		},
 		"zh-CN": {
 			subtitleTitle: "字幕",
@@ -2820,16 +3266,6 @@
 			subtitleVerticalOffset: "上下偏移",
 			subtitleTimelineOffset: "时间轴偏移",
 			subtitleTimelineHint: "仅当前字幕",
-			subtitleShow: "顯示字幕",
-			subtitleAdjust: "調節",
-			jumpedTo: "已跳轉至",
-			subtitleVisited: "已跳轉",
-			subtitleLyrics: "時間軸",
-			subtitleBack: "返回",
-			subtitleFollow: "回到目前",
-			subtitleVerticalOffset: "上下偏移",
-			subtitleTimelineOffset: "時間軸偏移",
-			subtitleTimelineHint: "僅當前字幕",
 			subtitleDownload: "下载",
 			subtitleDownloadFailed: "下载失败，换个来源试试。",
 			subtitleImportFailed: "导入失败，请检查字幕文件。",
@@ -3063,7 +3499,446 @@
 			login_accountNull: "邮箱或密码为空",
 			login_success: "登录成功，即将刷新页面。",
 			login_networkFailed: "状态码错误",
-			login_autoLogin: "自动登录"
+			login_autoLogin: "自动登录",
+			aiBriefTitle: "AI 选片导览",
+			aiBriefEmptyDesc: "结合跨站评论与字幕内容，整理看点避坑、开场跳过建议及参考跳转时间点。",
+			aiBriefGenerate: "生成 AI 导览",
+			aiBriefRegenerate: "重新生成导览",
+			aiBriefRegenerated: "已重新生成 AI 导览（缓存 7 天）",
+			aiBriefSubLoadingUpgrade: "字幕仍在加载，已先基于评论生成；字幕就绪后将自动补全剧情",
+			aiBriefImportAllTitle: "一键将 AI 提示时间点写入高光时刻胶囊清单",
+			aiBriefImportOneTitle: "导入到我的高光时刻胶囊清单",
+			aiBriefRefreshTitle: "忽略 7 天缓存重新生成",
+			aiBriefImportAllAdded: "已导入 {n} 个高光至胶囊清单",
+			aiBriefImportAllDup: "全部时间点已在高光清单中",
+			aiBriefImportOneAdded: "已导入 {t} 至高光清单",
+			aiBriefImportOneDup: "该时间点已在高光清单中",
+			aiBriefImportFailed: "导入失败",
+			aiBriefLoadPlaylist: "已载入 {n} 个 AI 推荐点至快览列表",
+			aiBriefPlaylistDup: "推荐时间点已在高光列表中",
+			aiBriefNeedEnabled: "请先在设置中启用 AI 服务与选片导览",
+			aiWaitContexts: "正在等待全量评论与优选字幕就绪…",
+			aiStatusComments: "评论 {n}",
+			aiStatusCommentsFetching: "评论 {n} (抓取中)",
+			aiStatusSubtitles: "字幕 {n} 句",
+			aiStatusSubLoading: "字幕加载中",
+			aiStatusNoSubtitles: "无字幕",
+			aiErrNoComments: "暂无可用于提炼的评论内容",
+			aiErrBadBriefFormat: "模型返回格式不符合简报要求",
+			aiErrBadTagFormat: "模型返回格式不符合打标要求",
+			aiErrBadGraphFormat: "模型返回的高能图谱格式异常",
+			aiErrRefused: "模型安全策略拒绝解析",
+			aiErrBriefFailed: "生成评论简报失败",
+			aiErrAutoTagFailed: "自动打标失败",
+			aiErrLowSignal: "暂无高可信字幕或带时间点评论，已跳过时间轴定位",
+			aiErrBadSubLowSignal: "字幕未通过质检 (SQI {sqi}) 且暂无时间点评论，已跳过时间轴定位以避免幻觉",
+			aiErrNoFusionData: "暂无可用于导览分析的评论或字幕数据",
+			aiFallbackNoHighlights: "暂无明显看点",
+			aiFallbackNoWarnings: "暂无明显雷点",
+			aiFallbackNoConsensus: "暂无明显口碑共识",
+			aiFallbackHighlightSummary: "已汇总可用评论与字幕参考要点",
+			aiFallbackFollowProgress: "可配合进度条推荐节点快速跳转",
+			aiFallbackHighlightTag: "高能",
+			subtitleAiWeakBadge: "AI偏弱",
+			subtitleAiOkBadge: "AI可用",
+			subtitleAiHighReasonDefault: "译文自然流畅",
+			subtitleAiMismatchReasonDefault: "内容疑与本片不符",
+			subtitleAiOkReasonDefault: "可用字幕",
+			subtitleAiAutoLoadedToast: "AI已甄选并加载高质量字幕",
+			subtitleQualityHigh: "优质",
+			subtitleQualityLowTruncated: "残缺",
+			subtitleQualityMt: "机翻",
+			subtitleQualityBad: "异常",
+			subtitleLangUnknown: "未知",
+			subtitleLangZhDual: "双语",
+			llmNeedBaseUrl: "请填写有效的接口地址",
+			llmNeedModel: "请先填写模型名称",
+			llmModelsConnected: "接口连通正常",
+			llmChatConnected: "对话接口连通正常",
+			llmConnectFailed: "无法连接服务端",
+			llmAuthFailed: "密钥鉴权失败",
+			llmPresetAgnesCn: "Agnes 中国站",
+			llmPresetAgnesIntl: "Agnes 国际站",
+			llmPresetOpenAi: "OpenAI 兼容",
+			commentInputPlaceholder: "写下你的评论...",
+			commentNoCodeError: "无法解析视频番号，暂不支持展示评论。",
+			commentLogCopied: "{site} 调试日志已复制到剪贴板，请发送给开发者分析！",
+			commentLogCopyFailed: "复制日志失败，请手动打开控制台查看。",
+			commentFilterOnToast: "已开启高能时间戳过滤",
+			commentFilterOffToast: "已恢复全量评论",
+			commentTimeInListToast: "该时间已在片段列表中 (误差 ≤ 5s)",
+			commentTimeInListTitle: "此时间已在片段列表中 (误差 ≤ 5s)",
+			commentStarTimeTitle: "收藏为高光片段并跳转播放",
+			commentExternalImported: "已将 {n} 条外部分享高光导入时间轴",
+			commentTimestampsSaved: "已转存 {n} 个高光片段至片段列表",
+			commentNeedLoginPopup: "请在页面登录窗口中完成登录",
+			commentNoLoginEntry: "未检测到当前站点的登录入口",
+			commentComposerNoCode: "无法获取影片番号，无法发表评论",
+			commentCheckTimeout: "检测评论环境超时，请稍后重试",
+			commentCheckFailed: "检测失败: HTTP {status}",
+			commentNetFailed: "网络请求失败，请稍后重试",
+			commentNetTimeout: "网络请求超时，请稍后重试",
+			commentNoClipHint: "暂无高光片段，可在播放控制栏点击 + 打点",
+			commentClickJumpTitle: "点击跳转到此高光时间",
+			commentNotePlaceholder: "添加片段备注...",
+			commentSelectOrTypeWarn: "请勾选高光片段或输入评论内容",
+			commentSending: "发送中...",
+			commentPostedSuccess: "评论发表成功！",
+			commentSubmitFailed: "提交失败: {msg}",
+			commentNetworkRetry: "网络请求出错，请重试",
+			commentPostFailed: "发表评论失败",
+			commentChecking: "检测中...",
+			commentLoginUserPlaceholder: "请输入用户名或邮箱",
+			commentLoginPassPlaceholder: "请输入密码",
+			commentLoginEmptyWarn: "用户名和密码不能为空",
+			commentLoggingIn: "登录中...",
+			commentLoginBtn: "登录",
+			commentLoginRetryError: "登录失败，请重试",
+			commentTextPlaceholder: "写下你的精彩评论...",
+			commentEmptyWarn: "评论内容不能为空",
+			commentTooShortWarn: "评论内容太少，至少输入3个字",
+			commentSubmitting: "提交中...",
+			commentSubmitBtn: "提交",
+			codeCopiedToast: "番号已复制: {code}",
+			codeCopyFailedToast: "复制失败，请手动复制: {code}",
+			playerLoadFailed: "播放器载入失败: {msg}",
+			playbackResumeBookmark: "已从第 1 个高光开播，点击恢复上次断点",
+			playbackSingleLoopCleared: "已取消单片段循环锁定",
+			playbackPaused: "视频已暂停",
+			playbackResumed: "继续播放",
+			playbackNoHighlights: "当前视频暂无高光片段，请先在时间轴添加",
+			playbackSpeedReset: "播放倍速已恢复: 1.0x",
+			playbackSpeedSet: "播放倍速: {speed}x",
+			seekToast: "跳转 {delta}s",
+			switcherCancelLoop: "取消循环",
+			switcherCancelLoopTitle: "点击取消单片段循环",
+			switcherReplay: "重播",
+			switcherReplayTitle: "从第 1 个高光重新播放",
+			switcherClickPause: "点击暂停",
+			switcherClickPlay: "点击继续",
+			volumeUnmuted: "已取消静音 (音量 {vol}%)",
+			volumeMuted: "已静音",
+			ctrlDragHandleTitle: "拖动移动控制面板 (双击重置位置)",
+			progressBuffering: "正在缓冲视频...",
+			uiSidebarHide: "隐藏评论区",
+			uiSidebarShow: "显示评论区",
+			uiSidebarLeft: "切换侧边栏到左侧",
+			uiSidebarRight: "切换侧边栏到右侧",
+			uiPeachAddTitle: "加入 Peach 馆藏 (STRM)",
+			uiPeachAddAria: "加入 Peach 馆藏",
+			uiPeachHubTitle: "Peach 媒体库中心 ({code})",
+			uiPeachInWebdavTitle: "已在 WebDAV 馆藏 ({code}.strm)",
+			uiPeachInscribedTitle: "已入库 Peach: {path}",
+			uiPeachInHubCurrent: "当前处于 Peach 媒体中心 (影片 {code} 已在库)",
+			uiPeachHubMode: "当前处于自托管 Peach 媒体库中心",
+			uiPeachNoCode: "未能识别当前影片番号，无法执行入库",
+			uiPeachWebdavReady: "影片 {code} 已在库 (WebDAV .strm 就绪)",
+			uiPeachIngestFailed: "入库失败，请在设置中检查配置",
+			uiSettingsAria: "设置",
+			loopMarkedCurrent: "已打点当前时间: {time}",
+			loopMarkedA: "已标记 A 点: {time}",
+			loopMarkedB: "已标记 B 点: {time}",
+			loopSaveBtnTitle: "保存标签",
+			loopNeedPointErr: "请至少设置一个时间点",
+			loopEndBeforeStartErr: "结束点 (B) 必须大于开始点 (A)",
+			loopDraftCancelled: "已取消打点草稿",
+			loopEditNoteTitle: "编辑备注",
+			loopSaveEditTitle: "保存修改",
+			loopDeleteTitle: "删除标签",
+			loopSavedToast: "已保存片段标记",
+			loopExitedToast: "已退出循环播放",
+			loopExternalDetectedToast: "已识别到外部分享高光片段 ({n} 条)，可在评论区一键导入",
+			markerSelectAllTitle: "全选 / 取消全选",
+			markerNoShareToast: "暂无可分享的高光片段",
+			markerEmptyHint: "暂无高光片段，点击进度条右上方 + 即可打点",
+			markerJumpPillTitle: "跳转到此时间",
+			markerJumpStartTitle: "跳转到起点并开始循环",
+			markerJumpEndTitle: "跳转到终点",
+			markerNotePlaceholder: "添加备注...",
+			markerAiTagTitle: "AI 智能填标",
+			markerNeedSubForAi: "请先加载字幕后使用 AI 打标",
+			markerAiTagged: "已写入 AI 标签",
+			markerAlreadyCompleteTags: "当前片段已有完整标签",
+			markerNoMatchingTags: "未识别到匹配标签",
+			markerAiTagFailed: "AI 打标失败",
+			markerQuickTagTitle: "快捷语义标签",
+			markerDeleteTitle: "删除片段",
+			markerUndoSec: "撤销 {sec}s",
+			markerDeepLinkCopied: "深链分享链接已复制！打开自动载入",
+			markerMarkdownCopied: "Markdown 图文排版已复制！",
+			s2CacheGroupLabel: "本机临时缓存管理",
+			s2CachePrivacyNote: "仅清理本机临时缓存，不删除 A-B 标记、观看热度、账号配置与 WebDAV 云端数据",
+			s2CacheClearComments: "清空评论缓存",
+			s2CacheClearSubtitles: "清空字幕缓存",
+			s2CacheClearAi: "清空 AI 缓存",
+			s2CacheClearMeta: "清空元数据缓存",
+			s2CacheClearedAll: "已清理全部本地临时缓存",
+			s2AiFetchingModels: "正在获取模型列表…",
+			s2AiNoModelList: "暂无列表，可直接输入模型名",
+			s2AiAddCustomEndpoint: "新增接口",
+			s2AiEndpointUrl: "接口地址",
+			s2AiToggleModelsAria: "展开或收起模型列表",
+			s2AiModelName: "模型名称",
+			s2AiKeyPlaceholder: "输入密钥，点 + 可添加多个轮询",
+			s2AiToggleKeyAria: "显示或隐藏密钥",
+			s2AiAddKeyAria: "添加密钥到轮询池",
+			s2AiTestingConn: "正在检测 AI 接口连通性…",
+			s2AiTestBtn: "测试 AI 连通性",
+			s2AiMaxVibesWarn: "最多选择 6 个看点偏好",
+			s2AiDebugToast: "已开启 AI 调试，进入播放器后自动显示实测悬浮窗",
+			s2ConnShowPassTitle: "显示或隐藏密码",
+			s2ConnDevicePrefix: "设备",
+			s2ConnLastSyncPrefix: "上次",
+			s2ConnSyncSuccess: "合并同步成功",
+			s2ConnNeedPeachUrl: "请先填写或选择有效的 Peach 服务地址",
+			s2ConnOpeningPeach: "正在前往 Peach Web，进入后将自动签发并配对",
+			s2ConnDeleteBtn: "删除",
+			s2ConnPeachUrlLabel: "Peach 服务地址 (支持直接粘贴配对 JSON)",
+			s2ConnPeachRefreshToken: "重新获取",
+			s2ConnPeachOpenPair: "打开 Peach 配对",
+			s2ConnTokenRefreshed: "令牌已刷新",
+			s2ConnFetchFailed: "获取失败",
+			s2ConnPeachImported: "已导入 Peach 配对信息",
+			s2ConnGatewayUrl: "流网关地址",
+			s2ConnGatewayToken: "网关播放 Token",
+			s2ConnModeANote: "模式 A：复用主同步网盘，写入 {dir}",
+			s2ConnModeBLabel: "自定义存放子目录 (模式 B)",
+			s2ConnStandaloneUrl: "独立 WebDAV 主地址 (模式 C)",
+			s2ConnStandaloneLanUrl: "独立备用 / 局域网地址 (选填)",
+			s2ConnUsername: "用户名",
+			s2ConnPassword: "密码",
+			s2ConnSubdir: "存放子目录",
+			s2ConnStrmMode: "STRM 写入方式",
+			s2ConnModeReuse: "复用默认",
+			s2ConnModeCustom: "自定义目录",
+			s2ConnModeStandalone: "独立网盘",
+			s2ConnTestPeachBtn: "测试 Peach 与网关连通性",
+			s2ConnPeachOk: "Peach 连通正常",
+			s2ConnConnectFailed: "连接失败",
+			s2PlaybackDelStepTitle: "删除自定义步长",
+			s2PlaybackStepPlaceholder: "如 15s",
+			s2PlaybackStepFormatWarn: "格式如 15s 或 2m",
+			s2PlaybackPresetApplied: "{label}已设为 {val} 秒",
+			s2PlaybackCheckingUncensored: "正在检查无码版...",
+			syncUploadedOk: "本地配置已成功向上覆盖至云端！",
+			syncPulledOk: "已成功从云端拉取配置并覆盖本地！",
+			syncRepairedOk: "云端破损数据已自动通过本地健康基线修复！",
+			syncMergedOk: "云端多端配置智能合并同步完成！",
+			uncensoredSwitched: "已自动切换至无码版视频流",
+			peachErrNoGateway: "未配置流网关地址",
+			peachErrNoUrl: "未指定有效的 Peach 服务端地址",
+			peachErrBadResponse: "Peach 返回设置数据格式异常",
+			peachNoCloudReady: "Peach 媒体库未配置网盘账号，STRM 虚拟入库已就绪（配置网盘后可自动启用在库感知）",
+			peachTokenIssuedReady: "Peach 专用令牌自动签发成功！全功能已就绪",
+			peachConnectedNoToken: "已连接 Peach 服务端（STRM 虚拟入库就绪，专用令牌暂未签发）",
+			peachNeedAddress: "请先填写 Peach 服务端地址",
+			peachUnreachable: "无法连接到 Peach 服务端，请检查 IP、端口或网络连通性",
+			authBridgeTimeout: "影子通道 [{site}] 操作超时，请检查该站点的标签页是否开启",
+			authBridgeSubmitFailed: "通过影子页提交失败: {msg}",
+			authJableEmptyCreds: "用户名和密码不能为空",
+			authJableLoginOk: "Jable.tv 登录成功",
+			authJableLoginFailErr: "登录失败: {msg}",
+			authJableLoginBadCreds: "登录失败，请检查账号和密码",
+			authJableLoginError: "登录出错: {msg}",
+			authMissavLoginFail: "登录失败: {msg}",
+			authMissavError: "错误发生: {msg}",
+			authCompleteInPopup: "请在页面登录窗口中完成登录",
+			authCommentEmpty: "评论内容不能为空",
+			authCommentTooShort: "评论内容太少，至少输入3个字",
+			authCommentPosted: "评论发表成功！",
+			authCommentFailHttp: "提交失败: HTTP {status}",
+			authCommentFailMsg: "提交失败: {msg}",
+			authCommentNetErr: "网络请求出错，请重试",
+			peachBridgeIssued: "Miss Player 已通过同源会话自动签发专用令牌！",
+			peachBridgeConnected: "已连接 Peach 服务端（STRM 虚拟入库就绪）",
+			peachBridgeSynced: "已自动同步 Peach 专用令牌！",
+			peachBridgeCopiedPath: "已复制路径 [{dir}]，正在打开媒体库设置...",
+			batchTestTitle: "批量实测控制台",
+			batchTestReady: "就绪",
+			batchTestMinTitle: "最小化为胶囊",
+			batchTestClose: "关闭",
+			batchTestBgToast: "测试正在后台运行，已收起为顶部胶囊",
+			batchTestPlaceholder: "每行一个番号或影片链接（自动缓存），例如：\nEKDV-796\nMIDV-264",
+			batchTestEmptyHint: "粘贴番号清单后点击下方「开始实测」",
+			batchTestStartBtn: "开始实测",
+			batchTestClearBtn: "清空",
+			batchTestStopping: "正在停止…",
+			batchTestEmptyBadge: "空清单",
+			batchTestNeedCode: "请先在清单中输入有效番号",
+			batchTestNoCodeToast: "未识别到有效番号",
+			batchTestNoSyncBadge: "未配同步",
+			batchTestNeedWebdav: "请先在设置中配置 WebDAV 服务器以保存诊断日志",
+			batchTestNeedWebdavToast: "请先配置 WebDAV 服务器",
+			batchTestStopBtn: "停止实测",
+			batchTestStarting: "启动批量实测：共 {n} 部…",
+			batchTestRunning: "[{idx}/{total}] 正在抓取与分析 {code}…",
+			batchTestAborted: "已中止",
+			batchTestAllDone: "全部完成",
+			batchTestUploadDoneToast: "批量实测结束 ({up}/{total} 已上传)",
+			batchTestErrorBadge: "异常",
+			batchTestExpandTitle: "展开面板",
+			batchTestDoneSuffix: "完成",
+			batchTestClearedSub: "已清理 {n} 部本地字幕缓存",
+			hudCopyLogsBtn: "复制日志 ({n})",
+			hudNoLogs: "暂无日志",
+			hudExpand: "展开",
+			hudCollapse: "折叠",
+			hudLogsCleared: "探针日志已清空",
+			hudIosSheetOk: "已调起系统原生面板，点击「拷贝」即可！",
+			hudIosLongPress: "请直接长按下方已全选的文本框并点「拷贝」",
+			hudCopiedBtn: "已拷贝！",
+			hudCopiedToast: "日志已复制到剪贴板！",
+			hudClipboardBlocked: "系统拦截了静默写入，请直接长按下方文本框并点「拷贝」",
+			hudCopyBtn: "复制",
+			selectAll: "全选",
+			clearAll: "清空",
+			confirmBtn: "确定",
+			commentTipTitle: "提示",
+			commentAttachHighlights: "附带高光片段",
+			commentHideClipsTitle: "收起片段列表",
+			commentPublishTitle: "发表评论",
+			commentShowControlsTitle: "显示控制面板",
+			commentSavedRangeToast: "已收藏区间 {start} ~ {end} 并跳转播放",
+			commentSavedPointToast: "已收藏时间点 {time} 并跳转播放",
+			commentJableUnpublished: "该影片在 Jable.tv 上未发布，无法发表评论。",
+			commentLoginPromptDesc: "登录后即可直接发表评论与高光片段",
+			commentLoginSyncDesc: "输入账号凭据以同步站点登录态",
+			commentLoginModalTitle: "登录 {site}",
+			commentLoginUserLabel: "账号 / 邮箱",
+			commentLoginPassLabel: "密码",
+			commentLoginRemember: "记住密码并开启自动登录",
+			aiNoBriefFromCommentsAndFusion: "当前无评论且融合分析未返回结果",
+			webdavTestConn: "测试连接",
+			webdavRemotePath: "远端存储目录",
+			atLeastOneSeekStep: "至少保留一个跳转步长",
+			confirmClearComments: "确认清空评论缓存?",
+			clearedCommentsToast: "已清空本地评论缓存",
+			confirmClearSubtitles: "确认清空字幕缓存?",
+			clearedSubtitlesMsg: "已清理 {n} 部字幕缓存",
+			confirmClearAi: "确认清空 AI 缓存?",
+			clearedAiMsg: "已清空 {n} 项 AI 缓存（已更新失效纪元）",
+			confirmClearMeta: "确认清空元数据缓存?",
+			clearedMetaMsg: "已清理 {n} 部影片元数据缓存",
+			s2CacheClearAllBtn: "一键清理全部本地缓存",
+			confirmClearAllCaches: "确认清理全部 4 类临时缓存?",
+			s2CacheClearedSummary: "已清理全部缓存：字幕 {sub} 部 · AI {ai} 项 · 元数据 {meta} 部 · 评论已重置",
+			s2AiServiceTitle: "AI 服务",
+			s2StatusNotEnabled: "未启用",
+			s2StatusConfiguredNodes: "已配置 ({n} 节点)",
+			s2StatusIncomplete: "待完善",
+			s2AiEnableTitle: "启用 AI 服务",
+			s2AiEnableSub: "首次进入播放器自动生成（缓存 7 天），支持随时手动重新生成",
+			s2AiModelsEmpty: "点击「刷新列表」获取模型，或直接输入",
+			s2AiModelsNoMatch: "无匹配模型，可直接保留手动输入",
+			s2AiCustomEndpointName: "通用接口 {n}",
+			s2AiRotateTitle: "参与轮询调度",
+			s2AiRotateSub: "配置多个提供商时，开启后将参与跨提供商轮询与故障切换",
+			s2AiApiModelsLabel: "API 模型列表",
+			s2AiRefreshModelsBtn: "刷新列表",
+			s2AiKeyLabel: "密钥 (支持多 Key 轮询)",
+			s2AiGetKeyLink: "获取密钥",
+			s2AiModelUnset: "未填模型",
+			s2AiPoolActive: "轮询中",
+			s2AiPoolPaused: "已停用",
+			s2AiTestingBadge: "测试中…",
+			s2AiAvailableModelsNote: "（可用模型 {n} 个）",
+			s2AiConnectedBadge: "已连通",
+			s2AiDisconnectedBadge: "未连通",
+			s2AiGuideTitle: "AI 选片导览",
+			s2AiGuideSub: "整理跨站评论看点避坑、开场跳过建议，并按偏好提取参考时间点",
+			s2AiVibesLabel: "我的性癖偏好 (可选，最多 6 项)",
+			s2AiAutoTagTitle: "收藏自动打标",
+			s2AiAutoTagSub: "收藏片段时后台补全语义标签，方便日后按偏好筛选",
+			s2AiAutoTagOnMarkTitle: "手动标记时自动触发 AI 建议",
+			s2AiAutoTagOnMarkSub: "关闭后仅点击「AI 建议」按钮时才发起请求",
+			s2AiDebugTitle: "AI 调试录制与实测悬浮窗",
+			s2AiDebugSub: "开启后自动上传 AI 诊断至 WebDAV，并显示全局实测悬浮窗",
+			s2AiMetaSyncNote: "配置与密钥随 WebDAV 多端同步；多 Key 与已启用提供商自动轮询",
+			vibeDeepthroat: "深喉口交",
+			vibeNtr: "NTR 冲突",
+			vibeDirtyTalk: "淫语羞辱",
+			vibeFoot: "足控丝袜",
+			vibeDoggyCowgirl: "后入骑乘",
+			vibeSquirtCreampie: "潮吹内射",
+			vibeBondage: "强制调教",
+			vibePlot: "剧情对白",
+			s2ConnNotSyncedYet: "尚未同步",
+			s2ConnJustNow: "刚刚",
+			s2ConnMinsAgo: "{n} 分钟前",
+			s2ConnNeedDavUrl: "请输入 WebDAV 服务器地址",
+			s2ConnTestingDav: "正在检测 WebDAV 连通性…",
+			s2ConnOk: "连接成功",
+			s2ConnOnlineBadge: "连接正常",
+			s2ConnErrorBadge: "连接异常",
+			s2ConnMerging: "正在执行双端增量合并…",
+			s2ConnSyncFailed: "同步失败",
+			s2ConnConfirmUpload: "确认上传覆盖?",
+			s2ConnUploading: "正在上传本地配置覆盖云端…",
+			s2ConnUploadedOk: "已成功覆盖云端备份",
+			s2ConnUploadFailed: "上传失败",
+			s2ConnConfirmDownload: "确认拉取覆盖?",
+			s2ConnDownloading: "正在从云端恢复并覆盖本地…",
+			s2ConnDownloadedOk: "已恢复云端备份",
+			s2ConnDownloadFailed: "拉取失败",
+			s2ConnPeachTitle: "Peach 入库",
+			s2ConnPeachPendingPair: "待配对",
+			s2ConnPeachFullBadge: "全功能已连",
+			s2ConnPeachIngestBadge: "仅入库",
+			s2ConnPeachEnableTitle: "启用 Peach 入库",
+			s2ConnPeachEnableSub: "顶栏显示一键入库胶囊，通过 WebDAV 写入 .strm",
+			s2ConnTokenBound: "专用令牌已绑定",
+			s2ConnTokenMissing: "未获取专用令牌",
+			s2PlaybackNetError: "网络探测受阻，刷新页面后将自动重试",
+			markerShareBtn: "分享",
+			markerShareBtnCount: "分享 ({n})",
+			markerShareModalTitle: "高光片段分享 (共 {n} 条)",
+			markerShareModalDesc: "已生成包含分享链接的片段文本，支持一键载入",
+			markerCopyDeepLinkBtn: "复制分享链接 (推荐)",
+			markerCopyMarkdownBtn: "复制 Markdown 图文排版",
+			markerDefaultClipComment: "精彩片段",
+			markerMdTitle: "### 🎬 {code} 精彩高光片段分享",
+			markerMdCover: "封面",
+			markerMdSpeed: "> 推荐播放倍速: **{speed}x**",
+			markerMdImportLink: "在 Miss Player 中一键导入播放",
+			markerMdFooter: "*由 Miss Player 单手播放器生成*",
+			progressSkipPrefix: "避坑: {label}",
+			uiPeachInLibraryBadge: "已在库",
+			batchTestListCountLabel: "待测番号清单（已识别 {n} 部，自动缓存）",
+			batchTestListEmptyLabel: "待测番号清单（每行一部，自动缓存）",
+			batchTestBadgeCount: "{n} 部",
+			batchTestClearSubBtn: "清字幕缓存",
+			batchTestConfirmClear: "确认清空?",
+			batchTestUploadedTag: "已上传",
+			batchTestFailedTag: "失败({err})",
+			batchTestLineSummary: "[{idx}/{total}] {code} · {sqi} · 评{comments} · {up}",
+			batchTestSummaryDone: "{status}：成功 {done}/{total} 部，已上传 {up} 份至 {dir}",
+			batchTestDefaultErr: "批量实测失败",
+			hudSystemCopy: "系统拷贝",
+			hudSelectAll: "全选文本",
+			webdavNeedServerUrl: "未配置 WebDAV 服务器地址",
+			syncCloudBackupMissing: "云端备份文件不存在，无法向下覆盖",
+			authOpFailed: "操作失败",
+			authLoginFailedWord: "登录失败",
+			peachGwRunningMs: "流网关运行正常！HLS 清单就绪 (耗时: {ms}ms)",
+			peachGwHealthy: "网关服务在线 (Health OK)，测试样本已响应",
+			peachGwErrHttp: "连接异常 (HTTP {status}): 请检查地址与 Token",
+			peachGwHealthyNoSample: "网关服务在线，但测试样本暂未返回清单: {msg}",
+			peachNetErrorMsg: "网络连接失败: {msg}",
+			peachOriginsEmpty: "Peach 候选地址池为空",
+			peachTokenUnauthorized: "Peach 专用令牌无效或权限不足 (401/403)",
+			peachServerErrHttp: "Peach 服务端内部异常 (HTTP {status})",
+			peachAllUnreachable: "所有 Peach 候选通道均不可达",
+			peachAuthBlocked: "Peach 鉴权受阻 (HTTP {status}): 请在当前浏览器中登录 Peach Web",
+			peachSettingsErrHttp: "获取 Peach 设置失败 (HTTP {status})",
+			peachTokenIssueFail: "自动签发请求失败: {msg}",
+			peachConnectedFullUrl: "连接成功 (全功能就绪: {url})",
+			peachOnlineTokenWarn: "Peach 服务端在线 (STRM 就绪，专用令牌未生效: {msg})",
+			peachOnlineStrmUrl: "连接成功！Peach 服务端在线就绪 (仅 STRM 模式: {url})",
+			peachAdvisorTitle: "Peach 媒体库未绑定虚拟 STRM 目录",
+			peachAdvisorDontShow: "不再提示",
+			peachAdvisorDesc: "检测到 Peach 媒体库尚未包含虚拟视频目录。建议将 WebDAV 写入路径 {path} 登记到 Peach 媒体库，即可在入库时享受自动封面刮削与秒级点播！",
+			peachAdvisorCopyGo: "复制路径并前往媒体库",
+			peachAdvisorDismiss: "暂不提醒"
 		},
 		"zh-TW": {
 			subtitleTitle: "字幕",
@@ -3071,6 +3946,16 @@
 			subtitleNeedBeta: "開啟實驗功能後可線上搜尋字幕",
 			subtitleSearch: "搜尋",
 			subtitleImport: "匯入",
+			subtitleShow: "顯示字幕",
+			subtitleAdjust: "調節",
+			jumpedTo: "已跳轉至",
+			subtitleVisited: "已跳轉",
+			subtitleLyrics: "時間軸",
+			subtitleBack: "返回",
+			subtitleFollow: "回到目前",
+			subtitleVerticalOffset: "上下偏移",
+			subtitleTimelineOffset: "時間軸偏移",
+			subtitleTimelineHint: "僅當前字幕",
 			subtitleDownload: "下載",
 			subtitleDownloadFailed: "下載失敗，換個來源試試。",
 			subtitleImportFailed: "匯入失敗，請檢查字幕檔案。",
@@ -3265,6 +4150,18 @@
 			done: "完成",
 			s2UpdateInstall: "更新/安裝",
 			s2ClipDurations: "快覽與連播時長",
+			s2ConnectionsGroup: "連線與同步",
+			s2AdvancedGroup: "進階與關於",
+			s2BetaLabs: "實驗功能",
+			s2DebugCache: "除錯與快取",
+			s2About: "版本與更新",
+			s2CustomAdd: "+ 自訂",
+			s2Configured: "已配置",
+			s2Unconfigured: "未配置",
+			s2Enabled: "已開啟",
+			s2Disabled: "已關閉",
+			s2NormalState: "正常",
+			s2DebugActive: "除錯開啟",
 			quality: "畫質",
 			speed: "速度",
 			autoplay: "自動播放",
@@ -3292,7 +4189,446 @@
 			login_accountNull: "郵箱或密碼為空",
 			login_success: "登錄成功，即將刷新頁面。",
 			login_networkFailed: "狀態碼錯誤",
-			login_autoLogin: "自動登錄"
+			login_autoLogin: "自動登錄",
+			aiBriefTitle: "AI 選片導覽",
+			aiBriefEmptyDesc: "結合跨站評論與字幕內容，整理看點避坑、開場跳過建議及參考跳轉時間點。",
+			aiBriefGenerate: "生成 AI 導覽",
+			aiBriefRegenerate: "重新生成導覽",
+			aiBriefRegenerated: "已重新生成 AI 導覽（快取 7 天）",
+			aiBriefSubLoadingUpgrade: "字幕仍在載入，已先依評論生成；字幕就緒後將自動補全劇情",
+			aiBriefImportAllTitle: "一鍵將 AI 提示時間點寫入高光時刻膠囊清單",
+			aiBriefImportOneTitle: "匯入到我的高光時刻膠囊清單",
+			aiBriefRefreshTitle: "忽略 7 天快取重新生成",
+			aiBriefImportAllAdded: "已匯入 {n} 個高光至膠囊清單",
+			aiBriefImportAllDup: "全部時間點已在高光清單中",
+			aiBriefImportOneAdded: "已匯入 {t} 至高光清單",
+			aiBriefImportOneDup: "該時間點已在高光清單中",
+			aiBriefImportFailed: "匯入失敗",
+			aiBriefLoadPlaylist: "已載入 {n} 個 AI 推薦點至快覽列表",
+			aiBriefPlaylistDup: "推薦時間點已在高光列表中",
+			aiBriefNeedEnabled: "請先在設置中啟用 AI 服務與選片導覽",
+			aiWaitContexts: "正在等待全量評論與優選字幕就緒…",
+			aiStatusComments: "評論 {n}",
+			aiStatusCommentsFetching: "評論 {n} (抓取中)",
+			aiStatusSubtitles: "字幕 {n} 句",
+			aiStatusSubLoading: "字幕載入中",
+			aiStatusNoSubtitles: "無字幕",
+			aiErrNoComments: "暫無可用於提煉的評論內容",
+			aiErrBadBriefFormat: "模型回傳格式不符合簡報要求",
+			aiErrBadTagFormat: "模型回傳格式不符合打標要求",
+			aiErrBadGraphFormat: "模型回傳的高能圖譜格式異常",
+			aiErrRefused: "模型安全策略拒絕解析",
+			aiErrBriefFailed: "生成評論簡報失敗",
+			aiErrAutoTagFailed: "自動打標失敗",
+			aiErrLowSignal: "暫無高可信字幕或帶時間點評論，已跳過時間軸定位",
+			aiErrBadSubLowSignal: "字幕未通過質檢 (SQI {sqi}) 且暫無時間點評論，已跳過時間軸定位以避免幻覺",
+			aiErrNoFusionData: "暫無可用於導覽分析的評論或字幕資料",
+			aiFallbackNoHighlights: "暫無明顯看點",
+			aiFallbackNoWarnings: "暫無明顯雷點",
+			aiFallbackNoConsensus: "暫無明顯口碑共識",
+			aiFallbackHighlightSummary: "已彙整可用評論與字幕參考要點",
+			aiFallbackFollowProgress: "可配合進度條推薦節點快速跳轉",
+			aiFallbackHighlightTag: "高能",
+			subtitleAiWeakBadge: "AI偏弱",
+			subtitleAiOkBadge: "AI可用",
+			subtitleAiHighReasonDefault: "譯文自然流暢",
+			subtitleAiMismatchReasonDefault: "內容疑與本片不符",
+			subtitleAiOkReasonDefault: "可用字幕",
+			subtitleAiAutoLoadedToast: "AI已甄選並載入高品質字幕",
+			subtitleQualityHigh: "優質",
+			subtitleQualityLowTruncated: "殘缺",
+			subtitleQualityMt: "機翻",
+			subtitleQualityBad: "異常",
+			subtitleLangUnknown: "未知",
+			subtitleLangZhDual: "雙語",
+			llmNeedBaseUrl: "請填寫有效的介面網址",
+			llmNeedModel: "請先填寫模型名稱",
+			llmModelsConnected: "介面連通正常",
+			llmChatConnected: "對話介面連通正常",
+			llmConnectFailed: "無法連線伺服器",
+			llmAuthFailed: "金鑰驗證失敗",
+			llmPresetAgnesCn: "Agnes 中國站",
+			llmPresetAgnesIntl: "Agnes 國際站",
+			llmPresetOpenAi: "OpenAI 相容",
+			commentInputPlaceholder: "寫下你的評論...",
+			commentNoCodeError: "無法解析影片番號，暫不支援顯示評論。",
+			commentLogCopied: "{site} 除錯日誌已複製到剪貼簿，請傳送給開發者分析！",
+			commentLogCopyFailed: "複製日誌失敗，請手動開啟主控台查看。",
+			commentFilterOnToast: "已開啟高能時間戳過濾",
+			commentFilterOffToast: "已恢復全量評論",
+			commentTimeInListToast: "該時間已在片段列表中 (誤差 ≤ 5s)",
+			commentTimeInListTitle: "此時間已在片段列表中 (誤差 ≤ 5s)",
+			commentStarTimeTitle: "收藏為高光片段並跳轉播放",
+			commentExternalImported: "已將 {n} 條外部分享高光匯入時間軸",
+			commentTimestampsSaved: "已轉存 {n} 個高光片段至片段列表",
+			commentNeedLoginPopup: "請在頁面登錄視窗中完成登錄",
+			commentNoLoginEntry: "未偵測到目前站點的登錄入口",
+			commentComposerNoCode: "無法取得影片番號，無法發表評論",
+			commentCheckTimeout: "檢測評論環境逾時，請稍後重試",
+			commentCheckFailed: "檢測失敗: HTTP {status}",
+			commentNetFailed: "網路請求失敗，請稍後重試",
+			commentNetTimeout: "網路請求逾時，請稍後重試",
+			commentNoClipHint: "暫無高光片段，可在播控列點擊 + 打點",
+			commentClickJumpTitle: "點擊跳轉到此高光時間",
+			commentNotePlaceholder: "新增片段備註...",
+			commentSelectOrTypeWarn: "請勾選高光片段或輸入評論內容",
+			commentSending: "傳送中...",
+			commentPostedSuccess: "評論發表成功！",
+			commentSubmitFailed: "送出失敗: {msg}",
+			commentNetworkRetry: "網路請求出錯，請重試",
+			commentPostFailed: "發表評論失敗",
+			commentChecking: "檢測中...",
+			commentLoginUserPlaceholder: "請輸入使用者名稱或信箱",
+			commentLoginPassPlaceholder: "請輸入密碼",
+			commentLoginEmptyWarn: "使用者名稱和密碼不能為空",
+			commentLoggingIn: "登錄中...",
+			commentLoginBtn: "登錄",
+			commentLoginRetryError: "登錄失敗，請重試",
+			commentTextPlaceholder: "寫下你的精彩評論...",
+			commentEmptyWarn: "評論內容不能為空",
+			commentTooShortWarn: "評論內容太少，至少輸入3個字",
+			commentSubmitting: "送出中...",
+			commentSubmitBtn: "送出",
+			codeCopiedToast: "番號已複製: {code}",
+			codeCopyFailedToast: "複製失敗，請手動複製: {code}",
+			playerLoadFailed: "播放器載入失敗: {msg}",
+			playbackResumeBookmark: "已從第 1 個高光開播，點擊恢復上次斷點",
+			playbackSingleLoopCleared: "已取消單片段循環鎖定",
+			playbackPaused: "影片已暫停",
+			playbackResumed: "繼續播放",
+			playbackNoHighlights: "目前影片暫無高光片段，請先在時間軸新增",
+			playbackSpeedReset: "播放倍速已恢復: 1.0x",
+			playbackSpeedSet: "播放倍速: {speed}x",
+			seekToast: "跳轉 {delta}s",
+			switcherCancelLoop: "取消循環",
+			switcherCancelLoopTitle: "點擊取消單片段循環",
+			switcherReplay: "重播",
+			switcherReplayTitle: "從第 1 個高光重新播放",
+			switcherClickPause: "點擊暫停",
+			switcherClickPlay: "點擊繼續",
+			volumeUnmuted: "已取消靜音 (音量 {vol}%)",
+			volumeMuted: "已靜音",
+			ctrlDragHandleTitle: "拖動移動控制面板 (雙擊重設位置)",
+			progressBuffering: "正在緩衝影片...",
+			uiSidebarHide: "隱藏評論區",
+			uiSidebarShow: "顯示評論區",
+			uiSidebarLeft: "切換側邊欄到左側",
+			uiSidebarRight: "切換側邊欄到右側",
+			uiPeachAddTitle: "加入 Peach 館藏 (STRM)",
+			uiPeachAddAria: "加入 Peach 館藏",
+			uiPeachHubTitle: "Peach 媒體庫中心 ({code})",
+			uiPeachInWebdavTitle: "已在 WebDAV 館藏 ({code}.strm)",
+			uiPeachInscribedTitle: "已入庫 Peach: {path}",
+			uiPeachInHubCurrent: "目前位於 Peach 媒體中心 (影片 {code} 已在庫)",
+			uiPeachHubMode: "目前位於自託管 Peach 媒體庫中心",
+			uiPeachNoCode: "未能識別目前影片番號，無法執行入庫",
+			uiPeachWebdavReady: "影片 {code} 已在庫 (WebDAV .strm 就緒)",
+			uiPeachIngestFailed: "入庫失敗，請在設置中檢查配置",
+			uiSettingsAria: "設置",
+			loopMarkedCurrent: "已打點目前時間: {time}",
+			loopMarkedA: "已標記 A 點: {time}",
+			loopMarkedB: "已標記 B 點: {time}",
+			loopSaveBtnTitle: "儲存標籤",
+			loopNeedPointErr: "請至少設置一個時間點",
+			loopEndBeforeStartErr: "結束點 (B) 必須大於開始點 (A)",
+			loopDraftCancelled: "已取消打點草稿",
+			loopEditNoteTitle: "編輯備註",
+			loopSaveEditTitle: "儲存修改",
+			loopDeleteTitle: "刪除標籤",
+			loopSavedToast: "已儲存片段標記",
+			loopExitedToast: "已退出循環播放",
+			loopExternalDetectedToast: "已識別到外部分享高光片段 ({n} 條)，可在評論區一鍵匯入",
+			markerSelectAllTitle: "全選 / 取消全選",
+			markerNoShareToast: "暫無可分享的高光片段",
+			markerEmptyHint: "暫無高光片段，點擊進度條右上方 + 即可打點",
+			markerJumpPillTitle: "跳轉到此時間",
+			markerJumpStartTitle: "跳轉到起點並開始循環",
+			markerJumpEndTitle: "跳轉到終點",
+			markerNotePlaceholder: "新增備註...",
+			markerAiTagTitle: "AI 智慧填標",
+			markerNeedSubForAi: "請先載入字幕後使用 AI 打標",
+			markerAiTagged: "已寫入 AI 標籤",
+			markerAlreadyCompleteTags: "目前片段已有完整標籤",
+			markerNoMatchingTags: "未識別到符合標籤",
+			markerAiTagFailed: "AI 打標失敗",
+			markerQuickTagTitle: "快速語義標籤",
+			markerDeleteTitle: "刪除片段",
+			markerUndoSec: "復原 {sec}s",
+			markerDeepLinkCopied: "深鏈分享連結已複製！開啟自動載入",
+			markerMarkdownCopied: "Markdown 圖文排版已複製！",
+			s2CacheGroupLabel: "本機暫存快取管理",
+			s2CachePrivacyNote: "僅清理本機暫存快取，不刪除 A-B 標記、觀看熱度、帳號配置與 WebDAV 雲端資料",
+			s2CacheClearComments: "清空評論快取",
+			s2CacheClearSubtitles: "清空字幕快取",
+			s2CacheClearAi: "清空 AI 快取",
+			s2CacheClearMeta: "清空詮釋資料快取",
+			s2CacheClearedAll: "已清理全部本機暫存快取",
+			s2AiFetchingModels: "正在取得模型清單…",
+			s2AiNoModelList: "暫無清單，可直接輸入模型名",
+			s2AiAddCustomEndpoint: "新增介面",
+			s2AiEndpointUrl: "介面網址",
+			s2AiToggleModelsAria: "展開或收起模型清單",
+			s2AiModelName: "模型名稱",
+			s2AiKeyPlaceholder: "輸入金鑰，點 + 可新增多個輪詢",
+			s2AiToggleKeyAria: "顯示或隱藏金鑰",
+			s2AiAddKeyAria: "新增金鑰到輪詢池",
+			s2AiTestingConn: "正在檢測 AI 介面連通性…",
+			s2AiTestBtn: "測試 AI 連通性",
+			s2AiMaxVibesWarn: "最多選擇 6 個看點偏好",
+			s2AiDebugToast: "已開啟 AI 除錯，進入播放器後自動顯示實測浮動視窗",
+			s2ConnShowPassTitle: "顯示或隱藏密碼",
+			s2ConnDevicePrefix: "裝置",
+			s2ConnLastSyncPrefix: "上次",
+			s2ConnSyncSuccess: "合併同步成功",
+			s2ConnNeedPeachUrl: "請先填寫或選擇有效的 Peach 服務網址",
+			s2ConnOpeningPeach: "正在前往 Peach Web，進入後將自動簽發並配對",
+			s2ConnDeleteBtn: "刪除",
+			s2ConnPeachUrlLabel: "Peach 服務網址 (支援直接貼上配對 JSON)",
+			s2ConnPeachRefreshToken: "重新取得",
+			s2ConnPeachOpenPair: "開啟 Peach 配對",
+			s2ConnTokenRefreshed: "權杖已刷新",
+			s2ConnFetchFailed: "取得失敗",
+			s2ConnPeachImported: "已匯入 Peach 配對資訊",
+			s2ConnGatewayUrl: "流閘道網址",
+			s2ConnGatewayToken: "閘道播放 Token",
+			s2ConnModeANote: "模式 A：複用主同步網盤，寫入 {dir}",
+			s2ConnModeBLabel: "自訂存放子目錄 (模式 B)",
+			s2ConnStandaloneUrl: "獨立 WebDAV 主網址 (模式 C)",
+			s2ConnStandaloneLanUrl: "獨立備用 / 區域網路網址 (選填)",
+			s2ConnUsername: "使用者名稱",
+			s2ConnPassword: "密碼",
+			s2ConnSubdir: "存放子目錄",
+			s2ConnStrmMode: "STRM 寫入方式",
+			s2ConnModeReuse: "複用預設",
+			s2ConnModeCustom: "自訂目錄",
+			s2ConnModeStandalone: "獨立網盤",
+			s2ConnTestPeachBtn: "測試 Peach 與閘道連通性",
+			s2ConnPeachOk: "Peach 連通正常",
+			s2ConnConnectFailed: "連線失敗",
+			s2PlaybackDelStepTitle: "刪除自訂步長",
+			s2PlaybackStepPlaceholder: "如 15s",
+			s2PlaybackStepFormatWarn: "格式如 15s 或 2m",
+			s2PlaybackPresetApplied: "{label}已設為 {val} 秒",
+			s2PlaybackCheckingUncensored: "正在檢查無碼版...",
+			syncUploadedOk: "本機配置已成功向上覆寫至雲端！",
+			syncPulledOk: "已成功從雲端拉取配置並覆寫本機！",
+			syncRepairedOk: "雲端破損資料已自動透過本機健康基線修復！",
+			syncMergedOk: "雲端多端配置智慧合併同步完成！",
+			uncensoredSwitched: "已自動切換至無碼版視訊串流",
+			peachErrNoGateway: "未配置流閘道網址",
+			peachErrNoUrl: "未指定有效的 Peach 伺服器網址",
+			peachErrBadResponse: "Peach 回傳設置資料格式異常",
+			peachNoCloudReady: "Peach 媒體庫未配置網盤帳號，STRM 虛擬入庫已就緒（配置網盤後可自動啟用在庫感知）",
+			peachTokenIssuedReady: "Peach 專用權杖自動簽發成功！全功能已就緒",
+			peachConnectedNoToken: "已連接 Peach 伺服器（STRM 虛擬入庫就緒，專用權杖暫未簽發）",
+			peachNeedAddress: "請先填寫 Peach 伺服器網址",
+			peachUnreachable: "無法連接到 Peach 伺服器，請檢查 IP、連接埠或網路連通性",
+			authBridgeTimeout: "影子通道 [{site}] 操作逾時，請檢查該站點的分頁是否開啟",
+			authBridgeSubmitFailed: "透過影子頁送出失敗: {msg}",
+			authJableEmptyCreds: "使用者名稱和密碼不能為空",
+			authJableLoginOk: "Jable.tv 登錄成功",
+			authJableLoginFailErr: "登錄失敗: {msg}",
+			authJableLoginBadCreds: "登錄失敗，請檢查帳號和密碼",
+			authJableLoginError: "登錄出錯: {msg}",
+			authMissavLoginFail: "登錄失敗: {msg}",
+			authMissavError: "錯誤發生: {msg}",
+			authCompleteInPopup: "請在頁面登錄視窗中完成登錄",
+			authCommentEmpty: "評論內容不能為空",
+			authCommentTooShort: "評論內容太少，至少輸入3個字",
+			authCommentPosted: "評論發表成功！",
+			authCommentFailHttp: "送出失敗: HTTP {status}",
+			authCommentFailMsg: "送出失敗: {msg}",
+			authCommentNetErr: "網路請求出錯，請重試",
+			peachBridgeIssued: "Miss Player 已透過同源工作階段自動簽發專用權杖！",
+			peachBridgeConnected: "已連接 Peach 伺服器（STRM 虛擬入庫就緒）",
+			peachBridgeSynced: "已自動同步 Peach 專用權杖！",
+			peachBridgeCopiedPath: "已複製路徑 [{dir}]，正在開啟媒體庫設置...",
+			batchTestTitle: "批次實測主控台",
+			batchTestReady: "就緒",
+			batchTestMinTitle: "最小化為膠囊",
+			batchTestClose: "關閉",
+			batchTestBgToast: "測試正在後台執行，已收起為頂部膠囊",
+			batchTestPlaceholder: "每行一個番號或影片連結（自動快取），例如：\nEKDV-796\nMIDV-264",
+			batchTestEmptyHint: "貼上番號清單後點擊下方「開始實測」",
+			batchTestStartBtn: "開始實測",
+			batchTestClearBtn: "清空",
+			batchTestStopping: "正在停止…",
+			batchTestEmptyBadge: "空清單",
+			batchTestNeedCode: "請先在清單中輸入有效番號",
+			batchTestNoCodeToast: "未識別到有效番號",
+			batchTestNoSyncBadge: "未配同步",
+			batchTestNeedWebdav: "請先在設置中配置 WebDAV 伺服器以儲存診斷日誌",
+			batchTestNeedWebdavToast: "請先配置 WebDAV 伺服器",
+			batchTestStopBtn: "停止實測",
+			batchTestStarting: "啟動批次實測：共 {n} 部…",
+			batchTestRunning: "[{idx}/{total}] 正在抓取與分析 {code}…",
+			batchTestAborted: "已中止",
+			batchTestAllDone: "全部完成",
+			batchTestUploadDoneToast: "批次實測結束 ({up}/{total} 已上傳)",
+			batchTestErrorBadge: "異常",
+			batchTestExpandTitle: "展開面板",
+			batchTestDoneSuffix: "完成",
+			batchTestClearedSub: "已清理 {n} 部本機字幕快取",
+			hudCopyLogsBtn: "複製日誌 ({n})",
+			hudNoLogs: "暫無日誌",
+			hudExpand: "展開",
+			hudCollapse: "折疊",
+			hudLogsCleared: "探針日誌已清空",
+			hudIosSheetOk: "已調起系統原生面板，點擊「拷貝」即可！",
+			hudIosLongPress: "請直接長按下方已全選的文字方塊並點「拷貝」",
+			hudCopiedBtn: "已拷貝！",
+			hudCopiedToast: "日誌已複製到剪貼簿！",
+			hudClipboardBlocked: "系統攔截了靜默寫入，請直接長按下方文字方塊並點「拷貝」",
+			hudCopyBtn: "複製",
+			selectAll: "全選",
+			clearAll: "清空",
+			confirmBtn: "確定",
+			commentTipTitle: "提示",
+			commentAttachHighlights: "附帶高光片段",
+			commentHideClipsTitle: "收起片段列表",
+			commentPublishTitle: "發表評論",
+			commentShowControlsTitle: "顯示控制面板",
+			commentSavedRangeToast: "已收藏區間 {start} ~ {end} 並跳轉播放",
+			commentSavedPointToast: "已收藏時間點 {time} 並跳轉播放",
+			commentJableUnpublished: "該影片在 Jable.tv 上未發佈，無法發表評論。",
+			commentLoginPromptDesc: "登入後即可直接發表評論與高光片段",
+			commentLoginSyncDesc: "輸入帳號憑據以同步站點登入態",
+			commentLoginModalTitle: "登入 {site}",
+			commentLoginUserLabel: "帳號 / 信箱",
+			commentLoginPassLabel: "密碼",
+			commentLoginRemember: "記住密碼並開啟自動登入",
+			aiNoBriefFromCommentsAndFusion: "目前無評論且融合分析未返回結果",
+			webdavTestConn: "測試連線",
+			webdavRemotePath: "遠端儲存目錄",
+			atLeastOneSeekStep: "至少保留一個跳轉步長",
+			confirmClearComments: "確認清空評論快取?",
+			clearedCommentsToast: "已清空本地評論快取",
+			confirmClearSubtitles: "確認清空字幕快取?",
+			clearedSubtitlesMsg: "已清理 {n} 部字幕快取",
+			confirmClearAi: "確認清空 AI 快取?",
+			clearedAiMsg: "已清空 {n} 項 AI 快取（已更新失效紀元）",
+			confirmClearMeta: "確認清空元資料快取?",
+			clearedMetaMsg: "已清理 {n} 部影片元資料快取",
+			s2CacheClearAllBtn: "一鍵清理全部本地快取",
+			confirmClearAllCaches: "確認清理全部 4 類臨時快取?",
+			s2CacheClearedSummary: "已清理全部快取：字幕 {sub} 部 · AI {ai} 項 · 元資料 {meta} 部 · 評論已重設",
+			s2AiServiceTitle: "AI 服務",
+			s2StatusNotEnabled: "未啟用",
+			s2StatusConfiguredNodes: "已配置 ({n} 節點)",
+			s2StatusIncomplete: "待完善",
+			s2AiEnableTitle: "啟用 AI 服務",
+			s2AiEnableSub: "首次進入播放器自動生成（快取 7 天），支援隨時手動重新生成",
+			s2AiModelsEmpty: "點擊「重新整理」取得模型，或直接輸入",
+			s2AiModelsNoMatch: "無符合模型，可直接保留手動輸入",
+			s2AiCustomEndpointName: "通用介面 {n}",
+			s2AiRotateTitle: "參與輪詢調度",
+			s2AiRotateSub: "配置多個供應商時，開啟後將參與跨供應商輪詢與故障切換",
+			s2AiApiModelsLabel: "API 模型列表",
+			s2AiRefreshModelsBtn: "重新整理",
+			s2AiKeyLabel: "金鑰 (支援多 Key 輪詢)",
+			s2AiGetKeyLink: "取得金鑰",
+			s2AiModelUnset: "未填模型",
+			s2AiPoolActive: "輪詢中",
+			s2AiPoolPaused: "已停用",
+			s2AiTestingBadge: "測試中…",
+			s2AiAvailableModelsNote: "（可用模型 {n} 個）",
+			s2AiConnectedBadge: "已連通",
+			s2AiDisconnectedBadge: "未連通",
+			s2AiGuideTitle: "AI 選片導覽",
+			s2AiGuideSub: "整理跨站評論看點避坑、開場跳過建議，並依偏好擷取參考時間點",
+			s2AiVibesLabel: "我的偏好類型 (可選，最多 6 項)",
+			s2AiAutoTagTitle: "收藏自動打標",
+			s2AiAutoTagSub: "收藏片段時背景補全語意標籤，方便日後依偏好篩選",
+			s2AiAutoTagOnMarkTitle: "手動標記時自動觸發 AI 建議",
+			s2AiAutoTagOnMarkSub: "關閉後僅點擊「AI 建議」按鈕時才發起請求",
+			s2AiDebugTitle: "AI 除錯錄製與實測懸浮窗",
+			s2AiDebugSub: "開啟後自動上傳 AI 診斷至 WebDAV，並顯示全域實測懸浮窗",
+			s2AiMetaSyncNote: "設定與金鑰隨 WebDAV 多端同步；多 Key 與已啟用供應商自動輪詢",
+			vibeDeepthroat: "深喉口交",
+			vibeNtr: "NTR 衝突",
+			vibeDirtyTalk: "淫語羞辱",
+			vibeFoot: "足控絲襪",
+			vibeDoggyCowgirl: "後入騎乘",
+			vibeSquirtCreampie: "潮吹內射",
+			vibeBondage: "強制調教",
+			vibePlot: "劇情對白",
+			s2ConnNotSyncedYet: "尚未同步",
+			s2ConnJustNow: "剛剛",
+			s2ConnMinsAgo: "{n} 分鐘前",
+			s2ConnNeedDavUrl: "請輸入 WebDAV 伺服器位址",
+			s2ConnTestingDav: "正在偵測 WebDAV 連通性…",
+			s2ConnOk: "連線成功",
+			s2ConnOnlineBadge: "連線正常",
+			s2ConnErrorBadge: "連線異常",
+			s2ConnMerging: "正在執行雙端增量合併…",
+			s2ConnSyncFailed: "同步失敗",
+			s2ConnConfirmUpload: "確認上傳覆蓋?",
+			s2ConnUploading: "正在上傳本地設定覆蓋雲端…",
+			s2ConnUploadedOk: "已成功覆蓋雲端備份",
+			s2ConnUploadFailed: "上傳失敗",
+			s2ConnConfirmDownload: "確認拉取覆蓋?",
+			s2ConnDownloading: "正在從雲端恢復並覆蓋本地…",
+			s2ConnDownloadedOk: "已恢復雲端備份",
+			s2ConnDownloadFailed: "拉取失敗",
+			s2ConnPeachTitle: "Peach 入庫",
+			s2ConnPeachPendingPair: "待配對",
+			s2ConnPeachFullBadge: "全功能已連",
+			s2ConnPeachIngestBadge: "僅入庫",
+			s2ConnPeachEnableTitle: "啟用 Peach 入庫",
+			s2ConnPeachEnableSub: "頂欄顯示一鍵入庫膠囊，透過 WebDAV 寫入 .strm",
+			s2ConnTokenBound: "專用權杖已綁定",
+			s2ConnTokenMissing: "未取得專用權杖",
+			s2PlaybackNetError: "網路探測受阻，重新整理後將自動重試",
+			markerShareBtn: "分享",
+			markerShareBtnCount: "分享 ({n})",
+			markerShareModalTitle: "高光片段分享 (共 {n} 條)",
+			markerShareModalDesc: "已生成包含分享連結的片段文字，支援一鍵載入",
+			markerCopyDeepLinkBtn: "複製分享連結 (推薦)",
+			markerCopyMarkdownBtn: "複製 Markdown 圖文排版",
+			markerDefaultClipComment: "精彩片段",
+			markerMdTitle: "### 🎬 {code} 精彩高光片段分享",
+			markerMdCover: "封面",
+			markerMdSpeed: "> 推薦播放倍速: **{speed}x**",
+			markerMdImportLink: "在 Miss Player 中一鍵匯入播放",
+			markerMdFooter: "*由 Miss Player 單手播放器生成*",
+			progressSkipPrefix: "避坑: {label}",
+			uiPeachInLibraryBadge: "已在庫",
+			batchTestListCountLabel: "待測番號清單（已識別 {n} 部，自動快取）",
+			batchTestListEmptyLabel: "待測番號清單（每行一部，自動快取）",
+			batchTestBadgeCount: "{n} 部",
+			batchTestClearSubBtn: "清字幕快取",
+			batchTestConfirmClear: "確認清空?",
+			batchTestUploadedTag: "已上傳",
+			batchTestFailedTag: "失敗({err})",
+			batchTestLineSummary: "[{idx}/{total}] {code} · {sqi} · 評{comments} · {up}",
+			batchTestSummaryDone: "{status}：成功 {done}/{total} 部，已上傳 {up} 份至 {dir}",
+			batchTestDefaultErr: "批量實測失敗",
+			hudSystemCopy: "系統拷貝",
+			hudSelectAll: "全選文字",
+			webdavNeedServerUrl: "未設定 WebDAV 伺服器位址",
+			syncCloudBackupMissing: "雲端備份檔不存在，無法向下覆蓋",
+			authOpFailed: "操作失敗",
+			authLoginFailedWord: "登入失敗",
+			peachGwRunningMs: "串流閘道運作正常！HLS 清單就緒 (耗時: {ms}ms)",
+			peachGwHealthy: "閘道服務在線 (Health OK)，測試樣本已回應",
+			peachGwErrHttp: "連線異常 (HTTP {status}): 請檢查位址與 Token",
+			peachGwHealthyNoSample: "閘道服務在線，但測試樣本暫未返回清單: {msg}",
+			peachNetErrorMsg: "網路連線失敗: {msg}",
+			peachOriginsEmpty: "Peach 候選位址池為空",
+			peachTokenUnauthorized: "Peach 專用權杖無效或權限不足 (401/403)",
+			peachServerErrHttp: "Peach 伺服器內部異常 (HTTP {status})",
+			peachAllUnreachable: "所有 Peach 候選通道均不可達",
+			peachAuthBlocked: "Peach 驗證受阻 (HTTP {status}): 請在目前瀏覽器登入 Peach Web",
+			peachSettingsErrHttp: "取得 Peach 設定失敗 (HTTP {status})",
+			peachTokenIssueFail: "自動簽發請求失敗: {msg}",
+			peachConnectedFullUrl: "連線成功 (全功能就緒: {url})",
+			peachOnlineTokenWarn: "Peach 伺服器在線 (STRM 就緒，專用權杖未生效: {msg})",
+			peachOnlineStrmUrl: "連線成功！Peach 伺服器在線就緒 (僅 STRM 模式: {url})",
+			peachAdvisorTitle: "Peach 媒體庫尚未綁定虛擬 STRM 目錄",
+			peachAdvisorDontShow: "不再提示",
+			peachAdvisorDesc: "偵測到 Peach 媒體庫尚未包含虛擬影片目錄。建議將 WebDAV 寫入路徑 {path} 登記到 Peach 媒體庫，即可享受自動封面刮削與秒級點播！",
+			peachAdvisorCopyGo: "複製路徑並前往媒體庫",
+			peachAdvisorDismiss: "暫不提醒"
 		},
 		"ja": {
 			subtitleTitle: "字幕",
@@ -3504,10 +4840,23 @@
 			done: "完了",
 			s2UpdateInstall: "更新/インストール",
 			s2ClipDurations: "再生秒数",
+			s2ConnectionsGroup: "接続・同期",
+			s2AdvancedGroup: "詳細・情報",
+			s2BetaLabs: "実験機能",
+			s2DebugCache: "デバッグ・キャッシュ",
+			s2About: "バージョン・更新",
+			s2CustomAdd: "+ カスタム",
+			s2Configured: "設定済み",
+			s2Unconfigured: "未設定",
+			s2Enabled: "オン",
+			s2Disabled: "オフ",
+			s2NormalState: "通常",
+			s2DebugActive: "デバッグ中",
 			quality: "画質",
 			speed: "速度",
 			autoplay: "自動再生",
 			loop: "ループ再生",
+			send: "送信",
 			commentsCount: "{n} 件のコメント",
 			commentsExpand: "展開",
 			commentsCollapse: "折りたたむ",
@@ -3530,7 +4879,446 @@
 			login_accountNull: "エラー：メールアドレスまたはパスワードが空です。",
 			login_success: "ログイン成功、ページを更新します。",
 			login_networkFailed: "ステータスコードエラー",
-			login_autoLogin: "自動ログイン"
+			login_autoLogin: "自動ログイン",
+			aiBriefTitle: "AI 作品ガイド",
+			aiBriefEmptyDesc: "各サイトのコメントと字幕から、見どころ・注意点・導入スキップ位置を整理します。",
+			aiBriefGenerate: "AI ガイドを生成",
+			aiBriefRegenerate: "ガイドを再生成",
+			aiBriefRegenerated: "AI ガイドを再生成しました（7日間キャッシュ）",
+			aiBriefSubLoadingUpgrade: "字幕読込中のためコメントのみで生成しました。完了後に自動補完します",
+			aiBriefImportAllTitle: "AI 推薦タイムスタンプをすべてハイライトリストへ保存",
+			aiBriefImportOneTitle: "ハイライトリストへ保存",
+			aiBriefRefreshTitle: "キャッシュを無視して再生成",
+			aiBriefImportAllAdded: "{n} 件のハイライトを保存しました",
+			aiBriefImportAllDup: "すべて保存済みです",
+			aiBriefImportOneAdded: "{t} をハイライトに保存しました",
+			aiBriefImportOneDup: "この位置は保存済みです",
+			aiBriefImportFailed: "保存に失敗しました",
+			aiBriefLoadPlaylist: "{n} 件の AI 推薦ポイントをプレビューに読み込みました",
+			aiBriefPlaylistDup: "推薦ポイントはすでにリスト内にあります",
+			aiBriefNeedEnabled: "先に設定で AI サービスとガイド機能を有効にしてください",
+			aiWaitContexts: "全コメントと最適字幕の取得を待機中…",
+			aiStatusComments: "コメント {n}",
+			aiStatusCommentsFetching: "コメント {n} (取得中)",
+			aiStatusSubtitles: "字幕 {n} 行",
+			aiStatusSubLoading: "字幕読込中",
+			aiStatusNoSubtitles: "字幕なし",
+			aiErrNoComments: "要約に使えるコメントがありません",
+			aiErrBadBriefFormat: "モデルの出力形式が要約スキーマに一致しません",
+			aiErrBadTagFormat: "モデルの出力形式がタグスキーマに一致しません",
+			aiErrBadGraphFormat: "モデルの出力形式がガイドスキーマに一致しません",
+			aiErrRefused: "モデルの安全ポリシーにより拒否されました",
+			aiErrBriefFailed: "コメント要約の生成に失敗しました",
+			aiErrAutoTagFailed: "自動タグ付けに失敗しました",
+			aiErrLowSignal: "信頼できる字幕または時刻付きコメントがないため、幻覚防止のためスキップしました",
+			aiErrBadSubLowSignal: "字幕品質不足 (SQI {sqi}) かつ時刻コメントがないためスキップしました",
+			aiErrNoFusionData: "分析に使えるコメントや字幕がありません",
+			aiFallbackNoHighlights: "特筆すべき見どころは検出されませんでした",
+			aiFallbackNoWarnings: "目立った注意点なし",
+			aiFallbackNoConsensus: "評価の傾向はまだありません",
+			aiFallbackHighlightSummary: "利用可能なコメントと字幕の要点をまとめました",
+			aiFallbackFollowProgress: "タイムラインの推薦ポイントから素早く移動できます",
+			aiFallbackHighlightTag: "注目",
+			subtitleAiWeakBadge: "AI低",
+			subtitleAiOkBadge: "AI可",
+			subtitleAiHighReasonDefault: "自然で読みやすい翻訳",
+			subtitleAiMismatchReasonDefault: "本編内容と一致しない可能性",
+			subtitleAiOkReasonDefault: "利用可能な字幕",
+			subtitleAiAutoLoadedToast: "AI が高品質な字幕を自動選択して読み込みました",
+			subtitleQualityHigh: "高品質",
+			subtitleQualityLowTruncated: "欠損",
+			subtitleQualityMt: "機械翻訳",
+			subtitleQualityBad: "異常",
+			subtitleLangUnknown: "不明",
+			subtitleLangZhDual: "二言語",
+			llmNeedBaseUrl: "有効な API ベース URL を入力してください",
+			llmNeedModel: "先にモデル名を入力してください",
+			llmModelsConnected: "API 接続正常",
+			llmChatConnected: "チャットエンドポイント接続正常",
+			llmConnectFailed: "サーバーに接続できません",
+			llmAuthFailed: "認証に失敗しました",
+			llmPresetAgnesCn: "Agnes 中国",
+			llmPresetAgnesIntl: "Agnes グローバル",
+			llmPresetOpenAi: "OpenAI 互換",
+			commentInputPlaceholder: "コメントを入力...",
+			commentNoCodeError: "品番を解析できないためコメントを表示できません。",
+			commentLogCopied: "{site} のデバッグログをクリップボードにコピーしました！",
+			commentLogCopyFailed: "コピーに失敗しました。コンソールをご確認ください。",
+			commentFilterOnToast: "タイムスタンプ付きのみ表示中",
+			commentFilterOffToast: "すべてのコメントを表示",
+			commentTimeInListToast: "この時刻はリストに保存済みです (誤差 ≤ 5秒)",
+			commentTimeInListTitle: "ハイライト保存済み (誤差 ≤ 5秒)",
+			commentStarTimeTitle: "ハイライト保存してジャンプ",
+			commentExternalImported: "{n} 件の共有ハイライトを読み込みました",
+			commentTimestampsSaved: "{n} 件のハイライトを保存しました",
+			commentNeedLoginPopup: "開いたウィンドウでログインを完了してください",
+			commentNoLoginEntry: "このサイトのログイン入口が見つかりません",
+			commentComposerNoCode: "品番が取得できず投稿できません",
+			commentCheckTimeout: "投稿環境の確認がタイムアウトしました",
+			commentCheckFailed: "確認失敗: HTTP {status}",
+			commentNetFailed: "通信に失敗しました。後でお試しください",
+			commentNetTimeout: "通信がタイムアウトしました。後でお試しください",
+			commentNoClipHint: "ハイライトなし — コントロールの + で追加できます",
+			commentClickJumpTitle: "タップしてこのハイライトへ移動",
+			commentNotePlaceholder: "クリップメモを追加...",
+			commentSelectOrTypeWarn: "ハイライトを選択するかコメントを入力してください",
+			commentSending: "送信中...",
+			commentPostedSuccess: "コメントを投稿しました！",
+			commentSubmitFailed: "投稿失敗: {msg}",
+			commentNetworkRetry: "通信エラー、再試行してください",
+			commentPostFailed: "コメントの投稿に失敗しました",
+			commentChecking: "確認中...",
+			commentLoginUserPlaceholder: "ユーザー名またはメール",
+			commentLoginPassPlaceholder: "パスワード",
+			commentLoginEmptyWarn: "ユーザー名とパスワードを入力してください",
+			commentLoggingIn: "ログイン中...",
+			commentLoginBtn: "ログイン",
+			commentLoginRetryError: "ログインに失敗しました",
+			commentTextPlaceholder: "コメントを書く...",
+			commentEmptyWarn: "コメントを入力してください",
+			commentTooShortWarn: "3文字以上入力してください",
+			commentSubmitting: "投稿中...",
+			commentSubmitBtn: "投稿",
+			codeCopiedToast: "品番をコピーしました: {code}",
+			codeCopyFailedToast: "コピー失敗、手動でコピーしてください: {code}",
+			playerLoadFailed: "プレーヤー読込失敗: {msg}",
+			playbackResumeBookmark: "最初のハイライトから開始中 — タップで前回位置に復帰",
+			playbackSingleLoopCleared: "区間ループを解除しました",
+			playbackPaused: "一時停止",
+			playbackResumed: "再生中",
+			playbackNoHighlights: "ハイライトがありません。タイムラインに追加してください",
+			playbackSpeedReset: "再生速度をリセット: 1.0x",
+			playbackSpeedSet: "再生速度: {speed}x",
+			seekToast: "シーク {delta}秒",
+			switcherCancelLoop: "ループ解除",
+			switcherCancelLoopTitle: "タップして区間ループを解除",
+			switcherReplay: "リプレイ",
+			switcherReplayTitle: "最初のハイライトから再生",
+			switcherClickPause: "タップで一時停止",
+			switcherClickPlay: "タップで再生",
+			volumeUnmuted: "ミュート解除 (音量 {vol}%)",
+			volumeMuted: "ミュート中",
+			ctrlDragHandleTitle: "ドラッグで移動 (ダブルタップでリセット)",
+			progressBuffering: "動画をバッファリング中...",
+			uiSidebarHide: "コメント欄を隠す",
+			uiSidebarShow: "コメント欄を表示",
+			uiSidebarLeft: "サイドバーを左へ",
+			uiSidebarRight: "サイドバーを右へ",
+			uiPeachAddTitle: "Peach ライブラリに追加 (STRM)",
+			uiPeachAddAria: "Peach ライブラリに追加",
+			uiPeachHubTitle: "Peach ライブラリ ({code})",
+			uiPeachInWebdavTitle: "WebDAV に保存済み ({code}.strm)",
+			uiPeachInscribedTitle: "Peach 登録済み: {path}",
+			uiPeachInHubCurrent: "Peach センター内 ({code} 登録済み)",
+			uiPeachHubMode: "セルフホスト Peach センター",
+			uiPeachNoCode: "品番を認識できないため登録できません",
+			uiPeachWebdavReady: "{code} は保存済みです (WebDAV .strm)",
+			uiPeachIngestFailed: "登録に失敗しました。設定を確認してください",
+			uiSettingsAria: "設定",
+			loopMarkedCurrent: "現在位置をマーク: {time}",
+			loopMarkedA: "開始 A をマーク: {time}",
+			loopMarkedB: "終了 B をマーク: {time}",
+			loopSaveBtnTitle: "保存",
+			loopNeedPointErr: "少なくとも1つの位置を設定してください",
+			loopEndBeforeStartErr: "終了位置 (B) は開始位置 (A) より後にしてください",
+			loopDraftCancelled: "下書きをキャンセルしました",
+			loopEditNoteTitle: "メモを編集",
+			loopSaveEditTitle: "変更を保存",
+			loopDeleteTitle: "削除",
+			loopSavedToast: "マークを保存しました",
+			loopExitedToast: "ループ再生を終了しました",
+			loopExternalDetectedToast: "{n} 件の共有ハイライトを検出 — コメント欄から一括保存できます",
+			markerSelectAllTitle: "すべて選択 / 解除",
+			markerNoShareToast: "共有できるハイライトがありません",
+			markerEmptyHint: "ハイライトなし — シークバー上の + で追加できます",
+			markerJumpPillTitle: "この時刻へジャンプ",
+			markerJumpStartTitle: "開始点へ移動してループ",
+			markerJumpEndTitle: "終了点へジャンプ",
+			markerNotePlaceholder: "メモを追加...",
+			markerAiTagTitle: "AI 自動タグ",
+			markerNeedSubForAi: "先に字幕を読み込んでください",
+			markerAiTagged: "AI タグを適用しました",
+			markerAlreadyCompleteTags: "タグはすでに設定済みです",
+			markerNoMatchingTags: "一致するタグが見つかりませんでした",
+			markerAiTagFailed: "AI タグ付けに失敗しました",
+			markerQuickTagTitle: "クイックタグ",
+			markerDeleteTitle: "クリップを削除",
+			markerUndoSec: "元に戻す {sec}秒",
+			markerDeepLinkCopied: "共有リンクをコピーしました！",
+			markerMarkdownCopied: "Markdown 形式をコピーしました！",
+			s2CacheGroupLabel: "ローカル一時キャッシュ",
+			s2CachePrivacyNote: "一時キャッシュのみ消去します。A-B マーク、再生ヒートマップ、認証情報、WebDAV データは保持されます",
+			s2CacheClearComments: "コメント消去",
+			s2CacheClearSubtitles: "字幕消去",
+			s2CacheClearAi: "AI キャッシュ消去",
+			s2CacheClearMeta: "メタデータ消去",
+			s2CacheClearedAll: "ローカル一時キャッシュをすべて消去しました",
+			s2AiFetchingModels: "モデル一覧を取得中…",
+			s2AiNoModelList: "一覧を取得できませんでした。直接モデル名を入力できます",
+			s2AiAddCustomEndpoint: "カスタム追加",
+			s2AiEndpointUrl: "エンドポイント URL",
+			s2AiToggleModelsAria: "モデル一覧を開閉",
+			s2AiModelName: "モデル名",
+			s2AiKeyPlaceholder: "API キーを入力 (+ で複数登録可能)",
+			s2AiToggleKeyAria: "キーを表示/非表示",
+			s2AiAddKeyAria: "キーを追加",
+			s2AiTestingConn: "AI 接続テスト中…",
+			s2AiTestBtn: "接続テスト",
+			s2AiMaxVibesWarn: "好みは最大6つまで選択できます",
+			s2AiDebugToast: "AI デバッグ有効化 — プレーヤー内で詳細ウィンドウを表示",
+			s2ConnShowPassTitle: "パスワードを表示/非表示",
+			s2ConnDevicePrefix: "端末",
+			s2ConnLastSyncPrefix: "前回",
+			s2ConnSyncSuccess: "マージ同期完了",
+			s2ConnNeedPeachUrl: "有効な Peach サーバー URL を入力してください",
+			s2ConnOpeningPeach: "Peach Web を開いています。自動ペアリングします",
+			s2ConnDeleteBtn: "削除",
+			s2ConnPeachUrlLabel: "Peach URL (ペアリング JSON の貼付にも対応)",
+			s2ConnPeachRefreshToken: "再取得",
+			s2ConnPeachOpenPair: "ペアリングを開く",
+			s2ConnTokenRefreshed: "トークンを更新しました",
+			s2ConnFetchFailed: "取得失敗",
+			s2ConnPeachImported: "Peach ペアリング情報を取り込みました",
+			s2ConnGatewayUrl: "ストリームゲートウェイ URL",
+			s2ConnGatewayToken: "ゲートウェイトークン",
+			s2ConnModeANote: "モード A: 同期 WebDAV を再利用し {dir} へ保存",
+			s2ConnModeBLabel: "カスタム保存ディレクトリ (モード B)",
+			s2ConnStandaloneUrl: "独立 WebDAV URL (モード C)",
+			s2ConnStandaloneLanUrl: "予備 / LAN URL (任意)",
+			s2ConnUsername: "ユーザー名",
+			s2ConnPassword: "パスワード",
+			s2ConnSubdir: "保存サブディレクトリ",
+			s2ConnStrmMode: "STRM 保存先",
+			s2ConnModeReuse: "既定を再利用",
+			s2ConnModeCustom: "カスタム",
+			s2ConnModeStandalone: "独立 DAV",
+			s2ConnTestPeachBtn: "Peach とゲートウェイをテスト",
+			s2ConnPeachOk: "Peach 接続正常",
+			s2ConnConnectFailed: "接続失敗",
+			s2PlaybackDelStepTitle: "カスタム秒数を削除",
+			s2PlaybackStepPlaceholder: "例: 15s",
+			s2PlaybackStepFormatWarn: "15s または 2m の形式で入力",
+			s2PlaybackPresetApplied: "{label}を {val} 秒に設定しました",
+			s2PlaybackCheckingUncensored: "無修正版を確認中...",
+			syncUploadedOk: "ローカル設定をクラウドへ上書きしました！",
+			syncPulledOk: "クラウドから設定を復元しました！",
+			syncRepairedOk: "ローカル基準で破損データを修復しました！",
+			syncMergedOk: "マルチデバイス設定のマージ同期完了！",
+			uncensoredSwitched: "無修正ストリームに切り替えました",
+			peachErrNoGateway: "ストリームゲートウェイ URL が未設定です",
+			peachErrNoUrl: "有効な Peach サーバー URL が未指定です",
+			peachErrBadResponse: "Peach 設定レスポンスの形式が異常です",
+			peachNoCloudReady: "Peach 側ストレージ未設定です。STRM 登録は利用可能です",
+			peachTokenIssuedReady: "Peach 専用トークンを取得しました！利用可能です",
+			peachConnectedNoToken: "Peach サーバー接続済み（STRM 利用可、トークン未取得）",
+			peachNeedAddress: "先に Peach サーバー URL を入力してください",
+			peachUnreachable: "Peach サーバーに接続できません。IP・ポート・通信を確認してください",
+			authBridgeTimeout: "シャドウブリッジ [{site}] がタイムアウトしました",
+			authBridgeSubmitFailed: "シャドウ経由の送信に失敗: {msg}",
+			authJableEmptyCreds: "ユーザー名とパスワードを入力してください",
+			authJableLoginOk: "Jable.tv にログインしました",
+			authJableLoginFailErr: "ログイン失敗: {msg}",
+			authJableLoginBadCreds: "ログイン失敗、認証情報を確認してください",
+			authJableLoginError: "ログインエラー: {msg}",
+			authMissavLoginFail: "ログイン失敗: {msg}",
+			authMissavError: "エラー: {msg}",
+			authCompleteInPopup: "開いたウィンドウでログインを完了してください",
+			authCommentEmpty: "コメントを入力してください",
+			authCommentTooShort: "3文字以上入力してください",
+			authCommentPosted: "コメントを投稿しました！",
+			authCommentFailHttp: "送信失敗: HTTP {status}",
+			authCommentFailMsg: "送信失敗: {msg}",
+			authCommentNetErr: "通信エラー、再試行してください",
+			peachBridgeIssued: "同一オリジンセッションから Peach トークンを取得しました！",
+			peachBridgeConnected: "Peach サーバーに接続しました（STRM 準備完了）",
+			peachBridgeSynced: "Peach トークンを自動同期しました！",
+			peachBridgeCopiedPath: "パス [{dir}] をコピーしました。設定を開きます...",
+			batchTestTitle: "一括 AI テストコンソール",
+			batchTestReady: "待機中",
+			batchTestMinTitle: "最小化",
+			batchTestClose: "閉じる",
+			batchTestBgToast: "バックグラウンド実行中 — ピル表示へ縮小しました",
+			batchTestPlaceholder: "1行に1つの品番または URL（例：\nEKDV-796\nMIDV-264）",
+			batchTestEmptyHint: "品番を貼り付けて「テスト開始」を押してください",
+			batchTestStartBtn: "テスト開始",
+			batchTestClearBtn: "クリア",
+			batchTestStopping: "停止中…",
+			batchTestEmptyBadge: "空リスト",
+			batchTestNeedCode: "有効な品番を入力してください",
+			batchTestNoCodeToast: "有効な品番が見つかりません",
+			batchTestNoSyncBadge: "未同期設定",
+			batchTestNeedWebdav: "ログ保存のため先に設定で WebDAV を構成してください",
+			batchTestNeedWebdavToast: "先に WebDAV を設定してください",
+			batchTestStopBtn: "テスト停止",
+			batchTestStarting: "一括テスト開始: {n} 件…",
+			batchTestRunning: "[{idx}/{total}] {code} を取得・解析中…",
+			batchTestAborted: "中断",
+			batchTestAllDone: "完了",
+			batchTestUploadDoneToast: "テスト終了 ({up}/{total} 件アップロード済)",
+			batchTestErrorBadge: "エラー",
+			batchTestExpandTitle: "パネルを展開",
+			batchTestDoneSuffix: "完了",
+			batchTestClearedSub: "{n} 件のローカル字幕キャッシュを消去しました",
+			hudCopyLogsBtn: "ログコピー ({n})",
+			hudNoLogs: "ログなし",
+			hudExpand: "展開",
+			hudCollapse: "折畳む",
+			hudLogsCleared: "ログを消去しました",
+			hudIosSheetOk: "共有シートを開きました — コピーを選択してください",
+			hudIosLongPress: "下の選択済みテキストを長押ししてコピーしてください",
+			hudCopiedBtn: "コピー済！",
+			hudCopiedToast: "ログをコピーしました！",
+			hudClipboardBlocked: "クリップボード書き込みが制限されました。下の枠を長押しコピーしてください",
+			hudCopyBtn: "コピー",
+			selectAll: "すべて選択",
+			clearAll: "クリア",
+			confirmBtn: "OK",
+			commentTipTitle: "お知らせ",
+			commentAttachHighlights: "ハイライトを添付",
+			commentHideClipsTitle: "リストを閉じる",
+			commentPublishTitle: "コメントを投稿",
+			commentShowControlsTitle: "コントロールを表示",
+			commentSavedRangeToast: "区間 {start} ~ {end} を保存して移動",
+			commentSavedPointToast: "時間 {time} を保存して移動",
+			commentJableUnpublished: "この動画は Jable.tv に未掲載のためコメントできません。",
+			commentLoginPromptDesc: "ログインするとコメントやハイライトを投稿できます",
+			commentLoginSyncDesc: "アカウント情報を入力してログイン状態を同期",
+			commentLoginModalTitle: "{site} にログイン",
+			commentLoginUserLabel: "アカウント / メール",
+			commentLoginPassLabel: "パスワード",
+			commentLoginRemember: "パスワードを保存して自動ログインを有効化",
+			aiNoBriefFromCommentsAndFusion: "コメントがなく統合解析の結果もありません",
+			webdavTestConn: "接続テスト",
+			webdavRemotePath: "保存先ディレクトリ",
+			atLeastOneSeekStep: "シーク刻みを最低1つ残してください",
+			confirmClearComments: "コメントキャッシュを消去しますか?",
+			clearedCommentsToast: "ローカルコメントキャッシュを消去しました",
+			confirmClearSubtitles: "字幕キャッシュを消去しますか?",
+			clearedSubtitlesMsg: "{n} 件の字幕キャッシュを消去しました",
+			confirmClearAi: "AI キャッシュを消去しますか?",
+			clearedAiMsg: "{n} 件の AI キャッシュを消去しました",
+			confirmClearMeta: "メタデータキャッシュを消去しますか?",
+			clearedMetaMsg: "{n} 件のメタデータキャッシュを消去しました",
+			s2CacheClearAllBtn: "すべてのローカルキャッシュを消去",
+			confirmClearAllCaches: "4種類のキャッシュをすべて消去しますか?",
+			s2CacheClearedSummary: "消去完了: 字幕 {sub} · AI {ai} · メタ {meta} · コメントリセット済み",
+			s2AiServiceTitle: "AI サービス",
+			s2StatusNotEnabled: "未有効",
+			s2StatusConfiguredNodes: "設定済み ({n} ノード)",
+			s2StatusIncomplete: "未完了",
+			s2AiEnableTitle: "AI サービスを有効化",
+			s2AiEnableSub: "再生開始時に自動生成（7日間キャッシュ）、手動更新も可",
+			s2AiModelsEmpty: "「更新」でモデル一覧を取得、または直接入力",
+			s2AiModelsNoMatch: "一致なし — 手動入力をそのまま使用します",
+			s2AiCustomEndpointName: "カスタム API {n}",
+			s2AiRotateTitle: "ローテーションに参加",
+			s2AiRotateSub: "複数の有効なプロバイダ間で自動ローテーションとフェイルオーバーを実行",
+			s2AiApiModelsLabel: "API モデル一覧",
+			s2AiRefreshModelsBtn: "更新",
+			s2AiKeyLabel: "API キー (複数キーローテーション対応)",
+			s2AiGetKeyLink: "キー取得",
+			s2AiModelUnset: "モデル未入力",
+			s2AiPoolActive: "稼働中",
+			s2AiPoolPaused: "停止中",
+			s2AiTestingBadge: "テスト中…",
+			s2AiAvailableModelsNote: "（利用可能モデル {n} 件）",
+			s2AiConnectedBadge: "接続済み",
+			s2AiDisconnectedBadge: "接続失敗",
+			s2AiGuideTitle: "AI 見どころガイド",
+			s2AiGuideSub: "クロスサイト評の要約、イントロスキップ提案、好み別おすすめ時刻を抽出",
+			s2AiVibesLabel: "好みのジャンル (最大6件)",
+			s2AiAutoTagTitle: "ハイライト自動タグ付け",
+			s2AiAutoTagSub: "クリップ保存時にバックグラウンドで意味タグを補完",
+			s2AiAutoTagOnMarkTitle: "手動マーク時に AI 提案を自動実行",
+			s2AiAutoTagOnMarkSub: "オフ時は「AI 提案」ボタン押下時のみ実行",
+			s2AiDebugTitle: "AI デバッグ＆一括テストコンソール",
+			s2AiDebugSub: "AI 診断を WebDAV へ自動保存し、一括テスト用フローティング窓を表示",
+			s2AiMetaSyncNote: "設定とキーは WebDAV で同期され、複数キー・プロバイダを自動巡回します",
+			vibeDeepthroat: "イラマ / ディープ",
+			vibeNtr: "NTR / 寝取られ",
+			vibeDirtyTalk: "淫語 / 言葉責め",
+			vibeFoot: "美脚 / パンスト",
+			vibeDoggyCowgirl: "バック / 騎乗位",
+			vibeSquirtCreampie: "潮吹き / 中出し",
+			vibeBondage: "拘束 / 調教",
+			vibePlot: "ドラマ / セリフ",
+			s2ConnNotSyncedYet: "未同期",
+			s2ConnJustNow: "たった今",
+			s2ConnMinsAgo: "{n} 分前",
+			s2ConnNeedDavUrl: "WebDAV サーバー URL を入力してください",
+			s2ConnTestingDav: "WebDAV 接続を確認中…",
+			s2ConnOk: "接続成功",
+			s2ConnOnlineBadge: "接続正常",
+			s2ConnErrorBadge: "接続エラー",
+			s2ConnMerging: "マルチデバイス差分をマージ中…",
+			s2ConnSyncFailed: "同期失敗",
+			s2ConnConfirmUpload: "クラウドを上書きしますか?",
+			s2ConnUploading: "ローカル設定をクラウドにアップロード中…",
+			s2ConnUploadedOk: "クラウドバックアップを上書きしました",
+			s2ConnUploadFailed: "アップロード失敗",
+			s2ConnConfirmDownload: "ローカルを上書き復元しますか?",
+			s2ConnDownloading: "クラウドから復元中…",
+			s2ConnDownloadedOk: "クラウドバックアップを復元しました",
+			s2ConnDownloadFailed: "取得失敗",
+			s2ConnPeachTitle: "Peach ライブラリ",
+			s2ConnPeachPendingPair: "ペアリング待ち",
+			s2ConnPeachFullBadge: "全機能接続",
+			s2ConnPeachIngestBadge: "STRM のみ",
+			s2ConnPeachEnableTitle: "Peach 登録を有効化",
+			s2ConnPeachEnableSub: "ヘッダーに登録ピルを表示し WebDAV へ .strm を保存",
+			s2ConnTokenBound: "専用トークン連携済み",
+			s2ConnTokenMissing: "専用トークン未取得",
+			s2PlaybackNetError: "ネットワーク検出がブロックされました。再読み込み後に再試行します",
+			markerShareBtn: "共有",
+			markerShareBtnCount: "共有 ({n})",
+			markerShareModalTitle: "ハイライト共有 ({n} 件)",
+			markerShareModalDesc: "ディープリンク付きのハイライトまとめを生成しました",
+			markerCopyDeepLinkBtn: "共有リンクをコピー (推奨)",
+			markerCopyMarkdownBtn: "Markdown まとめをコピー",
+			markerDefaultClipComment: "ハイライト",
+			markerMdTitle: "### {code} ハイライト共有",
+			markerMdCover: "カバー",
+			markerMdSpeed: "> 推奨再生速度: **{speed}x**",
+			markerMdImportLink: "Miss Player でワンタップ読込",
+			markerMdFooter: "*Generated by Miss Player*",
+			progressSkipPrefix: "スキップ: {label}",
+			uiPeachInLibraryBadge: "登録済み",
+			batchTestListCountLabel: "テスト対象 ({n} 件認識・自動保存)",
+			batchTestListEmptyLabel: "テスト対象 (1行1件・自動保存)",
+			batchTestBadgeCount: "{n} 件",
+			batchTestClearSubBtn: "字幕キャッシュ消去",
+			batchTestConfirmClear: "消去しますか?",
+			batchTestUploadedTag: "送信済み",
+			batchTestFailedTag: "失敗({err})",
+			batchTestLineSummary: "[{idx}/{total}] {code} · {sqi} · 評{comments} · {up}",
+			batchTestSummaryDone: "{status}: {done}/{total} 完了・{up} 件を {dir} に送信",
+			batchTestDefaultErr: "一括テスト失敗",
+			hudSystemCopy: "共有コピー",
+			hudSelectAll: "全選択",
+			webdavNeedServerUrl: "WebDAV サーバー URL が未設定です",
+			syncCloudBackupMissing: "クラウドバックアップが存在しないため復元できません",
+			authOpFailed: "操作に失敗しました",
+			authLoginFailedWord: "ログイン失敗",
+			peachGwRunningMs: "ゲートウェイ正常！HLS 準備完了 ({ms}ms)",
+			peachGwHealthy: "ゲートウェイ稼働中 (Health OK)、サンプル応答あり",
+			peachGwErrHttp: "接続エラー (HTTP {status}): URL と Token を確認してください",
+			peachGwHealthyNoSample: "ゲートウェイ稼働中ですがサンプル未取得: {msg}",
+			peachNetErrorMsg: "ネットワーク接続失敗: {msg}",
+			peachOriginsEmpty: "Peach 候補URLリストが空です",
+			peachTokenUnauthorized: "Peach 専用トークン無効または権限不足 (401/403)",
+			peachServerErrHttp: "Peach サーバー内部エラー (HTTP {status})",
+			peachAllUnreachable: "すべての Peach 接続先へ到達できません",
+			peachAuthBlocked: "Peach 認証ブロック (HTTP {status}): ブラウザで Peach Web にログインしてください",
+			peachSettingsErrHttp: "Peach 設定取得失敗 (HTTP {status})",
+			peachTokenIssueFail: "トークン自動発行失敗: {msg}",
+			peachConnectedFullUrl: "接続成功 (全機能利用可: {url})",
+			peachOnlineTokenWarn: "Peach 稼働中 (STRM 可、トークン未反映: {msg})",
+			peachOnlineStrmUrl: "接続成功！Peach 稼働中 (STRM のみ: {url})",
+			peachAdvisorTitle: "Peach ライブラリに仮想 STRM フォルダが未登録",
+			peachAdvisorDontShow: "今後表示しない",
+			peachAdvisorDesc: "Peach ライブラリに仮想動画ディレクトリが見つかりません。WebDAV 出力先 {path} を登録すると自動メタデータ取得と即時再生が利用できます。",
+			peachAdvisorCopyGo: "パスをコピーして設定を開く",
+			peachAdvisorDismiss: "あとで"
 		},
 		"vi": {
 			subtitleTitle: "Phụ đề",
@@ -3742,10 +5530,23 @@
 			done: "Xong",
 			s2UpdateInstall: "Cập nhật / Cài đặt",
 			s2ClipDurations: "Thời lượng phát",
+			s2ConnectionsGroup: "Kết nối & Đồng bộ",
+			s2AdvancedGroup: "Nâng cao & Giới thiệu",
+			s2BetaLabs: "Thử nghiệm",
+			s2DebugCache: "Gỡ lỗi & Bộ đệm",
+			s2About: "Giới thiệu",
+			s2CustomAdd: "+ Tùy chỉnh",
+			s2Configured: "Đã cấu hình",
+			s2Unconfigured: "Chưa cấu hình",
+			s2Enabled: "Đang bật",
+			s2Disabled: "Đang tắt",
+			s2NormalState: "Bình thường",
+			s2DebugActive: "Đang gỡ lỗi",
 			quality: "Chất lượng",
 			speed: "Tốc độ",
 			autoplay: "Tự động phát",
 			loop: "Lặp lại",
+			send: "Gửi",
 			commentsCount: "{n} bình luận",
 			commentsExpand: "Mở rộng",
 			commentsCollapse: "Thu gọn",
@@ -3768,11 +5569,455 @@
 			login_accountNull: "Lỗi: Email hoặc mật khẩu trống.",
 			login_success: "Đăng nhập thành công, đang làm mới trang.",
 			login_networkFailed: "Lỗi mã trạng thái.",
-			login_autoLogin: "Đăng nhập tự động"
+			login_autoLogin: "Đăng nhập tự động",
+			aiBriefTitle: "Hướng dẫn AI",
+			aiBriefEmptyDesc: "Tổng hợp bình luận nhiều nguồn, gợi ý bỏ qua mở đầu và mốc thời gian từ phụ đề.",
+			aiBriefGenerate: "Tạo tóm tắt AI",
+			aiBriefRegenerate: "Tạo lại tóm tắt",
+			aiBriefRegenerated: "Đã tạo lại tóm tắt AI (lưu 7 ngày)",
+			aiBriefSubLoadingUpgrade: "Đang tải phụ đề; đã tạo từ bình luận trước và sẽ tự bổ sung sau",
+			aiBriefImportAllTitle: "Lưu toàn bộ mốc thời gian AI vào danh sách nổi bật",
+			aiBriefImportOneTitle: "Lưu vào danh sách nổi bật",
+			aiBriefRefreshTitle: "Bỏ qua bộ đệm 7 ngày và tạo lại",
+			aiBriefImportAllAdded: "Đã nhập {n} điểm nổi bật vào danh sách",
+			aiBriefImportAllDup: "Tất cả mốc thời gian đã có trong danh sách",
+			aiBriefImportOneAdded: "Đã nhập {t} vào danh sách nổi bật",
+			aiBriefImportOneDup: "Mốc thời gian này đã có trong danh sách",
+			aiBriefImportFailed: "Nhập thất bại",
+			aiBriefLoadPlaylist: "Đã tải {n} gợi ý AI vào danh sách xem nhanh",
+			aiBriefPlaylistDup: "Các mốc gợi ý đã có trong danh sách",
+			aiBriefNeedEnabled: "Hãy bật dịch vụ AI và Hướng dẫn trong Cài đặt trước",
+			aiWaitContexts: "Đang chờ toàn bộ bình luận và phụ đề tối ưu…",
+			aiStatusComments: "Bình luận {n}",
+			aiStatusCommentsFetching: "Bình luận {n} (đang tải)",
+			aiStatusSubtitles: "Phụ đề {n} dòng",
+			aiStatusSubLoading: "Đang tải phụ đề",
+			aiStatusNoSubtitles: "Không có phụ đề",
+			aiErrNoComments: "Không có bình luận khả dụng để tóm tắt",
+			aiErrBadBriefFormat: "Đầu ra mô hình không đúng định dạng tóm tắt",
+			aiErrBadTagFormat: "Đầu ra mô hình không đúng định dạng thẻ",
+			aiErrBadGraphFormat: "Đầu ra mô hình không đúng định dạng hướng dẫn",
+			aiErrRefused: "Bị từ chối bởi chính sách an toàn của mô hình",
+			aiErrBriefFailed: "Tạo tóm tắt thất bại",
+			aiErrAutoTagFailed: "Gắn thẻ tự động thất bại",
+			aiErrLowSignal: "Thiếu phụ đề tin cậy hoặc bình luận có mốc thời gian; đã bỏ qua để tránh ảo giác",
+			aiErrBadSubLowSignal: "Phụ đề không đạt chuẩn (SQI {sqi}) và thiếu bình luận mốc thời gian; đã bỏ qua",
+			aiErrNoFusionData: "Không có bình luận hoặc phụ đề khả dụng để phân tích",
+			aiFallbackNoHighlights: "Chưa thấy điểm nhấn rõ ràng",
+			aiFallbackNoWarnings: "Không có điểm trừ đáng kể",
+			aiFallbackNoConsensus: "Chưa có đánh giá chung rõ ràng",
+			aiFallbackHighlightSummary: "Đã tổng hợp các ý chính từ bình luận và phụ đề",
+			aiFallbackFollowProgress: "Có thể dùng các mốc trên thanh tiến trình để tua nhanh",
+			aiFallbackHighlightTag: "Nổi bật",
+			subtitleAiWeakBadge: "AI yếu",
+			subtitleAiOkBadge: "AI đạt",
+			subtitleAiHighReasonDefault: "Bản dịch tự nhiên mượt mà",
+			subtitleAiMismatchReasonDefault: "Nội dung có thể không khớp phim này",
+			subtitleAiOkReasonDefault: "Phụ đề dùng được",
+			subtitleAiAutoLoadedToast: "AI đã chọn và tải phụ đề chất lượng cao",
+			subtitleQualityHigh: "Chất lượng cao",
+			subtitleQualityLowTruncated: "Thiếu đoạn",
+			subtitleQualityMt: "Dịch máy",
+			subtitleQualityBad: "Lỗi",
+			subtitleLangUnknown: "Không rõ",
+			subtitleLangZhDual: "Song ngữ",
+			llmNeedBaseUrl: "Vui lòng nhập URL API hợp lệ",
+			llmNeedModel: "Vui lòng nhập tên mô hình trước",
+			llmModelsConnected: "Kết nối thành công",
+			llmChatConnected: "Cổng chat kết nối thành công",
+			llmConnectFailed: "Không thể kết nối máy chủ",
+			llmAuthFailed: "Xác thực khóa thất bại",
+			llmPresetAgnesCn: "Agnes Trung Quốc",
+			llmPresetAgnesIntl: "Agnes Quốc tế",
+			llmPresetOpenAi: "Tương thích OpenAI",
+			commentInputPlaceholder: "Viết bình luận...",
+			commentNoCodeError: "Không nhận diện được mã phim, không thể tải bình luận.",
+			commentLogCopied: "Đã sao chép nhật ký gỡ lỗi {site}!",
+			commentLogCopyFailed: "Sao chép thất bại, hãy kiểm tra bảng điều khiển.",
+			commentFilterOnToast: "Đã bật lọc bình luận có mốc thời gian",
+			commentFilterOffToast: "Đã hiện toàn bộ bình luận",
+			commentTimeInListToast: "Mốc thời gian đã có trong danh sách (≤ 5 giây)",
+			commentTimeInListTitle: "Đã lưu trong nổi bật (≤ 5 giây)",
+			commentStarTimeTitle: "Lưu làm nổi bật và nhảy đến",
+			commentExternalImported: "Đã nhập {n} điểm nổi bật chia sẻ vào dòng thời gian",
+			commentTimestampsSaved: "Đã lưu {n} mốc nổi bật vào danh sách",
+			commentNeedLoginPopup: "Vui lòng hoàn tất đăng nhập trong cửa sổ đã mở",
+			commentNoLoginEntry: "Không tìm thấy mục đăng nhập cho trang này",
+			commentComposerNoCode: "Không xác định được mã phim để đăng bình luận",
+			commentCheckTimeout: "Kiểm tra môi trường bình luận quá thời gian",
+			commentCheckFailed: "Kiểm tra thất bại: HTTP {status}",
+			commentNetFailed: "Yêu cầu mạng thất bại, thử lại sau",
+			commentNetTimeout: "Yêu cầu mạng quá thời gian, thử lại sau",
+			commentNoClipHint: "Chưa có đoạn nổi bật — nhấn + trên thanh điều khiển để đánh dấu",
+			commentClickJumpTitle: "Nhấn để nhảy tới mốc này",
+			commentNotePlaceholder: "Thêm ghi chú đoạn...",
+			commentSelectOrTypeWarn: "Hãy chọn đoạn nổi bật hoặc nhập nội dung",
+			commentSending: "Đang gửi...",
+			commentPostedSuccess: "Đăng bình luận thành công!",
+			commentSubmitFailed: "Gửi thất bại: {msg}",
+			commentNetworkRetry: "Lỗi mạng, vui lòng thử lại",
+			commentPostFailed: "Đăng bình luận thất bại",
+			commentChecking: "Đang kiểm tra...",
+			commentLoginUserPlaceholder: "Tên người dùng hoặc email",
+			commentLoginPassPlaceholder: "Mật khẩu",
+			commentLoginEmptyWarn: "Tên đăng nhập và mật khẩu không được trống",
+			commentLoggingIn: "Đang đăng nhập...",
+			commentLoginBtn: "Đăng nhập",
+			commentLoginRetryError: "Đăng nhập thất bại, thử lại",
+			commentTextPlaceholder: "Viết bình luận của bạn...",
+			commentEmptyWarn: "Nội dung bình luận không được trống",
+			commentTooShortWarn: "Nhập ít nhất 3 ký tự",
+			commentSubmitting: "Đang gửi...",
+			commentSubmitBtn: "Gửi",
+			codeCopiedToast: "Đã chép mã: {code}",
+			codeCopyFailedToast: "Chép thất bại, hãy chép thủ công: {code}",
+			playerLoadFailed: "Tải trình phát thất bại: {msg}",
+			playbackResumeBookmark: "Đang phát từ điểm nổi bật #1 — nhấn để khôi phục vị trí cũ",
+			playbackSingleLoopCleared: "Đã hủy khóa lặp một đoạn",
+			playbackPaused: "Đã tạm dừng",
+			playbackResumed: "Đang phát",
+			playbackNoHighlights: "Chưa có đoạn nổi bật — hãy thêm trên thanh thời gian trước",
+			playbackSpeedReset: "Đã đặt lại tốc độ: 1.0x",
+			playbackSpeedSet: "Tốc độ phát: {speed}x",
+			seekToast: "Tua {delta}s",
+			switcherCancelLoop: "Hủy lặp",
+			switcherCancelLoopTitle: "Nhấn để hủy lặp một đoạn",
+			switcherReplay: "Phát lại",
+			switcherReplayTitle: "Phát lại từ điểm nổi bật #1",
+			switcherClickPause: "Nhấn để tạm dừng",
+			switcherClickPlay: "Nhấn để phát",
+			volumeUnmuted: "Đã bật tiếng (Âm lượng {vol}%)",
+			volumeMuted: "Đã tắt tiếng",
+			ctrlDragHandleTitle: "Kéo để di chuyển bảng điều khiển (nhấn đúp để đặt lại)",
+			progressBuffering: "Đang đệm video...",
+			uiSidebarHide: "Ẩn bình luận",
+			uiSidebarShow: "Hiện bình luận",
+			uiSidebarLeft: "Đưa thanh bên sang trái",
+			uiSidebarRight: "Đưa thanh bên sang phải",
+			uiPeachAddTitle: "Thêm vào thư viện Peach (STRM)",
+			uiPeachAddAria: "Thêm vào thư viện Peach",
+			uiPeachHubTitle: "Trung tâm thư viện Peach ({code})",
+			uiPeachInWebdavTitle: "Đã lưu trên WebDAV ({code}.strm)",
+			uiPeachInscribedTitle: "Đã vào Peach: {path}",
+			uiPeachInHubCurrent: "Đang ở trung tâm Peach ({code} đã có trong kho)",
+			uiPeachHubMode: "Đang ở trung tâm thư viện Peach tự lưu trữ",
+			uiPeachNoCode: "Không nhận diện được mã phim để lưu kho",
+			uiPeachWebdavReady: "{code} đã có trong kho (WebDAV .strm sẵn sàng)",
+			uiPeachIngestFailed: "Lưu kho thất bại, kiểm tra cài đặt",
+			uiSettingsAria: "Cài đặt",
+			loopMarkedCurrent: "Đã đánh dấu lúc {time}",
+			loopMarkedA: "Đã đặt điểm A: {time}",
+			loopMarkedB: "Đã đặt điểm B: {time}",
+			loopSaveBtnTitle: "Lưu thẻ",
+			loopNeedPointErr: "Vui lòng đặt ít nhất một mốc thời gian",
+			loopEndBeforeStartErr: "Điểm kết thúc (B) phải lớn hơn điểm bắt đầu (A)",
+			loopDraftCancelled: "Đã hủy nháp đánh dấu",
+			loopEditNoteTitle: "Sửa ghi chú",
+			loopSaveEditTitle: "Lưu thay đổi",
+			loopDeleteTitle: "Xóa thẻ",
+			loopSavedToast: "Đã lưu đánh dấu đoạn",
+			loopExitedToast: "Đã thoát phát lặp",
+			loopExternalDetectedToast: "Đã phát hiện {n} đoạn chia sẻ — có thể nhập nhanh ở mục bình luận",
+			markerSelectAllTitle: "Chọn / Bỏ chọn tất cả",
+			markerNoShareToast: "Chưa có đoạn nổi bật để chia sẻ",
+			markerEmptyHint: "Chưa có đoạn nổi bật — nhấn + phía trên thanh tiến trình để đánh dấu",
+			markerJumpPillTitle: "Nhảy tới mốc này",
+			markerJumpStartTitle: "Nhảy tới đầu và lặp",
+			markerJumpEndTitle: "Nhảy tới cuối",
+			markerNotePlaceholder: "Thêm ghi chú...",
+			markerAiTagTitle: "Gắn thẻ AI thông minh",
+			markerNeedSubForAi: "Hãy tải phụ đề trước khi dùng gắn thẻ AI",
+			markerAiTagged: "Đã gắn thẻ AI",
+			markerAlreadyCompleteTags: "Đoạn này đã có đủ thẻ",
+			markerNoMatchingTags: "Không tìm thấy thẻ phù hợp",
+			markerAiTagFailed: "Gắn thẻ AI thất bại",
+			markerQuickTagTitle: "Thẻ ngữ nghĩa nhanh",
+			markerDeleteTitle: "Xóa đoạn",
+			markerUndoSec: "Hoàn tác {sec}s",
+			markerDeepLinkCopied: "Đã sao chép liên kết chia sẻ!",
+			markerMarkdownCopied: "Đã sao chép định dạng Markdown!",
+			s2CacheGroupLabel: "Bộ đệm tạm cục bộ",
+			s2CachePrivacyNote: "Chỉ xóa bộ đệm tạm trên máy; giữ nguyên dấu A-B, bản đồ nhiệt, tài khoản và dữ liệu WebDAV",
+			s2CacheClearComments: "Xóa đệm bình luận",
+			s2CacheClearSubtitles: "Xóa đệm phụ đề",
+			s2CacheClearAi: "Xóa đệm AI",
+			s2CacheClearMeta: "Xóa đệm thông tin",
+			s2CacheClearedAll: "Đã xóa toàn bộ bộ đệm tạm cục bộ",
+			s2AiFetchingModels: "Đang lấy danh sách mô hình…",
+			s2AiNoModelList: "Không có danh sách; có thể nhập tên mô hình trực tiếp",
+			s2AiAddCustomEndpoint: "Thêm cổng API",
+			s2AiEndpointUrl: "Địa chỉ API",
+			s2AiToggleModelsAria: "Đóng/mở danh sách mô hình",
+			s2AiModelName: "Tên mô hình",
+			s2AiKeyPlaceholder: "Nhập khóa API (+ để thêm xoay vòng nhiều khóa)",
+			s2AiToggleKeyAria: "Hiện hoặc ẩn khóa",
+			s2AiAddKeyAria: "Thêm khóa vào danh sách xoay vòng",
+			s2AiTestingConn: "Đang kiểm tra kết nối AI…",
+			s2AiTestBtn: "Kiểm tra kết nối AI",
+			s2AiMaxVibesWarn: "Chọn tối đa 6 sở thích",
+			s2AiDebugToast: "Đã bật gỡ lỗi AI — cửa sổ kiểm tra sẽ hiện trong trình phát",
+			s2ConnShowPassTitle: "Hiện hoặc ẩn mật khẩu",
+			s2ConnDevicePrefix: "Thiết bị",
+			s2ConnLastSyncPrefix: "Lần cuối",
+			s2ConnSyncSuccess: "Gộp đồng bộ thành công",
+			s2ConnNeedPeachUrl: "Vui lòng nhập hoặc chọn URL Peach hợp lệ trước",
+			s2ConnOpeningPeach: "Đang mở Peach Web để tự động ghép nối…",
+			s2ConnDeleteBtn: "Xóa",
+			s2ConnPeachUrlLabel: "URL Peach (hỗ trợ dán JSON ghép nối)",
+			s2ConnPeachRefreshToken: "Lấy lại mã",
+			s2ConnPeachOpenPair: "Mở ghép nối Peach",
+			s2ConnTokenRefreshed: "Đã làm mới mã",
+			s2ConnFetchFailed: "Lấy thất bại",
+			s2ConnPeachImported: "Đã nhập thông tin ghép nối Peach",
+			s2ConnGatewayUrl: "URL Stream Gateway",
+			s2ConnGatewayToken: "Token phát Gateway",
+			s2ConnModeANote: "Chế độ A: Dùng chung WebDAV chính, ghi vào {dir}",
+			s2ConnModeBLabel: "Thư mục con tùy chỉnh (Chế độ B)",
+			s2ConnStandaloneUrl: "URL WebDAV độc lập (Chế độ C)",
+			s2ConnStandaloneLanUrl: "URL dự phòng / LAN (Tùy chọn)",
+			s2ConnUsername: "Tên đăng nhập",
+			s2ConnPassword: "Mật khẩu",
+			s2ConnSubdir: "Thư mục con",
+			s2ConnStrmMode: "Cách ghi STRM",
+			s2ConnModeReuse: "Dùng chung mặc định",
+			s2ConnModeCustom: "Thư mục tùy chỉnh",
+			s2ConnModeStandalone: "WebDAV riêng",
+			s2ConnTestPeachBtn: "Kiểm tra Peach & Gateway",
+			s2ConnPeachOk: "Peach kết nối ổn định",
+			s2ConnConnectFailed: "Kết nối thất bại",
+			s2PlaybackDelStepTitle: "Xóa bước tua tùy chỉnh",
+			s2PlaybackStepPlaceholder: "Vd: 15s",
+			s2PlaybackStepFormatWarn: "Định dạng như 15s hoặc 2m",
+			s2PlaybackPresetApplied: "Đã đặt {label} thành {val} giây",
+			s2PlaybackCheckingUncensored: "Đang kiểm tra bản không che...",
+			syncUploadedOk: "Đã tải cấu hình cục bộ lên đám mây!",
+			syncPulledOk: "Đã khôi phục cấu hình từ đám mây!",
+			syncRepairedOk: "Đã tự sửa dữ liệu lỗi trên đám mây!",
+			syncMergedOk: "Đồng bộ gộp đa thiết bị hoàn tất!",
+			uncensoredSwitched: "Đã tự chuyển sang luồng không che",
+			peachErrNoGateway: "Chưa cấu hình URL Stream Gateway",
+			peachErrNoUrl: "Chưa chỉ định URL máy chủ Peach hợp lệ",
+			peachErrBadResponse: "Định dạng phản hồi cài đặt Peach bất thường",
+			peachNoCloudReady: "Peach chưa gắn tài khoản đám mây; STRM đã sẵn sàng",
+			peachTokenIssuedReady: "Đã cấp token Peach! Toàn bộ tính năng sẵn sàng",
+			peachConnectedNoToken: "Đã kết nối Peach (STRM sẵn sàng, chưa có token riêng)",
+			peachNeedAddress: "Vui lòng nhập URL máy chủ Peach trước",
+			peachUnreachable: "Không thể kết nối Peach, kiểm tra IP, cổng hoặc mạng",
+			authBridgeTimeout: "Kênh bóng [{site}] quá thời gian, kiểm tra tab trang đó",
+			authBridgeSubmitFailed: "Gửi qua kênh bóng thất bại: {msg}",
+			authJableEmptyCreds: "Cần nhập tên đăng nhập và mật khẩu",
+			authJableLoginOk: "Đăng nhập Jable.tv thành công",
+			authJableLoginFailErr: "Đăng nhập thất bại: {msg}",
+			authJableLoginBadCreds: "Đăng nhập thất bại, kiểm tra tài khoản và mật khẩu",
+			authJableLoginError: "Lỗi đăng nhập: {msg}",
+			authMissavLoginFail: "Đăng nhập thất bại: {msg}",
+			authMissavError: "Đã xảy ra lỗi: {msg}",
+			authCompleteInPopup: "Vui lòng hoàn tất đăng nhập trong cửa sổ đã mở",
+			authCommentEmpty: "Nội dung bình luận không được trống",
+			authCommentTooShort: "Nhập tối thiểu 3 ký tự",
+			authCommentPosted: "Đăng bình luận thành công!",
+			authCommentFailHttp: "Gửi thất bại: HTTP {status}",
+			authCommentFailMsg: "Gửi thất bại: {msg}",
+			authCommentNetErr: "Lỗi mạng, hãy thử lại",
+			peachBridgeIssued: "Miss Player đã tự cấp token Peach qua phiên cùng nguồn!",
+			peachBridgeConnected: "Đã kết nối máy chủ Peach (STRM sẵn sàng)",
+			peachBridgeSynced: "Đã tự động đồng bộ token Peach!",
+			peachBridgeCopiedPath: "Đã chép đường dẫn [{dir}], đang mở cài đặt...",
+			batchTestTitle: "Bảng kiểm thử AI hàng loạt",
+			batchTestReady: "Sẵn sàng",
+			batchTestMinTitle: "Thu gọn thành viên nang",
+			batchTestClose: "Đóng",
+			batchTestBgToast: "Đang chạy nền; đã thu gọn lên thanh trên",
+			batchTestPlaceholder: "Mỗi dòng một mã hoặc URL phim, vd:\nEKDV-796\nMIDV-264",
+			batchTestEmptyHint: "Dán danh sách mã rồi nhấn Bắt đầu kiểm thử",
+			batchTestStartBtn: "Bắt đầu kiểm thử",
+			batchTestClearBtn: "Xóa",
+			batchTestStopping: "Đang dừng…",
+			batchTestEmptyBadge: "Trống",
+			batchTestNeedCode: "Nhập ít nhất một mã hợp lệ",
+			batchTestNoCodeToast: "Không tìm thấy mã hợp lệ",
+			batchTestNoSyncBadge: "Chưa đồng bộ",
+			batchTestNeedWebdav: "Cấu hình WebDAV trong Cài đặt trước để lưu nhật ký",
+			batchTestNeedWebdavToast: "Hãy cấu hình WebDAV trước",
+			batchTestStopBtn: "Dừng kiểm thử",
+			batchTestStarting: "Bắt đầu kiểm thử: {n} phim…",
+			batchTestRunning: "[{idx}/{total}] Đang tải và phân tích {code}…",
+			batchTestAborted: "Đã hủy",
+			batchTestAllDone: "Hoàn tất",
+			batchTestUploadDoneToast: "Kiểm thử xong ({up}/{total} đã tải lên)",
+			batchTestErrorBadge: "Lỗi",
+			batchTestExpandTitle: "Mở rộng bảng",
+			batchTestDoneSuffix: "xong",
+			batchTestClearedSub: "Đã xóa {n} bộ đệm phụ đề cục bộ",
+			hudCopyLogsBtn: "Chép nhật ký ({n})",
+			hudNoLogs: "Chưa có nhật ký",
+			hudExpand: "Mở rộng",
+			hudCollapse: "Thu gọn",
+			hudLogsCleared: "Đã xóa nhật ký",
+			hudIosSheetOk: "Đã mở bảng chia sẻ hệ thống — nhấn Sao chép!",
+			hudIosLongPress: "Nhấn giữ ô văn bản bên dưới để sao chép",
+			hudCopiedBtn: "Đã chép!",
+			hudCopiedToast: "Đã sao chép nhật ký!",
+			hudClipboardBlocked: "Trình duyệt chặn ghi nhanh; hãy nhấn giữ ô bên dưới để sao chép",
+			hudCopyBtn: "Sao chép",
+			selectAll: "Chọn tất cả",
+			clearAll: "Xóa",
+			confirmBtn: "Xác nhận",
+			commentTipTitle: "Thông báo",
+			commentAttachHighlights: "Đính kèm highlight",
+			commentHideClipsTitle: "Thu gọn danh sách",
+			commentPublishTitle: "Đăng bình luận",
+			commentShowControlsTitle: "Hiện bảng điều khiển",
+			commentSavedRangeToast: "Đã lưu đoạn {start} ~ {end} và tua tới",
+			commentSavedPointToast: "Đã lưu mốc {time} và tua tới",
+			commentJableUnpublished: "Video này chưa có trên Jable.tv nên chưa thể bình luận.",
+			commentLoginPromptDesc: "Đăng nhập để đăng bình luận và highlight trực tiếp",
+			commentLoginSyncDesc: "Nhập thông tin tài khoản để đồng bộ đăng nhập",
+			commentLoginModalTitle: "Đăng nhập {site}",
+			commentLoginUserLabel: "Tài khoản / Email",
+			commentLoginPassLabel: "Mật khẩu",
+			commentLoginRemember: "Lưu mật khẩu và bật tự động đăng nhập",
+			aiNoBriefFromCommentsAndFusion: "Chưa có bình luận và phân tích chưa trả về kết quả",
+			webdavTestConn: "Kiểm tra kết nối",
+			webdavRemotePath: "Thư mục từ xa",
+			atLeastOneSeekStep: "Cần giữ lại ít nhất một bước tua",
+			confirmClearComments: "Xác nhận xóa bộ nhớ bình luận?",
+			clearedCommentsToast: "Đã xóa bộ nhớ đệm bình luận",
+			confirmClearSubtitles: "Xác nhận xóa bộ nhớ phụ đề?",
+			clearedSubtitlesMsg: "Đã dọn {n} bộ nhớ phụ đề",
+			confirmClearAi: "Xác nhận xóa bộ nhớ AI?",
+			clearedAiMsg: "Đã xóa {n} mục bộ nhớ AI",
+			confirmClearMeta: "Xác nhận xóa bộ nhớ siêu dữ liệu?",
+			clearedMetaMsg: "Đã dọn {n} bộ nhớ siêu dữ liệu",
+			s2CacheClearAllBtn: "Dọn toàn bộ bộ nhớ đệm cục bộ",
+			confirmClearAllCaches: "Xác nhận xóa cả 4 loại bộ nhớ đệm?",
+			s2CacheClearedSummary: "Đã dọn xong: Phụ đề {sub} · AI {ai} · Metadata {meta} · Đã đặt lại bình luận",
+			s2AiServiceTitle: "Dịch vụ AI",
+			s2StatusNotEnabled: "Đang tắt",
+			s2StatusConfiguredNodes: "Sẵn sàng ({n} nút)",
+			s2StatusIncomplete: "Chưa hoàn tất",
+			s2AiEnableTitle: "Bật dịch vụ AI",
+			s2AiEnableSub: "Tự động tạo khi mở trình phát (lưu 7 ngày), làm mới thủ công bất cứ lúc nào",
+			s2AiModelsEmpty: "Nhấn Làm mới để lấy danh sách hoặc nhập trực tiếp",
+			s2AiModelsNoMatch: "Không khớp — dùng tên mô hình tự nhập",
+			s2AiCustomEndpointName: "API tùy chỉnh {n}",
+			s2AiRotateTitle: "Tham gia xoay vòng",
+			s2AiRotateSub: "Tự động xoay vòng và chuyển dự phòng giữa các nhà cung cấp đã bật",
+			s2AiApiModelsLabel: "Danh sách mô hình API",
+			s2AiRefreshModelsBtn: "Làm mới",
+			s2AiKeyLabel: "API Key (hỗ trợ xoay vòng nhiều key)",
+			s2AiGetKeyLink: "Lấy Key",
+			s2AiModelUnset: "Chưa nhập model",
+			s2AiPoolActive: "Đang xoay",
+			s2AiPoolPaused: "Đã tạm dừng",
+			s2AiTestingBadge: "Đang thử…",
+			s2AiAvailableModelsNote: " ({n} mô hình khả dụng)",
+			s2AiConnectedBadge: "Đã kết nối",
+			s2AiDisconnectedBadge: "Mất kết nối",
+			s2AiGuideTitle: "Gợi ý xem AI",
+			s2AiGuideSub: "Tóm tắt đánh giá đa trang, bỏ qua phần mở đầu và trích xuất mốc thời gian",
+			s2AiVibesLabel: "Sở thích của bạn (tối đa 6 mục)",
+			s2AiAutoTagTitle: "Tự gắn thẻ Highlight",
+			s2AiAutoTagSub: "Tự động điền thẻ ngữ nghĩa ngầm khi lưu đoạn video",
+			s2AiAutoTagOnMarkTitle: "Tự gợi ý AI khi đánh dấu thủ công",
+			s2AiAutoTagOnMarkSub: "Khi tắt, chỉ chạy khi bạn bấm nút Gợi ý AI",
+			s2AiDebugTitle: "Gỡ lỗi AI & Bảng thử hàng loạt",
+			s2AiDebugSub: "Tải nhật ký AI lên WebDAV & hiện bảng thử nghiệm nổi",
+			s2AiMetaSyncNote: "Cấu hình và key đồng bộ qua WebDAV; tự động xoay vòng key và nguồn đã bật",
+			vibeDeepthroat: "Deepthroat",
+			vibeNtr: "NTR / Drama",
+			vibeDirtyTalk: "Dirty Talk",
+			vibeFoot: "Chân / Tất lưới",
+			vibeDoggyCowgirl: "Doggy / Cowgirl",
+			vibeSquirtCreampie: "Squirt / Creampie",
+			vibeBondage: "Bondage / BDSM",
+			vibePlot: "Cốt truyện / Thoại",
+			s2ConnNotSyncedYet: "Chưa đồng bộ",
+			s2ConnJustNow: "Vừa xong",
+			s2ConnMinsAgo: "{n} phút trước",
+			s2ConnNeedDavUrl: "Vui lòng nhập URL máy chủ WebDAV trước",
+			s2ConnTestingDav: "Đang kiểm tra kết nối WebDAV…",
+			s2ConnOk: "Kết nối thành công",
+			s2ConnOnlineBadge: "Trực tuyến",
+			s2ConnErrorBadge: "Lỗi kết nối",
+			s2ConnMerging: "Đang hợp nhất đồng bộ nhiều thiết bị…",
+			s2ConnSyncFailed: "Đồng bộ thất bại",
+			s2ConnConfirmUpload: "Xác nhận ghi đè lên đám mây?",
+			s2ConnUploading: "Đang tải cấu hình cục bộ lên đám mây…",
+			s2ConnUploadedOk: "Đã ghi đè bản sao lưu đám mây",
+			s2ConnUploadFailed: "Tải lên thất bại",
+			s2ConnConfirmDownload: "Xác nhận ghi đè bản cục bộ?",
+			s2ConnDownloading: "Đang khôi phục từ đám mây…",
+			s2ConnDownloadedOk: "Đã khôi phục bản sao lưu đám mây",
+			s2ConnDownloadFailed: "Tải xuống thất bại",
+			s2ConnPeachTitle: "Thư viện Peach",
+			s2ConnPeachPendingPair: "Chờ ghép nối",
+			s2ConnPeachFullBadge: "Đầy đủ tính năng",
+			s2ConnPeachIngestBadge: "Chỉ STRM",
+			s2ConnPeachEnableTitle: "Bật lưu thư viện Peach",
+			s2ConnPeachEnableSub: "Hiện nút lưu nhanh ở thanh trên để ghi tệp .strm qua WebDAV",
+			s2ConnTokenBound: "Đã liên kết token riêng",
+			s2ConnTokenMissing: "Chưa có token riêng",
+			s2PlaybackNetError: "Kiểm tra mạng bị chặn, sẽ tự thử lại khi tải lại trang",
+			markerShareBtn: "Chia sẻ",
+			markerShareBtnCount: "Chia sẻ ({n})",
+			markerShareModalTitle: "Chia sẻ Highlight ({n})",
+			markerShareModalDesc: "Đã tạo văn bản kèm liên kết nhập nhanh một chạm",
+			markerCopyDeepLinkBtn: "Sao chép liên kết (Khuyên dùng)",
+			markerCopyMarkdownBtn: "Sao chép tóm tắt Markdown",
+			markerDefaultClipComment: "Đoạn hay",
+			markerMdTitle: "### Highlight cho {code}",
+			markerMdCover: "Ảnh bìa",
+			markerMdSpeed: "> Tốc độ khuyên dùng: **{speed}x**",
+			markerMdImportLink: "Nhập và phát trong Miss Player",
+			markerMdFooter: "*Tạo bởi Miss Player*",
+			progressSkipPrefix: "Tránh: {label}",
+			uiPeachInLibraryBadge: "Đã có",
+			batchTestListCountLabel: "Danh sách mã ({n} mã, tự động lưu)",
+			batchTestListEmptyLabel: "Danh sách mã (mỗi dòng 1 mã, tự lưu)",
+			batchTestBadgeCount: "{n} mục",
+			batchTestClearSubBtn: "Xóa đệm phụ đề",
+			batchTestConfirmClear: "Xác nhận xóa?",
+			batchTestUploadedTag: "Đã tải",
+			batchTestFailedTag: "Lỗi({err})",
+			batchTestLineSummary: "[{idx}/{total}] {code} · {sqi} · {comments}bl · {up}",
+			batchTestSummaryDone: "{status}: {done}/{total} thành công, đã tải {up} lên {dir}",
+			batchTestDefaultErr: "Thử nghiệm thất bại",
+			hudSystemCopy: "Chia sẻ",
+			hudSelectAll: "Chọn hết",
+			webdavNeedServerUrl: "Chưa cấu hình URL máy chủ WebDAV",
+			syncCloudBackupMissing: "Không tìm thấy bản sao lưu đám mây để ghi đè",
+			authOpFailed: "Thao tác thất bại",
+			authLoginFailedWord: "Đăng nhập thất bại",
+			peachGwRunningMs: "Gateway ổn định! HLS sẵn sàng ({ms}ms)",
+			peachGwHealthy: "Gateway trực tuyến (Health OK); đã có phản hồi mẫu",
+			peachGwErrHttp: "Lỗi kết nối (HTTP {status}): Kiểm tra URL và Token",
+			peachGwHealthyNoSample: "Gateway trực tuyến nhưng mẫu chưa trả về: {msg}",
+			peachNetErrorMsg: "Lỗi kết nối mạng: {msg}",
+			peachOriginsEmpty: "Danh sách địa chỉ Peach trống",
+			peachTokenUnauthorized: "Token Peach không hợp lệ hoặc thiếu quyền (401/403)",
+			peachServerErrHttp: "Lỗi nội bộ máy chủ Peach (HTTP {status})",
+			peachAllUnreachable: "Không thể kết nối tới mọi kênh Peach",
+			peachAuthBlocked: "Xác thực Peach bị chặn (HTTP {status}): Vui lòng đăng nhập Peach Web trên trình duyệt",
+			peachSettingsErrHttp: "Lấy cài đặt Peach thất bại (HTTP {status})",
+			peachTokenIssueFail: "Cấp token tự động thất bại: {msg}",
+			peachConnectedFullUrl: "Đã kết nối (Đầy đủ tính năng: {url})",
+			peachOnlineTokenWarn: "Peach trực tuyến (STRM sẵn sàng, token chưa kích hoạt: {msg})",
+			peachOnlineStrmUrl: "Kết nối thành công! Peach trực tuyến (Chỉ STRM: {url})",
+			peachAdvisorTitle: "Thư viện Peach chưa gắn thư mục STRM ảo",
+			peachAdvisorDontShow: "Không nhắc lại",
+			peachAdvisorDesc: "Thư viện Peach chưa có đường dẫn video ảo. Hãy thêm đường dẫn ghi WebDAV {path} vào thư viện Peach để tự tải bìa và phát tức thì!",
+			peachAdvisorCopyGo: "Sao chép đường dẫn & Mở Thư viện",
+			peachAdvisorDismiss: "Để sau"
 		}
 	});
 	function __$1(id, lang = "") {
 		return I18n.translate(id, lang);
+	}
+	function _f(id, vars = {}, lang = "") {
+		let out = String(I18n.translate(id, lang) || "");
+		if (vars && typeof vars === "object") for (const [k, v] of Object.entries(vars)) out = out.split(`{${k}}`).join(String(v ?? ""));
+		return out;
 	}
 	function checkShouldDefaultMute(playerState = null, localAudibleTime = 0) {
 		const s = playerState?.settings;
@@ -3876,7 +6121,7 @@
 				const now = Date.now();
 				this.recordUnmutedTime();
 				this._localLastAudibleTime = now;
-				Toast$1(`已取消静音 (音量 ${Math.round((this.targetVideo.volume || 1) * 100)}%)`, "info");
+				Toast$1(_f("volumeUnmuted", { vol: Math.round((this.targetVideo.volume || 1) * 100) }), "info");
 			} else {
 				if (this.supportsVolumeControl) {
 					this.lastVolume = this.targetVideo.volume;
@@ -3886,7 +6131,7 @@
 				setValue("lastExplicitMuteTime", Date.now());
 				setValue("lastUnmutedTime", 0);
 				this._localLastAudibleTime = 0;
-				Toast$1("已静音", "info");
+				Toast$1(__$1("volumeMuted"), "info");
 			}
 			this.updateVolumeUI();
 		}
@@ -4622,14 +6867,14 @@
 		peachBtn.className = "tm-peach-ingest-button tm-control-button-base";
 		peachBtn.innerHTML = `
         ${ICON_PEACH}
-        <span class="tm-peach-badge is-hidden" title="已在库">
+        <span class="tm-peach-badge is-hidden" title="${__$1("uiPeachInLibraryBadge")}">
             <svg width="8" height="8" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="2 6 5 9 10 3"></polyline>
             </svg>
         </span>
     `;
-		peachBtn.title = "加入 Peach 馆藏 (STRM)";
-		peachBtn.setAttribute("aria-label", "加入 Peach 馆藏");
+		peachBtn.title = __$1("uiPeachAddTitle");
+		peachBtn.setAttribute("aria-label", __$1("uiPeachAddAria"));
 		return peachBtn;
 	}
 	function createSettingsButtonElement() {
@@ -4648,12 +6893,12 @@
 		sidebarPosBtn.className = "tm-sidebar-pos-button tm-control-button-base";
 		sidebarPosBtn.style.display = "none";
 		sidebarPosBtn.innerHTML = sidebarPosition === "right" ? LAYOUT_LEFT : LAYOUT_RIGHT;
-		sidebarPosBtn.title = sidebarPosition === "right" ? "切换侧边栏到左侧" : "切换侧边栏到右侧";
+		sidebarPosBtn.title = sidebarPosition === "right" ? __$1("uiSidebarLeft") : __$1("uiSidebarRight");
 		const sidebarToggleBtn = document.createElement("button");
 		sidebarToggleBtn.className = "tm-sidebar-toggle-button tm-control-button-base";
 		sidebarToggleBtn.style.display = "flex";
 		sidebarToggleBtn.innerHTML = isSidebarHidden ? COMMENTS_SHOW : COMMENTS_HIDE;
-		sidebarToggleBtn.title = isSidebarHidden ? "显示评论区" : "隐藏评论区";
+		sidebarToggleBtn.title = isSidebarHidden ? __$1("uiSidebarShow") : __$1("uiSidebarHide");
 		return {
 			sidebarPosBtn,
 			sidebarToggleBtn
@@ -4668,7 +6913,7 @@
 		const panel = document.createElement("div");
 		panel.className = "mp-s2-panel";
 		panel.setAttribute("role", "dialog");
-		panel.setAttribute("aria-label", "设置");
+		panel.setAttribute("aria-label", __$1("uiSettingsAria"));
 		return panel;
 	}
 	function createSpeedIndicatorElement(text = "3x") {
@@ -5644,7 +7889,7 @@
 	var SETTING_TIMESTAMPS_KEY = "mp_setting_timestamps";
 	var CURRENT_SCHEMA_VERSION = 2;
 	var MAX_TOMBSTONE_AGE = 2592e6;
-	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.126-beta.002";
+	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.126-beta.003";
 	function getOrCreateClientId() {
 		let storedId = getValue(CLIENT_ID_KEY, "");
 		if (storedId) return storedId;
@@ -6447,7 +8692,7 @@
 		}
 		static async executeSync(options) {
 			const { mode = "merge", config = this.getWebDavConfig(), playerState = null } = options;
-			if (!WebDavClient.hasValidEndpoint(config)) throw new Error("未配置 WebDAV 服务器地址");
+			if (!WebDavClient.hasValidEndpoint(config)) throw new Error(__$1("webdavNeedServerUrl"));
 			const clientId = getOrCreateClientId();
 			const localData = this.gatherLocalData(playerState);
 			if (mode === "upload") {
@@ -6455,19 +8700,19 @@
 				this.setLastSyncTime(localData.lastModified);
 				return {
 					success: true,
-					message: "本地配置已成功向上覆盖至云端！",
+					message: __$1("syncUploadedOk"),
 					data: localData
 				};
 			}
 			if (mode === "download") {
 				const remoteData = await WebDavClient.downloadBackup(config);
-				if (!remoteData) throw new Error("云端备份文件不存在，无法向下覆盖");
+				if (!remoteData) throw new Error(__$1("syncCloudBackupMissing"));
 				const migratedRemote = this.migrateBackupSchema(remoteData);
 				this.applyDataToLocal(migratedRemote, playerState);
 				this.setLastSyncTime(Date.now());
 				return {
 					success: true,
-					message: "已成功从云端拉取配置并覆盖本地！",
+					message: __$1("syncPulledOk"),
 					data: migratedRemote
 				};
 			}
@@ -6483,7 +8728,7 @@
 						this.setLastSyncTime(localData.lastModified);
 						return {
 							success: true,
-							message: "云端破损数据已自动通过本地健康基线修复！",
+							message: __$1("syncRepairedOk"),
 							data: localData
 						};
 					} catch (repairErr) {
@@ -6498,7 +8743,7 @@
 			this.setLastSyncTime(mergedData.lastModified);
 			return {
 				success: true,
-				message: "云端多端配置智能合并同步完成！",
+				message: __$1("syncMergedOk"),
 				data: mergedData
 			};
 		}
@@ -6847,7 +9092,7 @@
 			let base = customBase || config.gatewayBase || config.remoteScraper || "";
 			if (!base) return {
 				ok: false,
-				error: "未配置流网关地址"
+				error: __$1("peachErrNoGateway")
 			};
 			base = base.replace(/\/api\/resolve\/?.*$/, "").replace(/\/+$/, "");
 			const token = customToken || config.gatewayToken || "dev";
@@ -6865,25 +9110,25 @@
 				if (pRes.status >= 200 && pRes.status < 400 && pRes.html && pRes.html.includes("#EXTM3U")) return {
 					ok: true,
 					elapsed,
-					message: `流网关运行正常！HLS 清单就绪 (耗时: ${elapsed}ms)`
+					message: _f("peachGwRunningMs", { ms: elapsed })
 				};
 				if (healthOk) return {
 					ok: true,
 					elapsed,
-					message: `网关服务在线 (Health OK)，测试样本已响应`
+					message: __$1("peachGwHealthy")
 				};
 				return {
 					ok: false,
-					error: `连接异常 (HTTP ${pRes.status}): 请检查地址与 Token`
+					error: _f("peachGwErrHttp", { status: pRes.status })
 				};
 			} catch (err) {
 				if (healthOk) return {
 					ok: true,
-					message: `网关服务在线，但测试样本暂未返回清单: ${err.message}`
+					message: _f("peachGwHealthyNoSample", { msg: err.message })
 				};
 				return {
 					ok: false,
-					error: `网络连接失败: ${err.message}`
+					error: _f("peachNetErrorMsg", { msg: err.message })
 				};
 			}
 		}
@@ -6899,7 +9144,7 @@
 		static async request(path, options = {}) {
 			const config = this.getConfig();
 			const candidateOrigins = Array.from(new Set([config.base, ...config.origins])).filter(Boolean);
-			if (candidateOrigins.length === 0) throw new Error("Peach 候选地址池为空");
+			if (candidateOrigins.length === 0) throw new Error(__$1("peachOriginsEmpty"));
 			const relativePath = path.startsWith("/") ? path : "/" + path;
 			let lastError = null;
 			for (let i = 0; i < candidateOrigins.length; i++) {
@@ -6921,8 +9166,8 @@
 						body: options.body,
 						timeout: options.timeout || (i === 0 ? 6e3 : 4e3)
 					});
-					if (res.status === 401 || res.status === 403) throw new Error("Peach 专用令牌无效或权限不足 (401/403)");
-					if (res.status >= 500) throw new Error(`Peach 服务端内部异常 (HTTP ${res.status})`);
+					if (res.status === 401 || res.status === 403) throw new Error(__$1("peachTokenUnauthorized"));
+					if (res.status >= 500) throw new Error(_f("peachServerErrHttp", { status: res.status }));
 					if (origin !== config.base) {
 						console.log(`[PeachService] 网络已自动平滑自愈，切换首选地址: ${origin}`);
 						this.setActiveBase(origin);
@@ -6941,7 +9186,7 @@
 					console.warn(`[PeachService] 请求地址 [${origin}] 失败，尝试备用候选...`, err.message);
 				}
 			}
-			throw lastError || new Error("所有 Peach 候选通道均不可达");
+			throw lastError || new Error(__$1("peachAllUnreachable"));
 		}
 		static hasDedicatedToken() {
 			const config = this.getConfig();
@@ -6952,7 +9197,7 @@
 			if (!targetOrigin) return {
 				ok: false,
 				status: "error",
-				message: "未指定有效的 Peach 服务端地址"
+				message: __$1("peachErrNoUrl")
 			};
 			const configUrl = `${targetOrigin}/api/configuration/jav-browser`;
 			try {
@@ -6967,12 +9212,12 @@
 				if (getRes.status === 401 || getRes.status === 403) return {
 					ok: false,
 					status: "error",
-					message: `Peach 鉴权受阻 (HTTP ${getRes.status}): 请在当前浏览器中登录 Peach Web`
+					message: _f("peachAuthBlocked", { status: getRes.status })
 				};
 				if (getRes.status < 200 || getRes.status >= 300) return {
 					ok: false,
 					status: "error",
-					message: `获取 Peach 设置失败 (HTTP ${getRes.status})`
+					message: _f("peachSettingsErrHttp", { status: getRes.status })
 				};
 				let initialData = {};
 				try {
@@ -6981,7 +9226,7 @@
 					return {
 						ok: false,
 						status: "error",
-						message: "Peach 返回设置数据格式异常"
+						message: __$1("peachErrBadResponse")
 					};
 				}
 				const providers = Array.isArray(initialData.providers) ? initialData.providers : [];
@@ -6994,7 +9239,7 @@
 					return {
 						ok: false,
 						status: "strm_only",
-						message: "Peach 媒体库未配置网盘账号，STRM 虚拟入库已就绪（配置网盘后可自动启用在库感知）"
+						message: __$1("peachNoCloudReady")
 					};
 				}
 				const action = initialData.enabled ? "rotate" : "enable";
@@ -7024,7 +9269,7 @@
 							status: "full",
 							token: postData.token,
 							provider: readyProvider,
-							message: "Peach 专用令牌自动签发成功！全功能已就绪"
+							message: __$1("peachTokenIssuedReady")
 						};
 					}
 				} catch (_) {}
@@ -7035,13 +9280,13 @@
 				return {
 					ok: false,
 					status: "strm_only",
-					message: "已连接 Peach 服务端（STRM 虚拟入库就绪，专用令牌暂未签发）"
+					message: __$1("peachConnectedNoToken")
 				};
 			} catch (err) {
 				return {
 					ok: false,
 					status: "error",
-					message: `自动签发请求失败: ${err.message}`
+					message: _f("peachTokenIssueFail", { msg: err.message })
 				};
 			}
 		}
@@ -7051,7 +9296,7 @@
 			if (candidateOrigins.length === 0) return {
 				ok: false,
 				status: "error",
-				message: "请先填写 Peach 服务端地址"
+				message: __$1("peachNeedAddress")
 			};
 			let healthOk = false;
 			let activeUrl = "";
@@ -7067,28 +9312,28 @@
 			if (!healthOk) return {
 				ok: false,
 				status: "error",
-				message: "无法连接到 Peach 服务端，请检查 IP、端口或网络连通性"
+				message: __$1("peachUnreachable")
 			};
 			if (config.token) try {
 				const data = await this.request("/api/jav-browser?code=TEST-001", { timeout: 5e3 });
 				if (data && (data.ok === true || typeof data.state === "string" || data.detail)) return {
 					ok: true,
 					status: "full",
-					message: `连接成功 (全功能就绪: ${activeUrl})`,
+					message: _f("peachConnectedFullUrl", { url: activeUrl }),
 					activeUrl
 				};
 			} catch (err) {
 				return {
 					ok: true,
 					status: "strm_only",
-					message: `Peach 服务端在线 (STRM 就绪，专用令牌未生效: ${err.message})`,
+					message: _f("peachOnlineTokenWarn", { msg: err.message }),
 					activeUrl
 				};
 			}
 			return {
 				ok: true,
 				status: "strm_only",
-				message: `连接成功！Peach 服务端在线就绪 (仅 STRM 模式: ${activeUrl})`,
+				message: _f("peachOnlineStrmUrl", { url: activeUrl }),
 				activeUrl
 			};
 		}
@@ -7302,11 +9547,11 @@
 				console.log("[PeachWebBridge] 正在为 Miss Player 自动协商/签发专用令牌...");
 				const result = await PeachService.acquireDedicatedToken(currentOrigin);
 				if (result.ok && result.status === "full") {
-					Toast$1("🎉 Miss Player 已通过同源会话自动签发专用令牌！", 3500, "success");
+					Toast$1(__$1("peachBridgeIssued"), 3500, "success");
 					return;
 				}
 				if (result.status === "strm_only") {
-					if (!config.enabled || !config.base) Toast$1("🍑 已连接 Peach 服务端（STRM 虚拟入库就绪）", 3e3, "success");
+					if (!config.enabled || !config.base) Toast$1(__$1("peachBridgeConnected"), 3e3, "success");
 				}
 			} catch (err) {
 				console.warn("[PeachWebBridge] 专用令牌自动签发轻量异常:", err.message);
@@ -7325,7 +9570,7 @@
 									token: parsed.token,
 									enabled: true
 								});
-								Toast$1("🎉 已自动捕获并同步 Peach 专用令牌！", 2500, "success");
+								Toast$1(__$1("peachBridgeSynced"), 2500, "success");
 							}
 						}
 					} catch (_) {}
@@ -7346,7 +9591,7 @@
 										token: val,
 										enabled: true
 									});
-									Toast$1("🎉 已自动同步当前生成的 Peach 专用令牌！", 2500, "success");
+									Toast$1(__$1("peachBridgeSynced"), 2500, "success");
 								}
 								break;
 							}
@@ -7406,15 +9651,15 @@
 			card.className = "tm-peach-advisor-card";
 			card.innerHTML = `
             <div class="tm-peach-advisor-header">
-                <div class="tm-peach-advisor-title">🍑 Peach 媒体库未绑定虚拟 STRM 目录</div>
-                <button type="button" class="tm-peach-advisor-close" title="不再提示">×</button>
+                <div class="tm-peach-advisor-title">${__$1("peachAdvisorTitle")}</div>
+                <button type="button" class="tm-peach-advisor-close" title="${__$1("peachAdvisorDontShow")}">×</button>
             </div>
             <div class="tm-peach-advisor-desc">
-                检测到 Peach 媒体库尚未包含虚拟视频目录。建议将 WebDAV 写入路径 <span class="tm-peach-advisor-path">${strmDir}</span> 登记到 Peach 媒体库，即可在入库时享受自动封面刮削与秒级点播！
+                ${_f("peachAdvisorDesc", { path: `<span class="tm-peach-advisor-path">${strmDir}</span>` })}
             </div>
             <div class="tm-peach-advisor-actions">
-                <button type="button" class="tm-peach-advisor-btn-primary">复制路径并前往媒体库</button>
-                <button type="button" class="tm-peach-advisor-btn-dismiss">暂不提醒</button>
+                <button type="button" class="tm-peach-advisor-btn-primary">${__$1("peachAdvisorCopyGo")}</button>
+                <button type="button" class="tm-peach-advisor-btn-dismiss">${__$1("peachAdvisorDismiss")}</button>
             </div>
         `;
 			const closeBtn = card.querySelector(".tm-peach-advisor-close");
@@ -7437,7 +9682,7 @@
 				} catch (_) {
 					navigator.clipboard.writeText(strmDir);
 				}
-				Toast$1(`已复制路径 [${strmDir}]，正在打开媒体库设置...`, 2500, "success");
+				Toast$1(_f("peachBridgeCopiedPath", { dir: strmDir }), 2500, "success");
 				setTimeout(() => {
 					window.location.href = `${window.location.origin}/settings/library`;
 				}, 600);
@@ -7749,12 +9994,12 @@
 						this.playerCore.userPauseIntent = false;
 						if (playbackCtrl) playbackCtrl._userPauseIntent = false;
 						this.playerCore.targetVideo.play().catch(() => {});
-						Toast$1("继续播放", 1e3, "info");
+						Toast$1(__$1("playbackResumed"), 1e3, "info");
 					} else {
 						this.playerCore.userPauseIntent = true;
 						if (playbackCtrl) playbackCtrl._userPauseIntent = true;
 						this.playerCore.targetVideo.pause();
-						Toast$1("视频已暂停", 1e3, "info");
+						Toast$1(__$1("playbackPaused"), 1e3, "info");
 						if (this.controlManager) this.controlManager.showPauseIndicator();
 					}
 					if (this.controlManager) this.controlManager.updatePlayPauseButton();
@@ -7796,20 +10041,20 @@
 					this.peachIngestBtn.classList.add("is-ingested");
 					if (badge) badge.classList.remove("is-hidden");
 					if (avcode) {
-						this.peachIngestBtn.title = `Peach 媒体库中心 (${avcode})`;
-						Toast$1(`当前处于 Peach 媒体中心 (影片 ${avcode} 已在库)`, 1500, "info");
+						this.peachIngestBtn.title = _f("uiPeachHubTitle", { code: avcode });
+						Toast$1(_f("uiPeachInHubCurrent", { code: avcode }), 1500, "info");
 						try {
 							await PeachService.triggerScan();
 						} catch (_) {}
-					} else Toast$1("当前处于自托管 Peach 媒体库中心", 1500, "info");
+					} else Toast$1(__$1("uiPeachHubMode"), 1500, "info");
 					return;
 				}
 				if (!avcode) {
-					Toast$1("未能识别当前影片番号，无法执行入库", 1500, "error");
+					Toast$1(__$1("uiPeachNoCode"), 1500, "error");
 					return;
 				}
 				if (this.peachIngestBtn.classList.contains("is-ingested")) {
-					Toast$1(`影片 ${avcode} 已在库 (WebDAV .strm 就绪)`, 1500, "success");
+					Toast$1(_f("uiPeachWebdavReady", { code: avcode }), 1500, "success");
 					return;
 				}
 				this.peachIngestBtn.classList.add("is-busy");
@@ -7823,12 +10068,12 @@
 						this.peachIngestBtn.classList.remove("is-busy");
 						this.peachIngestBtn.classList.add("is-ingested");
 						if (badge) badge.classList.remove("is-hidden");
-						this.peachIngestBtn.title = `已入库 Peach: ${res.path}`;
+						this.peachIngestBtn.title = _f("uiPeachInscribedTitle", { path: res.path });
 						Toast$1(res.message, 1800, "success");
 					}
 				} catch (err) {
 					this.peachIngestBtn.classList.remove("is-busy");
-					Toast$1(err.message || "入库失败，请在设置中检查配置", 2500, "error");
+					Toast$1(err.message || __$1("uiPeachIngestFailed"), 2500, "error");
 				}
 			});
 			const avcode = this.playerCore?.getVideoCode?.() || this.controlManager?.commentPanel?.videoCode || getVideoCodeFromUrl(this.targetVideo) || "";
@@ -7856,7 +10101,7 @@
 			if (typeof PeachWebBridge !== "undefined" && PeachWebBridge.isPeachInstance()) {
 				this.peachIngestBtn.classList.add("is-ingested");
 				if (badge) badge.classList.remove("is-hidden");
-				this.peachIngestBtn.title = `Peach 媒体库中心 (${avcode})`;
+				this.peachIngestBtn.title = _f("uiPeachHubTitle", { code: avcode });
 				return;
 			}
 			try {
@@ -7867,7 +10112,7 @@
 					if (await WebDavClient.checkFileExists(webDavConfig, targetFilePath, 3500)) {
 						this.peachIngestBtn.classList.add("is-ingested");
 						if (badge) badge.classList.remove("is-hidden");
-						this.peachIngestBtn.title = `已在 WebDAV 馆藏 (${avcode}.strm)`;
+						this.peachIngestBtn.title = _f("uiPeachInWebdavTitle", { code: avcode });
 						return;
 					}
 				}
@@ -7993,14 +10238,14 @@
 		updateSidebarToggleButtonIcon() {
 			if (!this.sidebarToggleBtn) return;
 			this.sidebarToggleBtn.innerHTML = this.isSidebarHidden ? COMMENTS_SHOW : COMMENTS_HIDE;
-			this.sidebarToggleBtn.title = this.isSidebarHidden ? "显示评论区" : "隐藏评论区";
+			this.sidebarToggleBtn.title = this.isSidebarHidden ? __$1("uiSidebarShow") : __$1("uiSidebarHide");
 		}
 		toggleSidebarPosition() {
 			this.sidebarPosition = this.sidebarPosition === "right" ? "left" : "right";
 			if (this.sidebarPosition === "left") this.playerContainer.classList.add("tm-sidebar-left");
 			else this.playerContainer.classList.remove("tm-sidebar-left");
 			this.updateSidebarPosButtonIcon();
-			this.sidebarPosBtn.title = this.sidebarPosition === "right" ? "切换侧边栏到左侧" : "切换侧边栏到右侧";
+			this.sidebarPosBtn.title = this.sidebarPosition === "right" ? __$1("uiSidebarLeft") : __$1("uiSidebarRight");
 			const state = this.playerCore.options.playerState;
 			if (state) state.updateSetting("sidebarPosition", this.sidebarPosition);
 			const dragManager = this.dragManager;
@@ -9242,6 +11487,7 @@
 		{
 			id: "agnes-cn",
 			label: "Agnes 中国站",
+			labelKey: "llmPresetAgnesCn",
 			baseUrl: "https://api.agnes-ai.cn/v1",
 			basePlaceholder: "https://api.agnes-ai.cn/v1",
 			modelPlaceholder: "agnes-3.0-flash",
@@ -9250,6 +11496,7 @@
 		{
 			id: "agnes-global",
 			label: "Agnes 国际站",
+			labelKey: "llmPresetAgnesIntl",
 			baseUrl: "https://apihub.agnes-ai.com/v1",
 			basePlaceholder: "https://apihub.agnes-ai.com/v1",
 			modelPlaceholder: "agnes-3.0-flash",
@@ -9266,12 +11513,16 @@
 		{
 			id: "openai-compat",
 			label: "OpenAI 兼容",
+			labelKey: "llmPresetOpenAi",
 			baseUrl: "",
 			basePlaceholder: "https://api.openai.com/v1",
 			modelPlaceholder: "gpt-4o-mini",
 			consoleUrl: ""
 		}
 	];
+	function getAiProviderLabel(preset) {
+		return preset?.labelKey && __$1(preset.labelKey) || preset?.label || "";
+	}
 	function detectProviderPresetId(baseUrl) {
 		const clean = String(baseUrl || "").toLowerCase();
 		if (clean.includes("agnes-ai.cn")) return "agnes-cn";
@@ -9849,7 +12100,7 @@
 			const cfg = this._resolveTargetConfig(overrideConfig);
 			if (!cfg.baseUrl) return {
 				ok: false,
-				message: "请填写有效的接口地址",
+				message: __$1("llmNeedBaseUrl"),
 				models: []
 			};
 			const endpoint = this.resolveModelsEndpoint(cfg.baseUrl);
@@ -9871,7 +12122,7 @@
 					const list = Array.isArray(parsed?.data) ? parsed.data : Array.isArray(parsed?.models) ? parsed.models : null;
 					if (list) return {
 						ok: true,
-						message: "接口连通正常",
+						message: __$1("llmModelsConnected"),
 						models: list.map((x) => typeof x === "string" ? x : x?.id || x?.name || "").filter(Boolean)
 					};
 					return {
@@ -9889,24 +12140,24 @@
 				};
 				return {
 					ok: false,
-					message: this.redactSecrets(`服务端响应异常 (HTTP ${res.status})`),
+					message: this.redactSecrets(`${__$1("llmConnectFailed")} (HTTP ${res.status})`),
 					models: []
 				};
 			} catch (_) {
 				return {
 					ok: false,
-					message: "无法连接服务端",
+					message: __$1("llmConnectFailed"),
 					models: []
 				};
 			}
 			return sawAuthFail ? {
 				ok: false,
-				message: "密钥鉴权失败",
+				message: __$1("llmAuthFailed"),
 				models: [],
 				authFailed: true
 			} : {
 				ok: false,
-				message: "无法连接服务端",
+				message: __$1("llmConnectFailed"),
 				models: []
 			};
 		}
@@ -9914,12 +12165,12 @@
 			const cfg = this._resolveTargetConfig(overrideConfig);
 			if (!cfg.baseUrl) return {
 				ok: false,
-				message: "请填写有效的接口地址",
+				message: __$1("llmNeedBaseUrl"),
 				models: []
 			};
 			if (!cfg.model) return {
 				ok: false,
-				message: "请先填写模型名称",
+				message: __$1("llmNeedModel"),
 				models: []
 			};
 			const modelsRes = await this.fetchModels(cfg);
@@ -9930,7 +12181,7 @@
 			};
 			if (!modelsRes.unsupported) return {
 				ok: false,
-				message: modelsRes.message || "无法连接服务端",
+				message: modelsRes.message || __$1("llmConnectFailed"),
 				models: []
 			};
 			const endpoint = this.resolveChatEndpoint(cfg.baseUrl);
@@ -9963,26 +12214,26 @@
 						const parsed = JSON.parse(res.html || "{}");
 						if (Array.isArray(parsed?.choices)) return {
 							ok: true,
-							message: "对话接口连通正常",
+							message: __$1("llmChatConnected"),
 							models: []
 						};
 					}
 					return {
 						ok: false,
-						message: this.redactSecrets(`对话接口异常 (HTTP ${res.status})`),
+						message: this.redactSecrets(`${__$1("llmConnectFailed")} (HTTP ${res.status})`),
 						models: []
 					};
 				} catch (_) {
 					return {
 						ok: false,
-						message: "无法连接服务端",
+						message: __$1("llmConnectFailed"),
 						models: []
 					};
 				}
 			}
 			return {
 				ok: false,
-				message: sawAuthFail ? "密钥鉴权失败" : "无法连接服务端",
+				message: sawAuthFail ? __$1("llmAuthFailed") : __$1("llmConnectFailed"),
 				models: []
 			};
 		}
@@ -12983,23 +15234,23 @@
 	function resolveGradeAndLabel(sqi, cueCount, reasons) {
 		if (reasons.includes("corrupted_or_empty") || sqi < 30) return {
 			grade: "broken",
-			label: reasons.includes("truncated") ? "残缺" : "异常"
+			label: reasons.includes("truncated") ? __$1("subtitleQualityLowTruncated") : __$1("subtitleQualityBad")
 		};
 		if ((reasons.includes("truncated") || reasons.includes("low_coverage")) && sqi < 55) return {
 			grade: "low",
-			label: "残缺"
+			label: __$1("subtitleQualityLowTruncated")
 		};
 		if (sqi < 55) return {
 			grade: "low",
-			label: reasons.includes("sanitized_mt") ? "机翻" : "异常"
+			label: reasons.includes("sanitized_mt") ? __$1("subtitleQualityMt") : __$1("subtitleQualityBad")
 		};
 		if (sqi < 75) return {
 			grade: "medium",
-			label: reasons.includes("sanitized_mt") ? "机翻" : ""
+			label: reasons.includes("sanitized_mt") ? __$1("subtitleQualityMt") : ""
 		};
 		return {
 			grade: "high",
-			label: cueCount >= 40 ? "优质" : ""
+			label: cueCount >= 40 ? __$1("subtitleQualityHigh") : ""
 		};
 	}
 	function scoreSubtitleQuality(cues, { videoDurationSec = 0, langInfo = null } = {}) {
@@ -13007,7 +15258,7 @@
 		if (!Array.isArray(cues) || cueCount === 0 || langInfo?.isCorrupted || langInfo?.trackLayout === "corrupted" || hasHeavyMojibake(cues)) return {
 			sqi: 5,
 			grade: "broken",
-			label: "异常",
+			label: __$1("subtitleQualityBad"),
 			reasons: ["corrupted_or_empty"],
 			metrics: {
 				cueCount,
@@ -15904,7 +18155,7 @@
 		if (!built) return {
 			ok: false,
 			refused: false,
-			error: "暂无可用于提炼的评论内容"
+			error: __$1("aiErrNoComments")
 		};
 		const { digest, metaText, contentHash, envSig } = built;
 		const durationNum = Math.max(0, Number(videoDuration) || 0);
@@ -15992,7 +18243,7 @@
 				return {
 					ok: false,
 					refused: false,
-					error: "模型返回格式不符合简报要求"
+					error: __$1("aiErrBadBriefFormat")
 				};
 			}
 			const commentTsList = Array.isArray(built.commentTsList) ? built.commentTsList : [];
@@ -16011,9 +18262,9 @@
 			}).filter(Boolean).sort((a, b) => a.seconds - b.seconds).slice(0, 10);
 			const generatedAt = Date.now();
 			const brief = {
-				highlights: sanitizeAiCopyTone(parsed.highlights || "") || "暂无明显看点",
-				warnings: sanitizeAiCopyTone(parsed.warnings || "") || "暂无明显雷点",
-				consensus: sanitizeAiCopyTone(parsed.consensus || "") || "暂无明显口碑共识",
+				highlights: sanitizeAiCopyTone(parsed.highlights || "") || __$1("aiFallbackNoHighlights"),
+				warnings: sanitizeAiCopyTone(parsed.warnings || "") || __$1("aiFallbackNoWarnings"),
+				consensus: sanitizeAiCopyTone(parsed.consensus || "") || __$1("aiFallbackNoConsensus"),
 				timestamps,
 				basis: {
 					hasMetadata: Boolean(metaText),
@@ -16057,7 +18308,7 @@
 			};
 		} catch (err) {
 			const isRefused = Boolean(err?.refused || err?.message === "LLM_REFUSED");
-			const safeErr = isRefused ? "模型安全策略拒绝解析" : LlmService.redactSecrets(err?.message || "评论简报生成失败");
+			const safeErr = isRefused ? __$1("aiErrRefused") : LlmService.redactSecrets(err?.message || __$1("aiErrBriefFailed"));
 			AiDebugLogger.recordAiExecution(avcode, {
 				taskType: "comment_brief",
 				promptVersion: AI_PROMPT_VERSION,
@@ -16149,7 +18400,7 @@
 				return {
 					ok: false,
 					refused: false,
-					error: "模型返回格式不符合打标要求",
+					error: __$1("aiErrBadTagFormat"),
 					tags: [],
 					comment: ""
 				};
@@ -16194,7 +18445,7 @@
 			};
 		} catch (err) {
 			const isRefused = Boolean(err?.refused || err?.message === "LLM_REFUSED");
-			const safeErr = isRefused ? "模型安全策略拒绝解析" : LlmService.redactSecrets(err?.message || "自动打标失败");
+			const safeErr = isRefused ? __$1("aiErrRefused") : LlmService.redactSecrets(err?.message || __$1("aiErrAutoTagFailed"));
 			AiDebugLogger.recordAiExecution(avcode, {
 				taskType: "auto_tag",
 				promptVersion: AI_PROMPT_VERSION,
@@ -16365,7 +18616,7 @@
 			videoDuration: dur
 		});
 		if (!ctxValue.worthHighlightGraph) {
-			const skipReason = ctxValue.cueCount > 0 && !ctxValue.isSubTrustworthy ? `字幕未通过质检 (SQI ${ctxValue.subSqi}) 且暂无时间点评论，已跳过时间轴定位以避免幻觉` : "暂无高可信字幕或带时间点评论，已跳过时间轴定位";
+			const skipReason = ctxValue.cueCount > 0 && !ctxValue.isSubTrustworthy ? _f("aiErrBadSubLowSignal", { sqi: ctxValue.subSqi }) : __$1("aiErrLowSignal");
 			AiDebugLogger.recordAiExecution(safeCode, {
 				taskType: "highlight_graph",
 				promptVersion: AI_PROMPT_VERSION,
@@ -16408,7 +18659,7 @@
 			ok: false,
 			skipped: true,
 			refused: false,
-			error: "暂无可用于导览分析的评论或字幕数据"
+			error: __$1("aiErrNoFusionData")
 		};
 		const inputContext = {
 			hasMetadata: Boolean(built.metaText),
@@ -16542,7 +18793,7 @@
 				return {
 					ok: false,
 					refused: false,
-					error: "模型返回的高能图谱格式异常"
+					error: __$1("aiErrBadGraphFormat")
 				};
 			}
 			const clampSec = (val) => {
@@ -16591,7 +18842,7 @@
 				let endSeconds = null;
 				if (fromEndSubLine !== null && fromEndSubLine > sec + 3 && fromEndSubLine - sec <= 1800) endSeconds = fromEndSubLine;
 				else if (matchedCommentInterval) endSeconds = endSecRaw;
-				const tag = normalizeInlineText(item?.tag || "").replace(/\*\*/g, "").slice(0, 6).replace(/[/|、]+$/, "") || "高能";
+				const tag = normalizeInlineText(item?.tag || "").replace(/\*\*/g, "").slice(0, 6).replace(/[/|、]+$/, "") || __$1("aiFallbackHighlightTag");
 				let reason = sanitizeAiCopyTone(trimSentence(item?.reason || "", 42));
 				if (/(?:舔阴|舔陰|舔穴|阴户|小穴|阴蒂|陰戶|陰蒂)/.test(tag + reason) && /(?:男方|男生|男性|男子)(?:的)?(?:阴部|阴户|小穴|阴蒂|私处|下体)/.test(reason)) {
 					const toMale = {
@@ -16735,18 +18986,18 @@
 					if (Number.isFinite(total)) mentionedSec.push(total);
 					return _;
 				});
-				if (mentionedSec.some((t) => droppedActionSkipZones.some((dz) => t >= dz.seconds - 30 && t <= dz.endSeconds + 30))) normalizedWarnings = skipZones.length > 0 ? `${skipZones.map((z) => `${formatMmSs(z.seconds)}-${formatMmSs(z.endSeconds)} ${z.reason}`).join("；")}` : "暂无明显雷点";
+				if (mentionedSec.some((t) => droppedActionSkipZones.some((dz) => t >= dz.seconds - 30 && t <= dz.endSeconds + 30))) normalizedWarnings = skipZones.length > 0 ? `${skipZones.map((z) => `${formatMmSs(z.seconds)}-${formatMmSs(z.endSeconds)} ${z.reason}`).join("；")}` : __$1("aiFallbackNoWarnings");
 			}
 			const rawConsensus = sanitizeAiCopyTone(rawBrief.consensus || "");
-			const consensus = built.topComments.length === 0 && (!rawConsensus || /^(?:无|暂无)$/i.test(rawConsensus) || /纯口交无插入前情|肛交\/双穴/.test(rawConsensus)) ? aiLang.noCommentConsensus : rawConsensus || "可配合进度条推荐节点快速跳转";
+			const consensus = built.topComments.length === 0 && (!rawConsensus || /^(?:无|暂无)$/i.test(rawConsensus) || /纯口交无插入前情|肛交\/双穴/.test(rawConsensus)) ? aiLang.noCommentConsensus : rawConsensus || __$1("aiFallbackFollowProgress");
 			const generatedAt = Date.now();
 			const graph = {
 				highlights,
 				skipZones,
 				commentInsights,
 				brief: {
-					highlights: sanitizeAiCopyTone(humanizeRawSecondsInBrief(rawBrief.highlights || "")) || "已汇总可用评论与字幕参考要点",
-					warnings: normalizedWarnings || "暂无明显雷点",
+					highlights: sanitizeAiCopyTone(humanizeRawSecondsInBrief(rawBrief.highlights || "")) || __$1("aiFallbackHighlightSummary"),
+					warnings: normalizedWarnings || __$1("aiFallbackNoWarnings"),
 					consensus,
 					timestamps: highlights.map((h) => ({
 						seconds: h.seconds,
@@ -16801,7 +19052,7 @@
 			};
 		} catch (err) {
 			const isRefused = Boolean(err?.refused || err?.message === "LLM_REFUSED");
-			const safeErr = isRefused ? "模型安全策略拒绝解析" : LlmService.redactSecrets(err?.message || "高能融合分析失败");
+			const safeErr = isRefused ? __$1("aiErrRefused") : LlmService.redactSecrets(err?.message || __$1("aiErrBriefFailed"));
 			AiDebugLogger.recordAiExecution(safeCode, {
 				taskType: "highlight_graph",
 				promptVersion: AI_PROMPT_VERSION,
@@ -16999,7 +19250,7 @@
 				const rawTier = String(row?.tier || "").trim().toLowerCase();
 				let tier = rawTier === "high" || rawTier === "medium" || rawTier === "low" ? rawTier : rawScore >= 80 ? "high" : rawScore < 55 ? "low" : "medium";
 				if (isMismatch) tier = "low";
-				const reason = sanitizeAiCopyTone(trimSentence(row?.reason || "", 24)) || (tier === "high" ? "译文自然流畅" : isMismatch ? "内容疑与本片不符" : "可用字幕");
+				const reason = sanitizeAiCopyTone(trimSentence(row?.reason || "", 24)) || (tier === "high" ? __$1("subtitleAiHighReasonDefault") : isMismatch ? __$1("subtitleAiMismatchReasonDefault") : __$1("subtitleAiOkReasonDefault"));
 				const aiQuality = {
 					verified: true,
 					tier,
@@ -17007,7 +19258,7 @@
 					isNatural: Boolean(row?.isNatural ?? tier === "high"),
 					isMismatch,
 					mismatchEvidence: isMismatch ? mismatchEvidence : "",
-					label: tier === "high" ? highLabel : isMismatch ? mismatchLabel : tier === "low" ? "AI偏弱" : "AI可用",
+					label: tier === "high" ? highLabel : isMismatch ? mismatchLabel : tier === "low" ? __$1("subtitleAiWeakBadge") || "AI偏弱" : __$1("subtitleAiOkBadge") || "AI可用",
 					reason,
 					model: res?.model || LlmService.getConfig().model || "",
 					evaluatedAt: now
@@ -17155,14 +19406,14 @@
 				};
 				const timeoutId = setTimeout(() => {
 					cleanUp();
-					Toast$1(`影子通道 [${siteKey}] 操作超时，请检查该站点的标签页是否开启`, 3e3, "error");
+					Toast$1(_f("authBridgeTimeout", { site: siteKey }), 3e3, "error");
 					resolve(false);
 				}, timeout);
 				const handleResponse = (res) => {
 					cleanUp();
 					if (res.status === "SUCCESS") resolve(res.result !== void 0 ? res.result : true);
 					else {
-						Toast$1(`通过影子页提交失败: ${res.error || "执行失败"}`, 3e3, "error");
+						Toast$1(_f("authBridgeSubmitFailed", { msg: res.error || __$1("authOpFailed") }), 3e3, "error");
 						resolve(false);
 					}
 				};
@@ -17537,12 +19788,13 @@
 		}
 	};
 	init_domains();
-	function formatErrorMessage(errors, defaultMsg = "操作失败") {
-		if (!errors) return defaultMsg;
+	function formatErrorMessage(errors, defaultMsg = "") {
+		const fallback = defaultMsg || __$1("authOpFailed");
+		if (!errors) return fallback;
 		if (typeof errors === "string") return errors;
 		if (Array.isArray(errors)) {
-			if (errors.length === 0) return defaultMsg;
-			return formatErrorMessage(errors[0], defaultMsg);
+			if (errors.length === 0) return fallback;
+			return formatErrorMessage(errors[0], fallback);
 		}
 		if (typeof errors === "object") {
 			if (errors instanceof Error) return errors.message;
@@ -17630,7 +19882,7 @@
 			}
 			const activeDomain = this.getActiveDomain(domain);
 			if (!username || !password) {
-				if (!silent) Toast$1("用户名和密码不能为空", 2e3, "error");
+				if (!silent) Toast$1(__$1("authJableEmptyCreds"), 2e3, "error");
 				return false;
 			}
 			try {
@@ -17657,19 +19909,19 @@
 				console.log("[JableLoginProvider] 登录响应结果:", result);
 				if (result.status === "success" || result.html && !result.html.includes("error-field")) {
 					this.cacheLoginStatus(true);
-					if (!silent) Toast$1("Jable.tv 登录成功", 2e3, "success");
+					if (!silent) Toast$1(__$1("authJableLoginOk"), 2e3, "success");
 					return true;
 				} else if (result.errors) {
-					const errMsg = formatErrorMessage(result.errors, "登录失败");
-					if (!silent) Toast$1(`登录失败: ${errMsg}`, 3e3, "error");
+					const errMsg = formatErrorMessage(result.errors, __$1("authLoginFailedWord"));
+					if (!silent) Toast$1(_f("authJableLoginFailErr", { msg: errMsg }), 3e3, "error");
 					return false;
 				} else {
-					if (!silent) Toast$1("登录失败，请检查账号和密码", 3e3, "error");
+					if (!silent) Toast$1(__$1("authJableLoginBadCreds"), 3e3, "error");
 					return false;
 				}
 			} catch (error) {
 				console.error("[JableLoginProvider] 登录发生异常:", error);
-				if (!silent) Toast$1(`登录出错: ${error.message}`, 2e3, "error");
+				if (!silent) Toast$1(_f("authJableLoginError", { msg: error.message }), 2e3, "error");
 				return false;
 			}
 		}
@@ -17699,11 +19951,11 @@
 		}
 		async publishComment(commentText, { videoCode, videoId, commentForm, targetUrl, domain }) {
 			if (!commentText) {
-				Toast$1("评论内容不能为空", 2e3, "warning");
+				Toast$1(__$1("authCommentEmpty"), 2e3, "warning");
 				return false;
 			}
 			if (commentText.length < 3) {
-				Toast$1("评论内容太少，至少输入3个字", 2e3, "warning");
+				Toast$1(__$1("authCommentTooShort"), 2e3, "warning");
 				return false;
 			}
 			if (!this.isSupportedSite()) {
@@ -17759,10 +20011,10 @@
 						const json = JSON.parse(resHtml);
 						console.log("[JableLoginProvider] 评论发表接口 JSON 响应:", json);
 						if (json.status === "success") {
-							Toast$1("评论发表成功！", 2e3, "success");
+							Toast$1(__$1("authCommentPosted"), 2e3, "success");
 							return true;
 						} else if (json.errors) {
-							Toast$1(`提交失败: ${formatErrorMessage(json.errors, "评论发表失败")}`, 3e3, "error");
+							Toast$1(_f("authCommentFailMsg", { msg: formatErrorMessage(json.errors, __$1("commentPostFailed")) }), 3e3, "error");
 							return false;
 						}
 					} catch (e) {
@@ -17771,19 +20023,19 @@
 					if (resHtml.includes("error-field") || resHtml.includes("class=\"error\"") || resHtml.includes("class=\"err\"")) {
 						const docErr = new DOMParser().parseFromString(resHtml, "text/html");
 						const errEl = docErr.querySelector(".error") || docErr.querySelector(".err") || docErr.querySelector(".message-error");
-						Toast$1(errEl ? errEl.textContent.trim() : "评论提交失败，可能包含敏感词或触发了频率限制。", 3e3, "error");
+						Toast$1(errEl ? errEl.textContent.trim() : __$1("commentPostFailed"), 3e3, "error");
 						return false;
 					} else {
-						Toast$1("评论发表成功！", 2e3, "success");
+						Toast$1(__$1("authCommentPosted"), 2e3, "success");
 						return true;
 					}
 				} else {
-					Toast$1(`提交失败: HTTP ${response.status}`, 2e3, "error");
+					Toast$1(_f("authCommentFailHttp", { status: response.status }), 2e3, "error");
 					return false;
 				}
 			} catch (err) {
 				console.error("[JableLoginProvider] 发表评论失败:", err);
-				Toast$1("网络请求出错，请重试", 2e3, "error");
+				Toast$1(__$1("authCommentNetErr"), 2e3, "error");
 				return false;
 			}
 		}
@@ -17844,7 +20096,7 @@
 						statusText: response.statusText,
 						responseText: errorText
 					});
-					if (!silent) Toast$1(`登录失败: ${errorText}`, 2e3, "error");
+					if (!silent) Toast$1(_f("authMissavLoginFail", { msg: errorText }), 2e3, "error");
 					throw new Error(__$1("login_networkFailed") || "网络请求失败");
 				}
 				const data = await response.json();
@@ -17855,7 +20107,7 @@
 				}, 1e3);
 				return true;
 			} catch (error) {
-				if (!silent) Toast$1(`错误发生: ${error.message}`, 2e3, "error");
+				if (!silent) Toast$1(_f("authMissavError", { msg: error.message }), 2e3, "error");
 				return false;
 			}
 		}
@@ -17867,7 +20119,7 @@
 			const loginButton = document.querySelector("button[x-on\\:click=\"currentPage = 'login'\"]") || document.querySelector("button[x-on\\:click*=\"login\"]") || document.querySelector("a[href*=\"login\"]");
 			if (loginButton) {
 				loginButton.click();
-				Toast$1("请在页面登录窗口中完成登录", 3e3, "info");
+				Toast$1(__$1("authCompleteInPopup"), 3e3, "info");
 			} else {
 				const redirectUrl = `${activeDomain}/cn/login`;
 				if (typeof GM_openInTab === "function") GM_openInTab(redirectUrl, {
@@ -18010,7 +20262,7 @@
 		}
 		async checkCanComment() {
 			if (!this.videoCode) {
-				Toast$1("无法获取影片番号，无法发表评论", 2e3, "error");
+				Toast$1(__$1("commentComposerNoCode"), 2e3, "error");
 				return null;
 			}
 			const domain = this.jableWorkingDomain || JABLE_DOMAINS[0];
@@ -18024,7 +20276,7 @@
 						if (req && typeof req.abort === "function") try {
 							req.abort();
 						} catch (e) {}
-						Toast$1("检测评论环境超时，请稍后重试", 2e3, "error");
+						Toast$1(__$1("commentCheckTimeout"), 2e3, "error");
 						resolve(null);
 					}
 				}, 6e3);
@@ -18043,7 +20295,7 @@
 						clearTimeout(timer);
 						if (response.status === 404) {
 							this.panel.jableVideoExists = false;
-							this.showTipModal("提示", "该影片在 Jable.tv 上未发布，无法发表评论。");
+							this.showTipModal(__$1("commentTipTitle"), __$1("commentJableUnpublished"));
 							resolve(null);
 							return;
 						}
@@ -18061,7 +20313,7 @@
 								domain
 							});
 						} else {
-							Toast$1(`检测失败: HTTP ${response.status}`, 2e3, "error");
+							Toast$1(_f("commentCheckFailed", { status: response.status }), 2e3, "error");
 							resolve(null);
 						}
 					},
@@ -18070,14 +20322,14 @@
 						completed = true;
 						clearTimeout(timer);
 						logger.error("[CommentComposer] 检测 Jable 失败:", err);
-						Toast$1("网络请求失败，请稍后重试", 2e3, "error");
+						Toast$1(__$1("commentNetFailed"), 2e3, "error");
 						resolve(null);
 					},
 					ontimeout: () => {
 						if (completed) return;
 						completed = true;
 						clearTimeout(timer);
-						Toast$1("网络请求超时，请稍后重试", 2e3, "error");
+						Toast$1(__$1("commentNetTimeout"), 2e3, "error");
 						resolve(null);
 					}
 				});
@@ -18414,7 +20666,7 @@
 			if (tabs.length === 0) {
 				const empty = document.createElement("div");
 				empty.className = "tm-tag-select-empty";
-				empty.textContent = "暂无高光片段，可在播放控制栏点击 + 打点";
+				empty.textContent = __$1("commentNoClipHint");
 				this.tagSelectList.appendChild(empty);
 				return;
 			}
@@ -18452,7 +20704,7 @@
 				});
 				const timeContainer = document.createElement("div");
 				timeContainer.className = "tm-sheet-item-time-container";
-				timeContainer.title = "点击跳转到此高光时间";
+				timeContainer.title = __$1("commentClickJumpTitle");
 				let activeInputBeforeSeek = null;
 				timeContainer.addEventListener("mousedown", (e) => {
 					e.stopPropagation();
@@ -18472,7 +20724,7 @@
 					const targetVid = this.panel?.videoPlayer?.playerCore?.targetVideo || document.querySelector("miss-player-root")?.shadowRoot?.querySelector("video") || document.querySelector("video");
 					if (targetVid && tab.startTime !== null && tab.startTime !== void 0) {
 						targetVid.currentTime = tab.startTime;
-						Toast$1(`已跳转至 ${formatSeconds(tab.startTime)}`, 1500, "info");
+						Toast$1(`${__$1("jumpedTo")} ${formatSeconds(tab.startTime)}`, 1500, "info");
 					}
 					const targetInput = activeInputBeforeSeek || this.commentInput;
 					if (targetInput && !this.submitBarWrapper?.classList.contains("is-collapsed")) try {
@@ -18519,7 +20771,7 @@
 				const input = document.createElement("input");
 				input.type = "text";
 				input.className = "tm-tag-remark-input";
-				input.placeholder = "添加片段备注...";
+				input.placeholder = __$1("commentNotePlaceholder");
 				input.value = tab.comment || "";
 				const stopKeyProp = (e) => {
 					e.stopPropagation();
@@ -18588,7 +20840,7 @@
 			const selectedTabs = this.getTabs().filter((t) => this.selectedTagIds.has(t.id));
 			const commentText = (this.commentInput ? this.commentInput.value : "").trim();
 			if (selectedTabs.length === 0 && !commentText) {
-				Toast$1("请勾选高光片段或输入评论内容", 2e3, "warning");
+				Toast$1(__$1("commentSelectOrTypeWarn"), 2e3, "warning");
 				return;
 			}
 			const lines = [];
@@ -18615,7 +20867,7 @@
 			const sendBtn = this.sendBtn || this.submitBarWrapper?.querySelector(".tm-comment-send-btn") || this.commentsPanel?.querySelector(".tm-comment-send-btn");
 			if (sendBtn) {
 				sendBtn.disabled = true;
-				sendBtn.textContent = "发送中...";
+				sendBtn.textContent = __$1("commentSending");
 			}
 			const resetBtn = () => {
 				if (sendBtn) {
@@ -18661,20 +20913,20 @@
 								if (resHtml.includes("error-field") || resHtml.includes("class=\"error\"") || resHtml.includes("class=\"err\"")) {
 									const docErr = new DOMParser().parseFromString(resHtml, "text/html");
 									const errEl = docErr.querySelector(".error") || docErr.querySelector(".err") || docErr.querySelector(".message-error");
-									Toast$1(errEl ? errEl.textContent.trim() : "评论提交失败，可能包含敏感词或触发了频率限制。", 3e3, "error");
+									Toast$1(errEl ? errEl.textContent.trim() : __$1("commentPostFailed"), 3e3, "error");
 									resolve(false);
 								} else {
-									Toast$1("评论发表成功！", 2e3, "success");
+									Toast$1(__$1("commentPostedSuccess"), 2e3, "success");
 									resolve(true);
 								}
 							} else {
-								Toast$1(`提交失败: HTTP ${res.status}`, 2e3, "error");
+								Toast$1(_f("commentSubmitFailed", { msg: `HTTP ${res.status}` }), 2e3, "error");
 								resolve(false);
 							}
 						},
 						onerror: (err) => {
 							logger.error("[CommentComposer] 提交评论失败:", err);
-							Toast$1("网络请求出错，请重试", 2e3, "error");
+							Toast$1(__$1("commentNetworkRetry"), 2e3, "error");
 							resolve(false);
 						}
 					});
@@ -18691,21 +20943,21 @@
 			} catch (err) {
 				resetBtn();
 				logger.error("[CommentComposer] 发表评论过程出现异常:", err);
-				Toast$1("发表评论失败", 2e3, "error");
+				Toast$1(__$1("commentPostFailed"), 2e3, "error");
 			}
 		}
 		async handlePublishComment() {
 			if (!this.videoCode) {
-				Toast$1("无法获取影片番号，无法发表评论", 2e3, "error");
+				Toast$1(__$1("commentComposerNoCode"), 2e3, "error");
 				return;
 			}
 			const domain = this.jableWorkingDomain || JABLE_DOMAINS[0];
 			const targetUrl = `${domain}/videos/${this.videoCode.toLowerCase().trim()}/`;
 			const publishBtn = this.commentsPanel.querySelector(".tm-comments-panel-publish-btn");
-			const originalText = publishBtn ? publishBtn.textContent : "发表";
+			const originalText = publishBtn ? publishBtn.textContent : __$1("send");
 			if (publishBtn) {
 				publishBtn.disabled = true;
-				publishBtn.textContent = "检测中...";
+				publishBtn.textContent = __$1("commentChecking");
 				publishBtn.classList.toggle("is-submitting", true);
 			}
 			const resetBtn = () => {
@@ -18726,7 +20978,7 @@
 						req.abort();
 					} catch (e) {}
 					logger.error("[CommentComposer] 检测 Jable 页面超时");
-					Toast$1("网络请求超时，请稍后重试", 2e3, "error");
+					Toast$1(__$1("commentNetTimeout"), 2e3, "error");
 				}
 			}, 6e3);
 			req = GM_xmlhttpRequest({
@@ -18745,7 +20997,7 @@
 					resetBtn();
 					if (response.status === 404) {
 						this.panel.jableVideoExists = false;
-						this.showTipModal("提示", "该影片在 Jable.tv 上未发布，无法发表评论。");
+						this.showTipModal(__$1("commentTipTitle"), __$1("commentJableUnpublished"));
 						return;
 					}
 					if (response.status >= 200 && response.status < 300) {
@@ -18755,7 +21007,7 @@
 						const commentForm = Array.from(doc.querySelectorAll("form")).find((form) => form.querySelector("input[name=\"action\"][value=\"add_comment\"]") || form.querySelector("input[name=\"action\"][value=\"add_comment_video\"]")) || doc.querySelector("form[id*=\"comment\"]") || doc.querySelector("form[action*=\"comment\"]");
 						if (!commentForm) this.showLoginPromptModal(domain);
 						else this.showCommentInputModal(commentForm, targetUrl, domain);
-					} else Toast$1(`检测失败: HTTP ${response.status}`, 2e3, "error");
+					} else Toast$1(_f("commentCheckFailed", { status: response.status }), 2e3, "error");
 				},
 				onerror: (err) => {
 					if (completed) return;
@@ -18763,7 +21015,7 @@
 					clearTimeout(timer);
 					resetBtn();
 					logger.error("[CommentComposer] 检测 Jable 失败:", err);
-					Toast$1("网络请求失败，请稍后重试", 2e3, "error");
+					Toast$1(__$1("commentNetFailed"), 2e3, "error");
 				},
 				ontimeout: () => {
 					if (completed) return;
@@ -18771,7 +21023,7 @@
 					clearTimeout(timer);
 					resetBtn();
 					logger.error("[CommentComposer] 检测 Jable 超时");
-					Toast$1("网络请求超时，请稍后重试", 2e3, "error");
+					Toast$1(__$1("commentNetTimeout"), 2e3, "error");
 				}
 			});
 		}
@@ -18780,39 +21032,41 @@
             <div class="tm-custom-modal-content">
                 <div class="tm-custom-modal-title">${title}</div>
                 <div class="tm-custom-modal-message">${message}</div>
-                <button class="tm-custom-modal-close-btn">确定</button>
+                <button class="tm-custom-modal-close-btn">${__$1("confirmBtn")}</button>
             </div>
         `);
 			modal.querySelector(".tm-custom-modal-close-btn").addEventListener("click", close);
 		}
 		showLoginPromptModal(domain) {
-			this.showLoginModal(domain, null, "登录后即可直接发表评论与高光片段");
+			this.showLoginModal(domain, null, __$1("commentLoginPromptDesc"));
 		}
 		showLoginModal(domain, onSuccess, subtitleText = "") {
 			let provider = null;
 			if (window.loginManager && domain) provider = window.loginManager.providers.find((p) => p.domains.some((d) => domain.includes(d)));
 			if (!provider && window.loginManager) provider = window.loginManager.getMatchingProvider();
+			const siteTitle = provider ? provider.siteKey === "JABLE" ? "Jable.tv" : provider.siteKey === "MISSAV" ? "MissAV" : provider.siteKey : "Jable.tv";
+			const subtitleHtml = subtitleText ? `<div class="mp-composer-modal-subtitle">${subtitleText}</div>` : `<div class="mp-composer-modal-subtitle">${__$1("commentLoginSyncDesc")}</div>`;
 			const { modal, close } = createModal(`
             <div class="tm-custom-modal-content mp-composer-modal-card">
-                <div class="mp-composer-modal-title">登录 ${provider ? provider.siteKey === "JABLE" ? "Jable.tv" : provider.siteKey === "MISSAV" ? "MissAV" : provider.siteKey : "Jable.tv"}</div>
-                ${subtitleText ? `<div class="mp-composer-modal-subtitle">${subtitleText}</div>` : `<div class="mp-composer-modal-subtitle">输入账号凭据以同步站点登录态</div>`}
+                <div class="mp-composer-modal-title">${_f("commentLoginModalTitle", { site: siteTitle })}</div>
+                ${subtitleHtml}
                 <div class="mp-composer-form">
                     <div class="mp-composer-form-field">
-                        <label class="mp-composer-label">账号 / 邮箱</label>
-                        <input type="text" class="tm-login-username" placeholder="请输入用户名或邮箱" autocomplete="username" />
+                        <label class="mp-composer-label">${__$1("commentLoginUserLabel")}</label>
+                        <input type="text" class="tm-login-username" placeholder="${__$1("commentLoginUserPlaceholder")}" autocomplete="username" />
                     </div>
                     <div class="mp-composer-form-field">
-                        <label class="mp-composer-label">密码</label>
-                        <input type="password" class="tm-login-password" placeholder="请输入密码" autocomplete="current-password" />
+                        <label class="mp-composer-label">${__$1("commentLoginPassLabel")}</label>
+                        <input type="password" class="tm-login-password" placeholder="${__$1("commentLoginPassPlaceholder")}" autocomplete="current-password" />
                     </div>
                     <label class="mp-composer-checkbox-row" for="tm-login-remember">
                         <input type="checkbox" id="tm-login-remember" class="tm-tag-checkbox mp-composer-checkbox" checked />
-                        <span class="mp-composer-checkbox-label">记住密码并开启自动登录</span>
+                        <span class="mp-composer-checkbox-label">${__$1("commentLoginRemember")}</span>
                     </label>
                 </div>
                 <div class="mp-composer-modal-buttons">
-                    <button type="button" class="tm-custom-modal-cancel-btn">取消</button>
-                    <button type="button" class="tm-custom-modal-submit-btn">登录</button>
+                    <button type="button" class="tm-custom-modal-cancel-btn">${__$1("cancel")}</button>
+                    <button type="button" class="tm-custom-modal-submit-btn">${__$1("commentLoginBtn")}</button>
                 </div>
             </div>
         `);
@@ -18845,13 +21099,13 @@
 				const password = passwordInput.value.trim();
 				const remember = modal.querySelector("#tm-login-remember").checked;
 				if (!username || !password) {
-					Toast$1("用户名和密码不能为空", 2e3, "warning");
+					Toast$1(__$1("commentLoginEmptyWarn"), 2e3, "warning");
 					return;
 				}
 				usernameInput.disabled = true;
 				passwordInput.disabled = true;
 				submitBtn.disabled = true;
-				submitBtn.textContent = "登录中...";
+				submitBtn.textContent = __$1("commentLoggingIn");
 				cancelBtn.disabled = true;
 				try {
 					if (!provider && window.loginManager && domain) provider = window.loginManager.providers.find((p) => p.domains.some((d) => domain.includes(d)));
@@ -18869,16 +21123,16 @@
 						usernameInput.disabled = false;
 						passwordInput.disabled = false;
 						submitBtn.disabled = false;
-						submitBtn.textContent = "登录";
+						submitBtn.textContent = __$1("commentLoginBtn");
 						cancelBtn.disabled = false;
 					}
 				} catch (err) {
 					console.error("[CommentComposer] 弹窗登录失败:", err);
-					Toast$1("登录失败，请重试", 2e3, "error");
+					Toast$1(__$1("commentLoginRetryError"), 2e3, "error");
 					usernameInput.disabled = false;
 					passwordInput.disabled = false;
 					submitBtn.disabled = false;
-					submitBtn.textContent = "登录";
+					submitBtn.textContent = __$1("commentLoginBtn");
 					cancelBtn.disabled = false;
 				}
 			});
@@ -18892,11 +21146,11 @@
 		showCommentInputModal(commentForm, targetUrl, domain) {
 			const { modal, close } = createModal(`
             <div class="tm-custom-modal-content">
-                <div class="tm-custom-modal-title">发表评论</div>
-                <textarea class="tm-comment-input-textarea" placeholder="写下你的精彩评论..." maxlength="1000"></textarea>
+                <div class="tm-custom-modal-title">${__$1("commentPublishTitle")}</div>
+                <textarea class="tm-comment-input-textarea" placeholder="${__$1("commentTextPlaceholder")}" maxlength="1000"></textarea>
                 <div class="mp-composer-modal-buttons">
-                    <button class="tm-custom-modal-cancel-btn">取消</button>
-                    <button class="tm-custom-modal-submit-btn">提交</button>
+                    <button class="tm-custom-modal-cancel-btn">${__$1("cancel")}</button>
+                    <button class="tm-custom-modal-submit-btn">${__$1("commentSubmitBtn")}</button>
                 </div>
             </div>
         `);
@@ -18918,16 +21172,16 @@
 			submitBtn.addEventListener("click", () => {
 				const commentText = textarea.value.trim();
 				if (!commentText) {
-					Toast$1("评论内容不能为空", 2e3, "warning");
+					Toast$1(__$1("commentEmptyWarn"), 2e3, "warning");
 					return;
 				}
 				if (commentText.length < 3) {
-					Toast$1("评论内容太少，至少输入3个字", 2e3, "warning");
+					Toast$1(__$1("commentTooShortWarn"), 2e3, "warning");
 					return;
 				}
 				textarea.disabled = true;
 				submitBtn.disabled = true;
-				submitBtn.textContent = "提交中...";
+				submitBtn.textContent = __$1("commentSubmitting");
 				cancelBtn.disabled = true;
 				const provider = window.loginManager && window.loginManager.providers.find((p) => p.domains.some((d) => domain.includes(d)));
 				(async () => {
@@ -18968,20 +21222,20 @@
 										if (resHtml.includes("error-field") || resHtml.includes("class=\"error\"") || resHtml.includes("class=\"err\"")) {
 											const docErr = new DOMParser().parseFromString(resHtml, "text/html");
 											const errEl = docErr.querySelector(".error") || docErr.querySelector(".err") || docErr.querySelector(".message-error");
-											Toast$1(errEl ? errEl.textContent.trim() : "评论提交失败，可能包含敏感词或触发了频率限制。", 3e3, "error");
+											Toast$1(errEl ? errEl.textContent.trim() : __$1("commentPostFailed"), 3e3, "error");
 											resolve(false);
 										} else {
-											Toast$1("评论发表成功！", 2e3, "success");
+											Toast$1(__$1("commentPostedSuccess"), 2e3, "success");
 											resolve(true);
 										}
 									} else {
-										Toast$1(`提交失败: HTTP ${res.status}`, 2e3, "error");
+										Toast$1(_f("commentSubmitFailed", { msg: `HTTP ${res.status}` }), 2e3, "error");
 										resolve(false);
 									}
 								},
 								onerror: (err) => {
 									logger.error("[CommentComposer] 提交评论失败:", err);
-									Toast$1("网络请求出错，请重试", 2e3, "error");
+									Toast$1(__$1("commentNetworkRetry"), 2e3, "error");
 									resolve(false);
 								}
 							});
@@ -18992,14 +21246,14 @@
 						} else {
 							textarea.disabled = false;
 							submitBtn.disabled = false;
-							submitBtn.textContent = "提交";
+							submitBtn.textContent = __$1("commentSubmitBtn");
 							cancelBtn.disabled = false;
 						}
 					} catch (err) {
 						logger.error("[CommentComposer] 发表评论失败:", err);
 						textarea.disabled = false;
 						submitBtn.disabled = false;
-						submitBtn.textContent = "提交";
+						submitBtn.textContent = __$1("commentSubmitBtn");
 						cancelBtn.disabled = false;
 					}
 				})();
@@ -20023,7 +22277,7 @@
 		}
 		copyCode(code) {
 			if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(() => {
-				Toast$1(`番号已复制: ${code}`, 2e3, "success");
+				Toast$1(_f("codeCopiedToast", { code }), 2e3, "success");
 			}).catch((err) => {
 				console.error("Failed to copy code:", err);
 				this._fallbackCopyText(code);
@@ -20032,8 +22286,8 @@
 		}
 		_fallbackCopyText(text) {
 			copyToClipboard(text).then((success) => {
-				if (success) Toast$1(`番号已复制: ${text}`, 2e3, "success");
-				else Toast$1(`复制失败，请手动复制: ${text}`, 3e3, "warning");
+				if (success) Toast$1(_f("codeCopiedToast", { code: text }), 2e3, "success");
+				else Toast$1(_f("codeCopyFailedToast", { code: text }), 3e3, "warning");
 			});
 		}
 		show(code, targetEl, options = {}) {
@@ -20261,7 +22515,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.126-beta.002";
+		return "5.7.126-beta.003";
 	}
 	function compareVersions(v1, v2) {
 		if (!v1 && !v2) return 0;
@@ -21520,7 +23774,7 @@
 							imp.capsules.forEach((c) => {
 								lm.addTabFromTime(c.endTime ? [c.startTime, c.endTime] : c.startTime, c.comment);
 							});
-							Toast$1(`已将 ${imp.capsules.length} 条外部分享高光导入时间轴`, 2e3, "success");
+							Toast$1(_f("commentExternalImported", { n: imp.capsules.length }), 2e3, "success");
 						}
 						window.__mp_imported_capsules = null;
 						this.renderCommentsList();
@@ -21538,7 +23792,7 @@
 							comment.timestamps.forEach((ts) => {
 								lm.addTabFromTime(ts.seconds, comment.rawText ? comment.rawText.slice(0, 30) : (comment.text || "").slice(0, 30));
 							});
-							Toast$1(`已转存 ${comment.timestamps.length} 个高光片段至片段列表`, 2e3, "success");
+							Toast$1(_f("commentTimestampsSaved", { n: comment.timestamps.length }), 2e3, "success");
 						}
 						const container = (this.playerCore?.uiManager?.shadowRoot || document.querySelector("miss-player-root")?.shadowRoot)?.querySelector(".tm-player-container");
 						if (container && (container.scrollTop !== 0 || container.scrollLeft !== 0)) {
@@ -21744,7 +23998,7 @@
 			}
 			if (this.uiManager) this.uiManager.showControls();
 			if (isFavorited) {
-				Toast$1("该时间已在片段列表中 (误差 ≤ 5s)", 1500, "info");
+				Toast$1(__$1("commentTimeInListToast"), 1500, "info");
 				return;
 			}
 			const card = link ? link.closest(".jc-stream-row, .jc-card") : null;
@@ -21758,9 +24012,12 @@
 			if (link) {
 				link.classList.add("is-favorited");
 				const starBtn = link.querySelector(".jc-time-star-btn");
-				if (starBtn) starBtn.title = "此时间已在片段列表中 (误差 ≤ 5s)";
+				if (starBtn) starBtn.title = __$1("commentTimeInListTitle");
 			}
-			Toast$1(Array.isArray(secs) && secs.length >= 2 ? `已收藏区间 ${formatSeconds(secs[0])} ~ ${formatSeconds(secs[1])} 并跳转播放` : `已收藏时间点 ${formatSeconds(targetSecs)} 并跳转播放`, 2e3, "success");
+			Toast$1(Array.isArray(secs) && secs.length >= 2 ? _f("commentSavedRangeToast", {
+				start: formatSeconds(secs[0]),
+				end: formatSeconds(secs[1])
+			}) : _f("commentSavedPointToast", { time: formatSeconds(targetSecs) }), 2e3, "success");
 		}
 		toggleCommentCountdown(commentId, card, btn) {
 			const comment = this.findCommentById(commentId);
@@ -22411,26 +24668,26 @@
                 <div class="tm-comment-drawer-pill" title="收起"></div>
                 <div class="tm-comment-tag-select-modal">
                     <div class="tm-tag-select-header">
-                        <span class="tm-tag-select-title">附带高光片段</span>
+                        <span class="tm-tag-select-title">${__$1("commentAttachHighlights")}</span>
                         <div class="tm-tag-select-btn-group">
-                            <button type="button" class="tm-tag-select-all-btn">全选</button>
-                            <button type="button" class="tm-tag-deselect-all-btn">清空</button>
-                            <button type="button" class="tm-tag-select-close-btn" title="收起片段列表">${CLOSE_LINE}</button>
+                            <button type="button" class="tm-tag-select-all-btn">${__$1("selectAll")}</button>
+                            <button type="button" class="tm-tag-deselect-all-btn">${__$1("clearAll")}</button>
+                            <button type="button" class="tm-tag-select-close-btn" title="${__$1("commentHideClipsTitle")}">${CLOSE_LINE}</button>
                         </div>
                     </div>
                     <div class="tm-tag-select-list"></div>
                 </div>
                 <div class="tm-comment-submit-bar">
-                    <button type="button" class="tm-comment-add-tag-btn" title="附带高光片段">
+                    <button type="button" class="tm-comment-add-tag-btn" title="${__$1("commentAttachHighlights")}">
                         ${ICON_PLUS}
                         <span class="tm-add-tag-badge is-hidden">0</span>
                     </button>
-                    <input type="text" class="tm-comment-text-input" placeholder="写下你的评论..." />
+                    <input type="text" class="tm-comment-text-input" placeholder="${__$1("commentInputPlaceholder")}" />
                     <button type="button" class="tm-comment-send-btn">${__$1("send")}</button>
                 </div>
             </div>
-            <button class="tm-comment-fab-btn" title="发表评论">${ICON_COMMENT_WRITE}</button>
-            <button class="tm-show-controls-float-btn" title="显示控制面板">${KEYBOARD}</button>
+            <button class="tm-comment-fab-btn" title="${__$1("commentPublishTitle")}">${ICON_COMMENT_WRITE}</button>
+            <button class="tm-show-controls-float-btn" title="${__$1("commentShowControlsTitle")}">${KEYBOARD}</button>
         `;
 			this.commentsList = this.commentsPanel.querySelector(".tm-comments-list");
 			this.loadingElement = this.commentsPanel.querySelector(".tm-comment-loading");
@@ -22879,7 +25136,7 @@
 				this.loadComments(1);
 			} else {
 				logger.warn("[CommentPanel] 无法从当前URL解析到视频番号。");
-				if (this.commentsList) this.commentsList.innerHTML = `<div class="tm-comment-error">无法解析视频番号，暂不支持展示评论。</div>`;
+				if (this.commentsList) this.commentsList.innerHTML = `<div class="tm-comment-error">${__$1("commentNoCodeError")}</div>`;
 			}
 			if (typeof ResizeObserver !== "undefined" && this.commentsPanel) {
 				const resizeObserver = new ResizeObserver((entries) => {
@@ -23290,8 +25547,8 @@
 							"shadow"
 						] : ["jable", "fs1.app"];
 						const siteName = isJavlibSection ? "JAVLibrary" : "Jable.tv";
-						if (logger.copyLogs(filterKeywords)) Toast$1(`${siteName} 调试日志已复制到剪贴板，请发送给开发者分析！`, 3e3, "success");
-						else Toast$1("复制日志失败，请手动打开控制台查看。", 3e3, "error");
+						if (logger.copyLogs(filterKeywords)) Toast$1(_f("commentLogCopied", { site: siteName }), 3e3, "success");
+						else Toast$1(__$1("commentLogCopyFailed"), 3e3, "error");
 					});
 				});
 				const jableHdr = this.commentsList.querySelector("#tm-comment-section-jable .tm-comment-section-hdr");
@@ -23413,8 +25670,8 @@
 			} catch (_) {}
 			if (this.commentFilterPill) this.commentFilterPill.classList.toggle("is-active", Boolean(this.isHighlightFilterActive));
 			this.renderCommentsList();
-			if (this.isHighlightFilterActive) Toast$1("已开启高能时间戳过滤", 1600, "info");
-			else Toast$1("已恢复全量评论", 1400, "info");
+			if (this.isHighlightFilterActive) Toast$1(__$1("commentFilterOnToast"), 1600, "info");
+			else Toast$1(__$1("commentFilterOffToast"), 1400, "info");
 		}
 		syncActiveSourceView() {
 			if (!this.commentsList) return;
@@ -23747,7 +26004,7 @@
 			const waitedInitialComments = Boolean(this._initialCommentsPromise || anySiteLoading);
 			const waitedSubSearch = Boolean(subMgr?._searchPromise || subMgr?._searching || subMgr?._initPromise);
 			const beforeCount = this._collectAiEligibleComments().length;
-			if (!silent && (waitedInitialComments || anySiteHasMore || waitedSubSearch || subMgr?._autoPickPromise || subMgr?.waitUntilReady)) Toast$1("正在等待全量评论与优选字幕就绪…", 2200, "info");
+			if (!silent && (waitedInitialComments || anySiteHasMore || waitedSubSearch || subMgr?._autoPickPromise || subMgr?.waitUntilReady)) Toast$1(__$1("aiWaitContexts"), 2200, "info");
 			const drainPromise = waitedInitialComments || anySiteHasMore ? this.drainAllCommentPages({
 				maxPagesPerSite: 15,
 				timeoutMs: drainTimeoutMs
@@ -23827,7 +26084,7 @@
 		async generateAiBrief({ forceRefresh = false, silent = false } = {}) {
 			if (this._aiBriefLoading) return;
 			if (!LlmService.isFeatureEnabled("featureCommentBrief")) {
-				if (!silent) Toast$1("请先在设置中启用 AI 服务与选片导览", 2400, "info");
+				if (!silent) Toast$1(__$1("aiBriefNeedEnabled"), 2400, "info");
 				return;
 			}
 			const targetCode = this.videoCode || "";
@@ -23844,7 +26101,7 @@
 				const comments = this._collectAiEligibleComments();
 				const ctx = this._collectHighlightFusionContext();
 				if (!comments.length && !ctx.cues.length) {
-					this._aiBriefError = "暂无可供分析的有效评论或字幕内容";
+					this._aiBriefError = __$1("aiErrNoFusionData");
 					if (!silent) Toast$1(this._aiBriefError, 2e3, "info");
 					return;
 				}
@@ -23876,21 +26133,21 @@
 							fromCache: Boolean(fusionRes.fromCache),
 							cachedAt: fusionRes.cachedAt || 0
 						});
-						if (forceRefresh && !silent) Toast$1("已重新生成 AI 导览（缓存 7 天）", 2e3, "success");
+						if (forceRefresh && !silent) Toast$1(__$1("aiBriefRegenerated"), 2e3, "success");
 						return;
 					}
 					if (fusionRes?.skipped && !comments.length) {
-						this._aiBriefError = fusionRes.error || "可用定位线索不足，已跳过 AI 分析以避免幻觉";
+						this._aiBriefError = fusionRes.error || __$1("aiErrLowSignal");
 						return;
 					}
 					if (fusionRes?.refused) {
-						this._aiBriefError = fusionRes.error || "模型拒绝解析";
+						this._aiBriefError = fusionRes.error || __$1("aiErrRefused");
 						if (!silent) Toast$1(this._aiBriefError, 2400, "info");
 						return;
 					}
 				}
 				if (!comments.length) {
-					this._aiBriefError = "当前无评论且融合分析未返回结果";
+					this._aiBriefError = __$1("aiNoBriefFromCommentsAndFusion");
 					return;
 				}
 				const res = await summarizeCommentsWithLlm({
@@ -23902,7 +26159,7 @@
 					forceRefresh
 				});
 				if (!res || !res.ok || !res.brief) {
-					this._aiBriefError = res?.error || "生成评论简报失败";
+					this._aiBriefError = res?.error || __$1("aiErrBriefFailed");
 					if (!silent) Toast$1(this._aiBriefError, 2400, "info");
 					return;
 				}
@@ -23911,9 +26168,9 @@
 					fromCache: Boolean(res.fromCache),
 					cachedAt: res.cachedAt || 0
 				});
-				if (forceRefresh && !silent) Toast$1("已重新生成 AI 导览（缓存 7 天）", 2e3, "success");
+				if (forceRefresh && !silent) Toast$1(__$1("aiBriefRegenerated"), 2e3, "success");
 			} catch (err) {
-				this._aiBriefError = LlmService.redactSecrets(err?.message || "生成评论简报失败");
+				this._aiBriefError = LlmService.redactSecrets(err?.message || __$1("aiErrBriefFailed"));
 				if (!silent) Toast$1(this._aiBriefError, 2400, "error");
 			} finally {
 				this._aiBriefLoading = false;
@@ -23987,7 +26244,7 @@
 				return s;
 			};
 			const anyCommentsMore = this.getEnabledCommentSources().some((s) => Boolean(this.sites[s.key]?.hasMore || this.sites[s.key]?.loading || this.sites[s.key]?.status === "loading"));
-			statusBar.append(makePill(anyCommentsMore ? `评论 ${commentsCount} (抓取中)` : `评论 ${commentsCount}`, commentsCount > 0), makePill(cueCount > 0 ? `字幕 ${cueCount} 句` : subInFlight ? "字幕加载中" : "无字幕", cueCount > 0));
+			statusBar.append(makePill(anyCommentsMore ? _f("aiStatusCommentsFetching", { n: commentsCount }) : _f("aiStatusComments", { n: commentsCount }), commentsCount > 0), makePill(cueCount > 0 ? _f("aiStatusSubtitles", { n: cueCount }) : subInFlight ? __$1("aiStatusSubLoading") : __$1("aiStatusNoSubtitles"), cueCount > 0));
 			if (this._aiBriefLoading) {
 				const loadingCard = document.createElement("div");
 				loadingCard.className = "mp-ai-brief-card mp-ai-screen-empty";
@@ -24004,11 +26261,11 @@
 				emptyCard.className = "mp-ai-brief-card mp-ai-screen-empty";
 				const desc = document.createElement("div");
 				desc.className = "mp-ai-screen-empty-desc";
-				desc.textContent = this._aiBriefError || "结合跨站评论与字幕内容，整理看点避坑、开场跳过建议及参考跳转时间点。";
+				desc.textContent = this._aiBriefError || __$1("aiBriefEmptyDesc");
 				const genBtn = document.createElement("button");
 				genBtn.type = "button";
 				genBtn.className = "mp-ai-brief-generate-btn";
-				genBtn.textContent = this._aiBriefError ? "重新生成导览" : "生成 AI 导览";
+				genBtn.textContent = this._aiBriefError ? __$1("aiBriefRegenerate") : __$1("aiBriefGenerate");
 				genBtn.addEventListener("click", () => this.generateAiBrief({ forceRefresh: Boolean(this._aiBriefError) }));
 				emptyCard.append(desc, genBtn);
 				bodyEl.replaceChildren(statusBar, emptyCard);
@@ -24021,7 +26278,7 @@
 			head.className = "mp-ai-brief-head";
 			const title = document.createElement("span");
 			title.className = "mp-ai-brief-title";
-			title.textContent = "AI 选片导览";
+			title.textContent = __$1("aiBriefTitle");
 			const headActions = document.createElement("div");
 			headActions.className = "mp-ai-brief-head-actions";
 			const parseOptEnd = (v) => v != null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null;
@@ -24036,16 +26293,16 @@
 				importBtn.type = "button";
 				importBtn.className = "mp-ai-brief-playlist-btn";
 				importBtn.textContent = `${__$1("commentAiImportAll") || "一键导入"} (${tsItems.length})`;
-				importBtn.title = "一键将 AI 提示时间点写入高光时刻胶囊清单";
+				importBtn.title = __$1("aiBriefImportAllTitle");
 				importBtn.addEventListener("click", () => {
 					const lm = this.getLoopManager();
 					if (typeof lm?.importAllAiTimestampsToCapsules === "function") {
 						const res = lm.importAllAiTimestampsToCapsules(tsItems);
 						this._syncAiBriefImportStates();
-						Toast$1(res.added > 0 ? `已导入 ${res.added} 个高光至胶囊清单` : "全部时间点已在高光清单中", 2200, res.added > 0 ? "success" : "info");
+						Toast$1(res.added > 0 ? _f("aiBriefImportAllAdded", { n: res.added }) : __$1("aiBriefImportAllDup"), 2200, res.added > 0 ? "success" : "info");
 					} else {
 						const count = lm?.loadAiVirtualPlaylist?.(tsItems) || 0;
-						Toast$1(count > 0 ? `已载入 ${count} 个 AI 推荐点至快览列表` : "推荐时间点已在高光列表中", 2200, "success");
+						Toast$1(count > 0 ? _f("aiBriefLoadPlaylist", { n: count }) : __$1("aiBriefPlaylistDup"), 2200, "success");
 					}
 				});
 				headActions.appendChild(importBtn);
@@ -24054,7 +26311,7 @@
 			refreshBtn.type = "button";
 			refreshBtn.className = "mp-ai-brief-refresh";
 			refreshBtn.innerHTML = `${ICON_REFRESH}<span>${__$1("commentAiRegenerate") || "重新生成"}</span>`;
-			refreshBtn.title = "忽略 7 天缓存重新生成";
+			refreshBtn.title = __$1("aiBriefRefreshTitle");
 			refreshBtn.setAttribute("aria-label", __$1("commentAiRegenerate") || "重新生成");
 			refreshBtn.addEventListener("click", () => {
 				this.generateAiBrief({
@@ -24068,7 +26325,7 @@
 			if (subtitlePendingUpgrade) {
 				const notice = document.createElement("div");
 				notice.className = "mp-ai-brief-notice";
-				notice.textContent = "字幕仍在加载，已先基于评论生成；字幕就绪后将自动补全剧情";
+				notice.textContent = __$1("aiBriefSubLoadingUpgrade");
 				children.push(notice);
 			}
 			if (Array.isArray(graph?.skipZones) && graph.skipZones.length > 0) {
@@ -24157,18 +26414,18 @@
 						addBtn.className = "mp-ai-brief-ts-import-btn";
 						addBtn.dataset.secs = String(item.seconds);
 						addBtn.textContent = __$1("commentAiImportOne") || "+ 导入";
-						addBtn.title = "导入到我的高光时刻胶囊清单";
+						addBtn.title = __$1("aiBriefImportOneTitle");
 						addBtn.addEventListener("click", (e) => {
 							e.stopPropagation();
 							const lm = this.getLoopManager();
 							if (typeof lm?.importAiTimestampToCapsules === "function") {
 								const res = lm.importAiTimestampToCapsules(item);
 								this._syncAiBriefImportStates();
-								Toast$1(res.ok ? `已导入 ${formatSeconds(item.seconds)} 至高光清单` : res.duplicate ? "该时间点已在高光清单中" : "导入失败", 2e3, res.ok ? "success" : "info");
+								Toast$1(res.ok ? _f("aiBriefImportOneAdded", { t: formatSeconds(item.seconds) }) : res.duplicate ? __$1("aiBriefImportOneDup") : __$1("aiBriefImportFailed"), 2e3, res.ok ? "success" : "info");
 							} else if (typeof lm?.addTabFromTime === "function") {
 								lm.addTabFromTime(item.seconds, cleanNote || rawTag);
 								this._syncAiBriefImportStates();
-								Toast$1(`已导入 ${formatSeconds(item.seconds)} 至高光清单`, 2e3, "success");
+								Toast$1(_f("aiBriefImportOneAdded", { t: formatSeconds(item.seconds) }), 2e3, "success");
 							}
 						});
 						wrap.appendChild(addBtn);
@@ -24220,10 +26477,10 @@
 				const starBtn = link.querySelector(".jc-time-star-btn");
 				if (isFavorited) {
 					link.classList.add("is-favorited");
-					if (starBtn) starBtn.title = "此时间已在片段列表中 (误差 ≤ 5s)";
+					if (starBtn) starBtn.title = __$1("commentTimeInListTitle");
 				} else {
 					link.classList.remove("is-favorited");
-					if (starBtn) starBtn.title = "收藏为高光片段并跳转播放";
+					if (starBtn) starBtn.title = __$1("commentStarTimeTitle");
 				}
 			});
 		}
@@ -24371,7 +26628,7 @@
 					const loginButton = document.querySelector("button[x-on\\:click*=\"login\"]") || document.querySelector("a[href*=\"login\"]");
 					if (loginButton) {
 						loginButton.click();
-						Toast$1("请在页面登录窗口中完成登录", 3e3, "info");
+						Toast$1(__$1("commentNeedLoginPopup"), 3e3, "info");
 					} else if (typeof GM_openInTab === "function") GM_openInTab(`https://${SITE_DOMAINS.MISSAV.primary}/cn/login`, {
 						active: true,
 						insert: true,
@@ -24379,7 +26636,7 @@
 					});
 					else window.open(`https://${SITE_DOMAINS.MISSAV.primary}/cn/login`, "_blank");
 				} else if (isSiteDomain("JABLE")) window.location.href = "/login/";
-				else Toast$1("未检测到当前站点的登录入口", 2e3, "error");
+				else Toast$1(__$1("commentNoLoginEntry"), 2e3, "error");
 			} catch (e) {
 				console.error("[CommentPanel] Login redirect error:", e);
 			}
@@ -24579,7 +26836,7 @@
 			const loopManager = this.controlManager?.loopManager || this.playerCore?.loopManager;
 			if (loopManager && typeof loopManager.checkAndExitLoopIfOutside === "function") loopManager.checkAndExitLoopIfOutside(newTime);
 			this.targetVideo.currentTime = newTime;
-			Toast$1(`跳转 ${seconds > 0 ? "+" : ""}${seconds}s`, "info");
+			Toast$1(_f("seekToast", { delta: `${seconds > 0 ? "+" : ""}${seconds}` }), "info");
 			telemetry.track("seek_click", {
 				seconds,
 				step: seconds > 0 ? `+${seconds}s` : `${seconds}s`
@@ -24827,18 +27084,18 @@
 					btn.className = "mp-switcher-action-btn";
 					const curMode = this.modes[idx].id;
 					if (curMode === "normal") {
-						btn.title = this.runtimeState.isPlaying ? "暂停" : "播放";
+						btn.title = this.runtimeState.isPlaying ? __$1("pause") : __$1("play");
 						btn.innerHTML = `<span class="mp-switcher-play-icon${!this.runtimeState.isPlaying ? " is-paused" : ""}">${this.runtimeState.isPlaying ? PAUSE : PLAY}</span>`;
 					} else if (this.runtimeState.isCapsuleLocked) {
-						btn.title = "点击取消单片段循环";
-						btn.innerHTML = `<span class="mp-switcher-btn-cancel">取消循环</span>`;
+						btn.title = __$1("switcherCancelLoopTitle");
+						btn.innerHTML = `<span class="mp-switcher-btn-cancel">${__$1("switcherCancelLoop")}</span>`;
 					} else if (this.runtimeState.isTourEnded) {
-						btn.title = "从第 1 个高光重新播放";
-						btn.innerHTML = `<span class="mp-switcher-btn-text"><span class="mp-switcher-replay-icon">${REPLAY || ""}</span> 重播</span>`;
+						btn.title = __$1("switcherReplayTitle");
+						btn.innerHTML = `<span class="mp-switcher-btn-text"><span class="mp-switcher-replay-icon">${REPLAY || ""}</span> ${__$1("switcherReplay")}</span>`;
 					} else {
 						const modeText = curMode === "preview" ? __$1("modePreviewShort") || "快览" : __$1("modeReplayShort") || "连播";
 						const statusDot = this.runtimeState.isPlaying ? "<span class=\"mp-switcher-status-dot\"></span>" : "<span class=\"mp-switcher-status-play\">▶</span>";
-						btn.title = modeText + " (点击" + (this.runtimeState.isPlaying ? "暂停" : "继续") + ")";
+						btn.title = `${modeText} (${this.runtimeState.isPlaying ? __$1("switcherClickPause") : __$1("switcherClickPlay")})`;
 						btn.innerHTML = `<span class="mp-switcher-btn-text">${modeText}${statusDot}</span>`;
 					}
 					btn.addEventListener("click", (e) => {
@@ -25137,7 +27394,7 @@
 							if (typeof loopManager.renderTabs === "function") loopManager.renderTabs();
 						}
 						this.updatePlayPauseButton();
-						Toast$1("已取消单片段循环锁定", 1800, "info");
+						Toast$1(__$1("playbackSingleLoopCleared"), 1800, "info");
 					}
 				}
 			});
@@ -25157,19 +27414,19 @@
 					this._userPauseIntent = true;
 					if (this.playerCore) this.playerCore.userPauseIntent = true;
 					this.targetVideo.pause();
-					Toast$1("视频已暂停", "info");
+					Toast$1(__$1("playbackPaused"), "info");
 				} else {
 					this._userPauseIntent = false;
 					if (this.playerCore) this.playerCore.userPauseIntent = false;
 					this.targetVideo.play().catch(() => {});
-					Toast$1("继续播放", "info");
+					Toast$1(__$1("playbackResumed"), "info");
 				}
 				this.updatePlayPauseButton();
 				telemetry.track("play_toggle", { is_playing: !this._userPauseIntent });
 				return;
 			}
 			if (((this.controlManager?.loopManager)?.tabs || []).length === 0) {
-				Toast$1("当前视频暂无高光片段，请先在时间轴添加", 2e3, "info");
+				Toast$1(__$1("playbackNoHighlights"), 2e3, "info");
 				if (isCurrentlyPlaying) {
 					this._userPauseIntent = true;
 					if (this.playerCore) this.playerCore.userPauseIntent = true;
@@ -25226,7 +27483,7 @@
 					if (playerState) playerState.updateSetting("preferredPlaybackRate", 1);
 					if (this.playerCore?.videoState) this.playerCore.videoState.playbackRate = 1;
 					this.syncPlaybackRateSlider(1);
-					Toast$1("播放倍速已恢复: 1.0x", "info");
+					Toast$1(__$1("playbackSpeedReset"), "info");
 					if (window.navigator && window.navigator.vibrate) window.navigator.vibrate(5);
 				}
 			});
@@ -25244,7 +27501,7 @@
 				if (playerState) playerState.updateSetting("preferredPlaybackRate", nextSpeed);
 				if (this.playerCore?.videoState) this.playerCore.videoState.playbackRate = nextSpeed;
 				this.syncPlaybackRateSlider(nextSpeed);
-				Toast$1(`播放倍速: ${nextSpeed}x`, "info");
+				Toast$1(_f("playbackSpeedSet", { speed: nextSpeed }), "info");
 				telemetry.recordFeatureAction("speed_change");
 				if (window.navigator && window.navigator.vibrate) window.navigator.vibrate(5);
 			});
@@ -25877,7 +28134,7 @@
 			this.controlButtonsContainer.className = "tm-control-buttons";
 			this.dragHandle = document.createElement("div");
 			this.dragHandle.className = "tm-control-drag-handle";
-			this.dragHandle.title = "拖动移动控制面板 (双击重置位置)";
+			this.dragHandle.title = __$1("ctrlDragHandleTitle");
 			this.controlButtonsContainer.appendChild(this.dragHandle);
 			const commentRow = this.commentPanel.createCommentRow();
 			this.controlButtonsContainer.appendChild(commentRow);
@@ -26830,7 +29087,7 @@
 			const selectAllCheckbox = document.createElement("input");
 			selectAllCheckbox.type = "checkbox";
 			selectAllCheckbox.className = "tm-sheet-select-all tm-tag-checkbox";
-			selectAllCheckbox.title = "全选 / 取消全选";
+			selectAllCheckbox.title = __$1("markerSelectAllTitle");
 			this._selectAllCheckbox = selectAllCheckbox;
 			selectAllCheckbox.addEventListener("change", (e) => {
 				e.stopPropagation();
@@ -26878,7 +29135,7 @@
 			this._syncShareBtnLabel();
 			bindActionWithoutBlurShift(shareBtn, () => {
 				if (this.tabs.length === 0) {
-					Toast$1("暂无可分享的高光片段", 1400, "info");
+					Toast$1(__$1("markerNoShareToast"), 1400, "info");
 					return;
 				}
 				const selected = this._selectedTabIds.size > 0 ? this.tabs.filter((t) => this._selectedTabIds.has(t.id)) : [...this.tabs];
@@ -26915,7 +29172,7 @@
 		_syncShareBtnLabel() {
 			if (!this._shareBtn) return;
 			const selectedCount = this.tabs.filter((t) => this._selectedTabIds.has(t.id)).length;
-			const label = selectedCount > 0 ? `分享 (${selectedCount})` : "分享";
+			const label = selectedCount > 0 ? _f("markerShareBtnCount", { n: selectedCount }) : __$1("markerShareBtn");
 			this._shareBtn.innerHTML = `${ICON_SHARE_LINK}<span>${label}</span>`;
 			this._shareBtn.classList.toggle("is-disabled", this.tabs.length === 0);
 			if (this._selectAllCheckbox) {
@@ -26934,7 +29191,7 @@
 			if (this.tabs.length === 0) {
 				const empty = document.createElement("div");
 				empty.className = "tm-bottom-sheet-empty";
-				empty.textContent = "暂无高光片段，点击进度条右上方 + 即可打点";
+				empty.textContent = __$1("markerEmptyHint");
 				this._sheetList.appendChild(empty);
 				return;
 			}
@@ -26971,7 +29228,7 @@
 					pill.className = "tm-sheet-time-pill";
 					pill.style.setProperty("--tab-color", color);
 					pill.textContent = formatTimeWithHours(tab.startTime);
-					pill.title = "跳转到此时间";
+					pill.title = __$1("markerJumpPillTitle");
 					pill.addEventListener("click", () => {
 						this.loopManager._handleTabClick(tab);
 					});
@@ -26983,7 +29240,7 @@
 					const startSpan = document.createElement("span");
 					startSpan.className = "tm-time-part start";
 					startSpan.textContent = formatTimeWithHours(tab.startTime);
-					startSpan.title = "跳转到起点并开始循环";
+					startSpan.title = __$1("markerJumpStartTitle");
 					startSpan.addEventListener("click", (e) => {
 						e.stopPropagation();
 						this.loopManager._handleTabClick(tab);
@@ -26994,7 +29251,7 @@
 					const endSpan = document.createElement("span");
 					endSpan.className = "tm-time-part end";
 					endSpan.textContent = formatTimeWithHours(tab.endTime);
-					endSpan.title = "跳转到终点";
+					endSpan.title = __$1("markerJumpEndTitle");
 					endSpan.addEventListener("click", (e) => {
 						e.stopPropagation();
 						if (this.targetVideo) this.targetVideo.currentTime = tab.endTime;
@@ -27020,7 +29277,7 @@
 				const input = document.createElement("input");
 				input.type = "text";
 				input.className = "tm-sheet-item-comment-input";
-				input.placeholder = "添加备注...";
+				input.placeholder = __$1("markerNotePlaceholder");
 				input.value = tab.comment || "";
 				const stopKeyProp = (e) => {
 					e.stopPropagation();
@@ -27069,13 +29326,13 @@
 					aiTagBtn.type = "button";
 					aiTagBtn.className = "mp-sheet-ai-tag-btn";
 					aiTagBtn.innerHTML = ICON_SPARKLES;
-					aiTagBtn.title = "AI 智能填标";
+					aiTagBtn.title = __$1("markerAiTagTitle");
 					bindKeepFocusAction(aiTagBtn, async () => {
 						if (aiTagBtn.disabled) return;
 						const subMgr = this.loopManager?.controlManager?.subtitleManager;
 						const cues = subMgr?.cues || [];
 						if (!cues.length) {
-							Toast$1("请先加载字幕后使用 AI 打标", 2e3, "info");
+							Toast$1(__$1("markerNeedSubForAi"), 2e3, "info");
 							return;
 						}
 						aiTagBtn.disabled = true;
@@ -27098,11 +29355,11 @@
 									this.loopManager._saveTabs();
 									this.loopManager.renderTabs();
 									flashSaved();
-									Toast$1("已写入 AI 标签", 1800, "success");
-								} else Toast$1("当前片段已有完整标签", 1800, "info");
-							} else Toast$1(res?.error || "未识别到匹配标签", 2200, "info");
+									Toast$1(__$1("markerAiTagged"), 1800, "success");
+								} else Toast$1(__$1("markerAlreadyCompleteTags"), 1800, "info");
+							} else Toast$1(res?.error || __$1("markerNoMatchingTags"), 2200, "info");
 						} catch (err) {
-							Toast$1(LlmService.redactSecrets(err?.message || "AI 打标失败"), 2200, "error");
+							Toast$1(LlmService.redactSecrets(err?.message || __$1("markerAiTagFailed")), 2200, "error");
 						} finally {
 							aiTagBtn.disabled = false;
 							aiTagBtn.classList.remove("is-loading");
@@ -27116,14 +29373,14 @@
 				tagToggleBtn.type = "button";
 				tagToggleBtn.className = "mp-sheet-tag-toggle-btn";
 				tagToggleBtn.innerHTML = ICON_TAG;
-				tagToggleBtn.title = "快捷语义标签";
+				tagToggleBtn.title = __$1("markerQuickTagTitle");
 				inputRow.appendChild(input);
 				inputRow.appendChild(tagToggleBtn);
 				const deleteBtn = document.createElement("button");
 				deleteBtn.type = "button";
 				deleteBtn.className = "tm-sheet-delete-btn";
 				deleteBtn.innerHTML = ICON_TRASH;
-				deleteBtn.title = "删除片段";
+				deleteBtn.title = __$1("markerDeleteTitle");
 				bindActionWithoutBlurShift(deleteBtn, () => {
 					const removedIndex = this.loopManager.tabs.findIndex((t) => t.id === tab.id);
 					this._deletedHistory.push({
@@ -27239,7 +29496,7 @@
 					if (this._undoTimer) clearInterval(this._undoTimer);
 				} else {
 					this._undoBtn.classList.add("is-active");
-					this._undoBtn.innerHTML = `${ICON_UNDO}<span>撤销 ${remaining}s</span>`;
+					this._undoBtn.innerHTML = `${ICON_UNDO}<span>${_f("markerUndoSec", { sec: remaining })}</span>`;
 				}
 			};
 			updateText();
@@ -27262,32 +29519,32 @@
 			};
 			const jsonStr = JSON.stringify(payload);
 			const deepLinkUrl = `${currentUrl}#mp_capsules=${encodeURIComponent(btoa(unescape(encodeURIComponent(jsonStr))))}`;
-			let mdText = `### 🎬 ${videoCode} 精彩高光片段分享\n\n`;
-			if (posterUrl) mdText += `![封面](${posterUrl})\n\n`;
-			mdText += `> 推荐播放倍速: **${currentSpeed}x**\n\n`;
+			let mdText = `${_f("markerMdTitle", { code: videoCode })}\n\n`;
+			if (posterUrl) mdText += `![${__$1("markerMdCover")}](${posterUrl})\n\n`;
+			mdText += `${_f("markerMdSpeed", { speed: currentSpeed })}\n\n`;
 			selectedTabs.forEach((tab, i) => {
 				const timeStr = tab.type === "interval" ? `[${formatTimeWithHours(tab.startTime)} ~ ${formatTimeWithHours(tab.endTime)}]` : `[${formatTimeWithHours(tab.startTime)}]`;
-				mdText += `${i + 1}. **${timeStr}** ${tab.comment || "精彩片段"}\n`;
+				mdText += `${i + 1}. **${timeStr}** ${tab.comment || __$1("markerDefaultClipComment")}\n`;
 			});
-			mdText += `\n👉 [在 Miss Player 中一键导入播放](${deepLinkUrl})\n`;
-			mdText += `*由 Miss Player 单手播放器生成*\n`;
+			mdText += `\n[${__$1("markerMdImportLink")}](${deepLinkUrl})\n`;
+			mdText += `${__$1("markerMdFooter")}\n`;
 			const { modal, close } = createModal(`
-            <div class="tm-custom-modal-title">高光片段分享 (共 ${selectedTabs.length} 条)</div>
-            <div class="mp-sheet-share-desc">已生成包含分享链接的片段文本，支持一键载入</div>
+            <div class="tm-custom-modal-title">${_f("markerShareModalTitle", { n: selectedTabs.length })}</div>
+            <div class="mp-sheet-share-desc">${__$1("markerShareModalDesc")}</div>
             <div class="tm-modal-buttons mp-sheet-share-actions">
-                <button class="tm-custom-modal-copy-url-btn mp-sheet-share-btn-copy-url">复制分享链接 (推荐)</button>
-                <button class="tm-custom-modal-copy-md-btn mp-sheet-share-btn-copy-md">复制 Markdown 图文排版</button>
-                <button class="tm-custom-modal-close-btn mp-sheet-share-btn-close">关闭</button>
+                <button class="tm-custom-modal-copy-url-btn mp-sheet-share-btn-copy-url">${__$1("markerCopyDeepLinkBtn")}</button>
+                <button class="tm-custom-modal-copy-md-btn mp-sheet-share-btn-copy-md">${__$1("markerCopyMarkdownBtn")}</button>
+                <button class="tm-custom-modal-close-btn mp-sheet-share-btn-close">${__$1("cancel")}</button>
             </div>
         `);
 			modal.querySelector(".tm-custom-modal-copy-url-btn").addEventListener("click", () => {
 				copyToClipboard(deepLinkUrl);
-				Toast$1("深链分享链接已复制！打开自动载入", 2e3, "success");
+				Toast$1(__$1("markerDeepLinkCopied"), 2e3, "success");
 				close();
 			});
 			modal.querySelector(".tm-custom-modal-copy-md-btn").addEventListener("click", () => {
 				copyToClipboard(mdText);
-				Toast$1("Markdown 图文排版已复制！", 2e3, "success");
+				Toast$1(__$1("markerMarkdownCopied"), 2e3, "success");
 				close();
 			});
 			modal.querySelector(".tm-custom-modal-close-btn").addEventListener("click", close);
@@ -27406,7 +29663,7 @@
 						this.draftTab.startTime = this.targetVideo.currentTime;
 						this.draftTab.color = this._allocateDraftColor();
 						this.renderTabs();
-						Toast$1(`已打点当前时间: ${formatTimeWithHours(this.targetVideo.currentTime)}`, "info");
+						Toast$1(_f("loopMarkedCurrent", { time: formatTimeWithHours(this.targetVideo.currentTime) }), "info");
 						if (window.navigator && window.navigator.vibrate) window.navigator.vibrate(5);
 						setTimeout(() => {
 							const el = this.tabScrollContainer?.querySelector(".tm-draft-pill");
@@ -27719,7 +29976,7 @@
 				this.draftTab.startTime = this.targetVideo.currentTime;
 				this.draftTab.color = this._allocateDraftColor();
 				this.renderTabs();
-				Toast$1(`已标记 A 点: ${formatTimeWithHours(this.draftTab.startTime)}`, "info");
+				Toast$1(_f("loopMarkedA", { time: formatTimeWithHours(this.draftTab.startTime) }), "info");
 				if (window.navigator.vibrate) window.navigator.vibrate(10);
 			});
 			const bContainer = this._createABTimeContainer("B", this.draftTab.endTime, this.draftTab.startTime === null, () => {
@@ -27727,7 +29984,7 @@
 				this.draftTab.endTime = this.targetVideo.currentTime;
 				this.draftTab.color = this._allocateDraftColor();
 				this.renderTabs();
-				Toast$1(`已标记 B 点: ${formatTimeWithHours(this.draftTab.endTime)}`, "info");
+				Toast$1(_f("loopMarkedB", { time: formatTimeWithHours(this.draftTab.endTime) }), "info");
 				if (window.navigator.vibrate) window.navigator.vibrate(10);
 			});
 			pill.appendChild(aContainer);
@@ -27737,16 +29994,16 @@
 			const saveBtn = document.createElement("button");
 			saveBtn.className = "tm-draft-action save";
 			saveBtn.innerHTML = SVG_CHECK;
-			saveBtn.title = "保存标签";
+			saveBtn.title = __$1("loopSaveBtnTitle");
 			saveBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
 				if (this.draftTab.startTime === null && this.draftTab.endTime === null) {
-					Toast$1("请至少设置一个时间点", 2e3, "error");
+					Toast$1(__$1("loopNeedPointErr"), 2e3, "error");
 					return;
 				}
 				if (this.draftTab.startTime !== null && this.draftTab.endTime !== null) {
 					if (this.draftTab.endTime <= this.draftTab.startTime) {
-						Toast$1("结束点 (B) 必须大于开始点 (A)", 2e3, "error");
+						Toast$1(__$1("loopEndBeforeStartErr"), 2e3, "error");
 						return;
 					}
 					this.draftTab.type = "interval";
@@ -27768,7 +30025,7 @@
 				e.stopPropagation();
 				this._resetDraftTab();
 				this.renderTabs();
-				Toast$1("已取消打点草稿", "info");
+				Toast$1(__$1("loopDraftCancelled"), "info");
 			});
 			pill.appendChild(cancelBtn);
 			return pill;
@@ -27802,7 +30059,7 @@
 			const editCommentBtn = document.createElement("button");
 			editCommentBtn.className = "tm-draft-action edit-comment";
 			editCommentBtn.innerHTML = SVG_EDIT;
-			editCommentBtn.title = "编辑备注";
+			editCommentBtn.title = __$1("loopEditNoteTitle");
 			editCommentBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
 				this._showCommentDialog(copy);
@@ -27811,16 +30068,16 @@
 			const saveBtn = document.createElement("button");
 			saveBtn.className = "tm-draft-action save";
 			saveBtn.innerHTML = SVG_CHECK;
-			saveBtn.title = "保存修改";
+			saveBtn.title = __$1("loopSaveEditTitle");
 			saveBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
 				if (copy.startTime === null && copy.endTime === null) {
-					Toast$1("请至少设置一个时间点", 2e3, "error");
+					Toast$1(__$1("loopNeedPointErr"), 2e3, "error");
 					return;
 				}
 				if (copy.startTime !== null && copy.endTime !== null) {
 					if (copy.endTime <= copy.startTime) {
-						Toast$1("结束点 (B) 必须大于开始点 (A)", 2e3, "error");
+						Toast$1(__$1("loopEndBeforeStartErr"), 2e3, "error");
 						return;
 					}
 					copy.type = "interval";
@@ -27846,7 +30103,7 @@
 			const deleteBtn = document.createElement("button");
 			deleteBtn.className = "tm-draft-action cancel";
 			deleteBtn.innerHTML = SVG_CROSS;
-			deleteBtn.title = "删除标签";
+			deleteBtn.title = __$1("loopDeleteTitle");
 			deleteBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
 				if (tab && tab.id) SyncManager.recordTombstone("markers", tab.id, this.storageKey);
@@ -28326,7 +30583,7 @@
 					this._sortTabs();
 					this.renderTabs();
 					this._maybeAutoTagNewTab(newTab);
-					Toast$1("已保存片段标记", 1500, "success");
+					Toast$1(__$1("loopSavedToast"), 1500, "success");
 					if (this.tabScrollContainer) setTimeout(() => {
 						const selector = "[data-tab-id=\"" + newTab.id + "\"]";
 						const pill = this.tabScrollContainer.querySelector(selector);
@@ -28390,7 +30647,7 @@
 			this.updateLoopMarkers();
 			this.renderProgressMarkers();
 			this.controlManager?.updatePlayPauseButton();
-			Toast$1("已退出循环播放", "info");
+			Toast$1(__$1("loopExitedToast"), "info");
 		}
 		checkAndExitLoopIfOutside(targetTime) {
 			this.playerCore?.cancelInitialSeekGuard?.();
@@ -28947,7 +31204,7 @@
 					const cleanUrl = window.location.href.split("#")[0];
 					window.history.replaceState(null, "", cleanUrl);
 				}
-				Toast$1(`已识别到外部分享高光片段 (${data.t.length} 条)，可在评论区一键导入`, 4e3, "info");
+				Toast$1(_f("loopExternalDetectedToast", { n: data.t.length }), 4e3, "info");
 			} catch (e) {
 				console.warn("[DeepLinking] 解析胶囊参数异常:", e);
 			}
@@ -29047,7 +31304,7 @@
 			this._isBufferingActive = isBuffering;
 			if (isBuffering) {
 				this.progressBarElement.classList.add("is-buffering");
-				Toast$1("正在缓冲视频...", "info");
+				Toast$1(__$1("progressBuffering"), "info");
 			} else this.progressBarElement.classList.remove("is-buffering");
 		}
 		updateProgressBar() {
@@ -29208,7 +31465,7 @@
 			if (isNaN(duration)) return;
 			const time = duration * boundedPos;
 			const marker = this.playerCore?.heatmapManager?.getAiMarkerAtTime?.(time);
-			const markerNote = marker ? marker.type === "skip" ? ` · 避坑: ${marker.label}` : ` · ★ ${marker.label}` : "";
+			const markerNote = marker ? marker.type === "skip" ? ` · ${_f("progressSkipPrefix", { label: marker.label })}` : ` · ★ ${marker.label}` : "";
 			this.timeIndicator.textContent = `${formatTime(time)} / ${formatTime(duration)}${markerNote}`;
 		}
 		cleanup() {
@@ -31369,7 +33626,7 @@
 					navigate: true,
 					preferInPlace: true
 				}).then((res) => {
-					if (res?.found && res.mode === "stream" && res.reason !== "already_applied") Toast$1("已自动切换至无码版视频流", 2200, "success");
+					if (res?.found && res.mode === "stream" && res.reason !== "already_applied") Toast$1(__$1("uncensoredSwitched"), 2200, "success");
 				}).catch(() => {});
 			};
 			if (!this._syncBound) {
@@ -31436,7 +33693,7 @@
 						const rm = document.createElement("span");
 						rm.className = "mp-s2-chip-remove";
 						rm.textContent = "×";
-						rm.title = "删除自定义步长";
+						rm.title = __$1("s2PlaybackDelStepTitle");
 						rm.addEventListener("click", (e) => {
 							e.stopPropagation();
 							const cIdx = customSteps.indexOf(stepKey);
@@ -31475,7 +33732,7 @@
 				const stepInput = document.createElement("input");
 				stepInput.type = "text";
 				stepInput.className = "mp-s2-chip-input";
-				stepInput.placeholder = "如 15s";
+				stepInput.placeholder = __$1("s2PlaybackStepPlaceholder");
 				stepInput.maxLength = 6;
 				const confirmAddBtn = document.createElement("button");
 				confirmAddBtn.type = "button";
@@ -31484,7 +33741,7 @@
 				const commitCustomStep = () => {
 					const parsed = this._sanitizeStepValue(stepInput.value);
 					if (!parsed) {
-						Toast$1("格式如 15s 或 2m", 1800, "warning");
+						Toast$1(__$1("s2PlaybackStepFormatWarn"), 1800, "warning");
 						stepInput.focus();
 						return;
 					}
@@ -31562,7 +33819,10 @@
 					if (val > 300) val = 300;
 					input.value = String(val);
 					this.sm.updateSetting(settingKey, val);
-					Toast$1(`${label}已设为 ${val} 秒`, 1200, "info");
+					Toast$1(_f("s2PlaybackPresetApplied", {
+						label,
+						val
+					}), 1200, "info");
 				});
 				const unit = document.createElement("span");
 				unit.className = "mp-s2-unit";
@@ -31660,7 +33920,7 @@
 						return;
 					}
 					if (typeof window !== "undefined" && parseMissavVideoPage(window.location?.href)) {
-						if (subEl) subEl.textContent = "正在检查无码版...";
+						if (subEl) subEl.textContent = __$1("s2PlaybackCheckingUncensored");
 						new UncensoredSwitcher().checkAndSwitch({
 							force: true,
 							allowInTheater: true,
@@ -31679,7 +33939,7 @@
 									navigateToUncensoredUrl(window, res.url);
 								}, 350);
 							} else if (res?.reason === "network_error") {
-								const msg = "网络探测受阻，刷新页面后将自动重试";
+								const msg = __$1("s2PlaybackNetError");
 								if (subEl) subEl.textContent = msg;
 								Toast$1(msg, 2e3, "info");
 							} else {
@@ -32655,24 +34915,24 @@
 		const combined = `${structured} ${titleProbe} ${String(item.url || item.download_url || "").trim()}`;
 		if (/(?:双[语語]|bilingual|中[日英]|[.\-_](?:chs|cht)[.\-_]?eng)/i.test(combined)) return {
 			code: "zh",
-			label: "双语"
+			label: __$1("subtitleLangZhDual")
 		};
 		if (/(?:繁[体體]|繁中|zh[-_]?tw|zh[-_]?hk|zh[-_]?hant|\bcht\b|traditional)/i.test(combined)) return {
 			code: "zh-TW",
-			label: "繁体"
+			label: "繁體"
 		};
 		if (/(?:简[体體]|简中|zh[-_]?cn|zh[-_]?hans|\bchs\b|中[文文字]|国[语語]|\bchinese\b|\bzh\b)/i.test(combined)) return {
 			code: "zh",
-			label: "简体"
+			label: "中文"
 		};
 		const nonZhProbe = `${structured} ${titleProbe}`;
 		if (/(?:\b(?:ja|jp|jpn|japanese)\b|日[语語文本])|[.\-_]jp\.(?:srt|ass|ssa|vtt)/i.test(nonZhProbe)) return {
 			code: "ja",
-			label: "日语"
+			label: "日本語"
 		};
 		if (/(?:\b(?:en|eng|english)\b|英[语語文])|[.\-_]en\.(?:srt|ass|ssa|vtt)/i.test(nonZhProbe)) return {
 			code: "en",
-			label: "英语"
+			label: "English"
 		};
 		return {
 			code: "zh",
@@ -32682,7 +34942,7 @@
 	var XunleiSubtitleProvider = class {
 		constructor() {
 			this.id = "xunlei";
-			this.label = "迅雷字幕库";
+			this.label = "Xunlei";
 		}
 		async search(code) {
 			if (!code) return [];
@@ -32789,11 +35049,11 @@
 		const hint = translatedMatch ? translatedMatch[1] : text;
 		if (/\bjapanese\b|日语|日本語|\.ja(?:\.|\b)|_ja\b/i.test(hint)) return {
 			code: "ja",
-			label: "日语"
+			label: "日本語"
 		};
 		if (/\benglish\b|英语|\.en(?:\.|\b)|-rm\.en\b|_en\b/i.test(hint)) return {
 			code: "en",
-			label: "英语"
+			label: "English"
 		};
 		if (/\bchinese\b|zh-cn|zh-tw|中文|简体|繁體/i.test(hint)) return {
 			code: "zh",
@@ -32801,11 +35061,11 @@
 		};
 		if (/\bkorean\b|韩语|\.ko(?:\.|\b)/i.test(hint)) return {
 			code: "ko",
-			label: "韩语"
+			label: "한국어"
 		};
 		return {
 			code: "unknown",
-			label: "未知"
+			label: __$1("subtitleLangUnknown")
 		};
 	}
 	function resolveStaticSubtitleAnchorLang(anchorId = "", href = "") {
@@ -32820,11 +35080,11 @@
 		};
 		if (/download_ja|\b-ja\.srt/.test(probe)) return {
 			code: "ja",
-			label: "日语"
+			label: "日本語"
 		};
 		if (/download_en|\b-en\.srt/.test(probe)) return {
 			code: "en",
-			label: "英语"
+			label: "English"
 		};
 		return {
 			code: "zh",
@@ -32846,7 +35106,7 @@
 			title: entry.title,
 			format: "srt",
 			durationSeconds: 0,
-			uploader: origin.code !== "unknown" && origin.code !== "zh" ? `原音: ${origin.label}` : "",
+			uploader: origin.code !== "unknown" && origin.code !== "zh" ? origin.label : "",
 			originLang: origin.code,
 			downloads: Number(entry.downloads) || 0
 		};
@@ -34985,7 +37245,7 @@
 				this._renderList();
 				this._updateButtonState();
 			}
-			Toast$1(item.aiQuality?.tier === "high" ? "AI已甄选并加载高质量字幕" : converted ? text("subtitleAutoSavedConverted", "已自动加载并完成繁简转换") : text("subtitleAutoSaved", "已自动加载并收藏偏好字幕"), 2e3, "success");
+			Toast$1(item.aiQuality?.tier === "high" ? text("subtitleAiAutoLoadedToast", "AI已甄选并加载高质量字幕") : converted ? text("subtitleAutoSavedConverted", "已自动加载并完成繁简转换") : text("subtitleAutoSaved", "已自动加载并收藏偏好字幕"), 2e3, "success");
 			return true;
 		}
 		async _downloadCandidate(candidate, { silent = false, preserveOnline = false } = {}) {
@@ -35461,25 +37721,25 @@
 			const root = document.createElement("div");
 			root.className = "mp-batch-float is-hidden";
 			root.setAttribute("role", "dialog");
-			root.setAttribute("aria-label", "批量实测控制台");
+			root.setAttribute("aria-label", __$1("batchTestTitle"));
 			const head = document.createElement("div");
 			head.className = "mp-batch-float-head";
 			const titleGroup = document.createElement("div");
 			titleGroup.className = "mp-batch-float-title-group";
 			const titleEl = document.createElement("span");
 			titleEl.className = "mp-batch-float-title";
-			titleEl.textContent = "批量实测控制台";
+			titleEl.textContent = __$1("batchTestTitle");
 			const badgeEl = document.createElement("span");
 			badgeEl.className = "mp-batch-float-badge";
-			badgeEl.textContent = "就绪";
+			badgeEl.textContent = __$1("batchTestReady");
 			titleGroup.append(titleEl, badgeEl);
 			const headBtns = document.createElement("div");
 			headBtns.className = "mp-batch-float-head-btns";
 			const minBtn = document.createElement("button");
 			minBtn.type = "button";
 			minBtn.className = "mp-batch-float-icon-btn";
-			minBtn.title = "最小化为胶囊";
-			minBtn.setAttribute("aria-label", "最小化");
+			minBtn.title = __$1("batchTestMinTitle");
+			minBtn.setAttribute("aria-label", __$1("batchTestMinTitle"));
 			minBtn.textContent = "−";
 			minBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
@@ -35488,14 +37748,14 @@
 			const closeBtn = document.createElement("button");
 			closeBtn.type = "button";
 			closeBtn.className = "mp-batch-float-icon-btn";
-			closeBtn.title = "关闭";
-			closeBtn.setAttribute("aria-label", "关闭");
+			closeBtn.title = __$1("batchTestClose");
+			closeBtn.setAttribute("aria-label", __$1("batchTestClose"));
 			closeBtn.innerHTML = ICON_X_CLOSE;
 			closeBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
 				if (AiBatchTestRunner.isRunning()) {
 					this.setMinimized(true);
-					Toast$1("测试正在后台运行，已收起为顶部胶囊", 2e3, "info");
+					Toast$1(__$1("batchTestBgToast"), 2e3, "info");
 					return;
 				}
 				LlmService.saveConfig({ aiDebugEnabled: false });
@@ -35512,12 +37772,12 @@
 			labelEl.className = "mp-batch-float-label";
 			const textareaEl = document.createElement("textarea");
 			textareaEl.className = "mp-batch-float-textarea";
-			textareaEl.placeholder = "每行一个番号或影片链接（自动缓存），例如：\nEKDV-796\nMIDV-264";
+			textareaEl.placeholder = __$1("batchTestPlaceholder");
 			textareaEl.value = loadSavedBatchText();
 			const syncCount = () => {
 				const count = parseBatchCodes(textareaEl.value).length;
-				labelEl.textContent = count > 0 ? `待测番号清单（已识别 ${count} 部，自动缓存）` : "待测番号清单（每行一部，自动缓存）";
-				if (!AiBatchTestRunner.isRunning() && !this.statusEl?.dataset?.sticky) badgeEl.textContent = count > 0 ? `${count} 部` : "就绪";
+				labelEl.textContent = count > 0 ? _f("batchTestListCountLabel", { n: count }) : __$1("batchTestListEmptyLabel");
+				if (!AiBatchTestRunner.isRunning() && !this.statusEl?.dataset?.sticky) badgeEl.textContent = count > 0 ? _f("batchTestBadgeCount", { n: count }) : __$1("batchTestReady");
 			};
 			textareaEl.addEventListener("input", () => {
 				saveBatchText(textareaEl.value);
@@ -35530,7 +37790,7 @@
 			track.appendChild(fill);
 			const statusEl = document.createElement("div");
 			statusEl.className = "mp-batch-float-status";
-			statusEl.textContent = "粘贴番号清单后点击下方「开始实测」";
+			statusEl.textContent = __$1("batchTestEmptyHint");
 			const logEl = document.createElement("div");
 			logEl.className = "mp-batch-float-log is-hidden";
 			const actions = document.createElement("div");
@@ -35538,7 +37798,7 @@
 			const runBtn = document.createElement("button");
 			runBtn.type = "button";
 			runBtn.className = "mp-s2-btn mp-s2-btn--primary";
-			runBtn.innerHTML = `${ICON_SERVER} <span>开始实测</span>`;
+			runBtn.innerHTML = `${ICON_SERVER} <span>${__$1("batchTestStartBtn")}</span>`;
 			runBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
 				this._handleRunToggle();
@@ -35546,25 +37806,25 @@
 			const clearCacheBtn = document.createElement("button");
 			clearCacheBtn.type = "button";
 			clearCacheBtn.className = "mp-s2-btn mp-s2-btn--danger";
-			const clearCacheHtml = `${ICON_TRASH} <span>清字幕缓存</span>`;
+			const clearCacheHtml = `${ICON_TRASH} <span>${__$1("batchTestClearSubBtn")}</span>`;
 			clearCacheBtn.innerHTML = clearCacheHtml;
 			bindTwoStepConfirm(clearCacheBtn, {
 				normalHtml: clearCacheHtml,
-				confirmText: "确认清空?",
+				confirmText: __$1("batchTestConfirmClear"),
 				onConfirm: async () => {
 					clearCacheBtn.disabled = true;
 					const sm = this.sm || (typeof window !== "undefined" ? window.__missPlayerUIManager?.settingsManager : null);
 					const res = await SubtitleRepository.clearLocal({ subtitleManager: sm?.controlManager?.subtitleManager });
 					clearCacheBtn.disabled = false;
 					clearCacheBtn.innerHTML = clearCacheHtml;
-					statusEl.textContent = `已清理 ${res.clearedCount} 部本地字幕缓存`;
-					Toast$1(`已清理 ${res.clearedCount} 部字幕缓存`, 2e3, "success");
+					statusEl.textContent = _f("batchTestClearedSub", { n: res.clearedCount });
+					Toast$1(_f("batchTestClearedSub", { n: res.clearedCount }), 2e3, "success");
 				}
 			});
 			const clearTextBtn = document.createElement("button");
 			clearTextBtn.type = "button";
 			clearTextBtn.className = "mp-s2-btn mp-batch-float-clear-btn";
-			clearTextBtn.textContent = "清空";
+			clearTextBtn.textContent = __$1("batchTestClearBtn");
 			clearTextBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
 				if (AiBatchTestRunner.isRunning()) return;
@@ -35611,27 +37871,27 @@
 			if (AiBatchTestRunner.isRunning()) {
 				AiBatchTestRunner.cancel();
 				this.runBtn.disabled = true;
-				this.runBtn.textContent = "正在停止…";
+				this.runBtn.textContent = __$1("batchTestStopping");
 				return;
 			}
 			saveBatchText(this.textareaEl.value);
 			const codes = parseBatchCodes(this.textareaEl.value);
 			if (!codes.length) {
 				this.badgeEl.className = "mp-batch-float-badge is-err";
-				this.badgeEl.textContent = "空清单";
-				this.statusEl.textContent = "请先在清单中输入有效番号";
-				Toast$1("未识别到有效番号", 2e3, "error");
+				this.badgeEl.textContent = __$1("batchTestEmptyBadge");
+				this.statusEl.textContent = __$1("batchTestNeedCode");
+				Toast$1(__$1("batchTestNoCodeToast"), 2e3, "error");
 				return;
 			}
 			if (!WebDavClient.hasValidEndpoint(SyncManager.getWebDavConfig())) {
 				this.badgeEl.className = "mp-batch-float-badge is-err";
-				this.badgeEl.textContent = "未配同步";
-				this.statusEl.textContent = "请先在设置中配置 WebDAV 服务器以保存诊断日志";
-				Toast$1("请先配置 WebDAV 服务器", 2200, "error");
+				this.badgeEl.textContent = __$1("batchTestNoSyncBadge");
+				this.statusEl.textContent = __$1("batchTestNeedWebdav");
+				Toast$1(__$1("batchTestNeedWebdavToast"), 2200, "error");
 				return;
 			}
 			const sm = this.sm || (typeof window !== "undefined" ? window.__missPlayerUIManager?.settingsManager : null);
-			this.runBtn.innerHTML = `${ICON_SERVER} <span>停止实测</span>`;
+			this.runBtn.innerHTML = `${ICON_SERVER} <span>${__$1("batchTestStopBtn")}</span>`;
 			this.clearCacheBtn.disabled = true;
 			this.clearTextBtn.disabled = true;
 			this.logEl.innerHTML = "";
@@ -35640,7 +37900,7 @@
 			this.badgeEl.className = "mp-batch-float-badge is-running";
 			this.badgeEl.textContent = `0/${codes.length}`;
 			this.statusEl.dataset.sticky = "1";
-			this.statusEl.textContent = `启动批量实测：共 ${codes.length} 部…`;
+			this.statusEl.textContent = _f("batchTestStarting", { n: codes.length });
 			try {
 				const summary = await AiBatchTestRunner.runBatch({
 					codes,
@@ -35651,12 +37911,23 @@
 						const pct = p.total > 0 ? Math.max(4, Math.round(p.index / p.total * 100)) : 0;
 						if (p.phase === "start") {
 							this.badgeEl.textContent = `${p.index}/${p.total} ${p.code}`;
-							this.statusEl.textContent = `[${p.index}/${p.total}] 正在抓取与分析 ${p.code}…`;
+							this.statusEl.textContent = _f("batchTestRunning", {
+								idx: p.index,
+								total: p.total,
+								code: p.code
+							});
 							this.progressFillEl.style.width = `${Math.max(4, Math.round((p.index - 1) / p.total * 100))}%`;
 						} else if (p.phase === "done") {
-							const sqiTag = p.subSqi !== null ? `SQI:${p.subSqi}` : "无字幕";
-							const upTag = p.uploadedOk ? "已上传" : `失败(${p.uploadError})`;
-							const line = `[${p.index}/${p.total}] ${p.code} · ${sqiTag} · 评${p.commentsCount} · ${upTag}`;
+							const sqiTag = p.subSqi !== null ? `SQI:${p.subSqi}` : __$1("aiStatusNoSubtitles");
+							const upTag = p.uploadedOk ? __$1("batchTestUploadedTag") : _f("batchTestFailedTag", { err: p.uploadError });
+							const line = _f("batchTestLineSummary", {
+								idx: p.index,
+								total: p.total,
+								code: p.code,
+								sqi: sqiTag,
+								comments: p.commentsCount,
+								up: upTag
+							});
 							this.progressFillEl.style.width = `${pct}%`;
 							this.badgeEl.textContent = `${p.index}/${p.total}`;
 							this.statusEl.textContent = line;
@@ -35666,18 +37937,27 @@
 				});
 				this.progressFillEl.style.width = "100%";
 				this.badgeEl.className = "mp-batch-float-badge is-ok";
-				this.badgeEl.textContent = `${summary.completed}/${summary.total} 完成`;
-				this.statusEl.textContent = `${summary.aborted ? "已中止" : "全部完成"}：成功 ${summary.completed}/${summary.total} 部，已上传 ${summary.uploadedCount} 份至 ${LlmService.getConfig().aiDebugDir}`;
-				Toast$1(`批量实测结束 (${summary.uploadedCount}/${summary.total} 已上传)`, 2600, "success");
+				this.badgeEl.textContent = `${summary.completed}/${summary.total} ${__$1("batchTestDoneSuffix")}`;
+				this.statusEl.textContent = _f("batchTestSummaryDone", {
+					status: summary.aborted ? __$1("batchTestAborted") : __$1("batchTestAllDone"),
+					done: summary.completed,
+					total: summary.total,
+					up: summary.uploadedCount,
+					dir: LlmService.getConfig().aiDebugDir
+				});
+				Toast$1(_f("batchTestUploadDoneToast", {
+					up: summary.uploadedCount,
+					total: summary.total
+				}), 2600, "success");
 			} catch (err) {
-				const errMsg = LlmService.redactSecrets(err?.message || "批量实测失败");
+				const errMsg = LlmService.redactSecrets(err?.message || __$1("batchTestDefaultErr"));
 				this.badgeEl.className = "mp-batch-float-badge is-err";
-				this.badgeEl.textContent = "异常";
+				this.badgeEl.textContent = __$1("batchTestErrorBadge");
 				this.statusEl.textContent = errMsg;
 				Toast$1(errMsg, 2400, "error");
 			} finally {
 				this.runBtn.disabled = false;
-				this.runBtn.innerHTML = `${ICON_SERVER} <span>开始实测</span>`;
+				this.runBtn.innerHTML = `${ICON_SERVER} <span>${__$1("batchTestStartBtn")}</span>`;
 				this.clearCacheBtn.disabled = false;
 				this.clearTextBtn.disabled = false;
 			}
@@ -35687,7 +37967,7 @@
 			this.root?.classList.toggle("is-minimized", this.isMinimized);
 			if (this.minBtn) {
 				this.minBtn.textContent = this.isMinimized ? "□" : "−";
-				this.minBtn.title = this.isMinimized ? "展开面板" : "最小化为胶囊";
+				this.minBtn.title = this.isMinimized ? __$1("batchTestExpandTitle") : __$1("batchTestMinTitle");
 			}
 			this._syncVideoLock();
 		}
@@ -35714,14 +37994,38 @@
 		}
 	};
 	var PRESET_VIBES = [
-		"深喉口交",
-		"NTR 冲突",
-		"淫语羞辱",
-		"足控丝袜",
-		"后入骑乘",
-		"潮吹内射",
-		"强制调教",
-		"剧情对白"
+		{
+			id: "深喉口交",
+			key: "vibeDeepthroat"
+		},
+		{
+			id: "NTR 冲突",
+			key: "vibeNtr"
+		},
+		{
+			id: "淫语羞辱",
+			key: "vibeDirtyTalk"
+		},
+		{
+			id: "足控丝袜",
+			key: "vibeFoot"
+		},
+		{
+			id: "后入骑乘",
+			key: "vibeDoggyCowgirl"
+		},
+		{
+			id: "潮吹内射",
+			key: "vibeSquirtCreampie"
+		},
+		{
+			id: "强制调教",
+			key: "vibeBondage"
+		},
+		{
+			id: "剧情对白",
+			key: "vibePlot"
+		}
 	];
 	function el(tag, cls = "", text = "", onClick = null) {
 		const n = document.createElement(tag);
@@ -35736,19 +38040,19 @@
 	}
 	function resolveStatusMeta(cfg) {
 		if (!cfg?.enabled) return {
-			text: "未启用",
+			text: __$1("s2StatusNotEnabled"),
 			tone: "muted"
 		};
 		const count = LlmService.getRotationPool(cfg).length;
 		if (count > 1) return {
-			text: `已配置 (${count} 节点)`,
+			text: _f("s2StatusConfiguredNodes", { n: count }),
 			tone: "ok"
 		};
 		return count === 1 ? {
-			text: "已配置",
+			text: __$1("s2Configured"),
 			tone: "ok"
 		} : {
-			text: "待完善",
+			text: __$1("s2StatusIncomplete"),
 			tone: "warn"
 		};
 	}
@@ -35848,8 +38152,8 @@
 			return saved;
 		};
 		const enableRow = createToggleRow({
-			title: "启用 AI 服务",
-			subtext: "首次进入播放器自动生成（缓存 7 天），支持随时手动重新生成",
+			title: __$1("s2AiEnableTitle"),
+			subtext: __$1("s2AiEnableSub"),
 			checked: Boolean(cfg.enabled),
 			onChange: persistConfig
 		});
@@ -35889,7 +38193,7 @@
 			const list = q && q !== cur.toLowerCase() ? models.filter((m) => m.toLowerCase().includes(q)) : models;
 			modelOptsEl.innerHTML = "";
 			if (list.length === 0) {
-				modelOptsEl.appendChild(el("div", "mp-s2-combobox-empty", models.length === 0 ? "点击「刷新列表」获取模型，或直接输入" : "无匹配模型，可直接保留手动输入"));
+				modelOptsEl.appendChild(el("div", "mp-s2-combobox-empty", models.length === 0 ? __$1("s2AiModelsEmpty") : __$1("s2AiModelsNoMatch")));
 				return;
 			}
 			list.forEach((id) => {
@@ -35909,10 +38213,10 @@
 		};
 		const fetchModelsToMenu = async (openMenu = true) => {
 			const cleanBase = LlmService.sanitizeBaseUrl(baseField.input.value);
-			if (!cleanBase) return Toast$1("请先填写有效的接口地址", 2e3, "info");
+			if (!cleanBase) return Toast$1(__$1("llmNeedBaseUrl"), 2e3, "info");
 			if (openMenu) {
 				setMenuOpen(true);
-				modelOptsEl.innerHTML = "<div class=\"mp-s2-combobox-empty\">正在获取模型列表…</div>";
+				modelOptsEl.innerHTML = `<div class="mp-s2-combobox-empty">${__$1("s2AiFetchingModels")}</div>`;
 			}
 			const active = getActive();
 			const res = await LlmService.fetchModels({
@@ -35926,7 +38230,7 @@
 				if (!modelField.input.value.trim() && filtered[0]) modelField.input.value = filtered[0];
 				persistConfig();
 				renderModelOptions("");
-			} else if (openMenu) modelOptsEl.innerHTML = `<div class="mp-s2-combobox-empty">${res?.message || "暂无列表，可直接输入模型名"}</div>`;
+			} else if (openMenu) modelOptsEl.innerHTML = `<div class="mp-s2-combobox-empty">${res?.message || __$1("s2AiNoModelList")}</div>`;
 		};
 		const loadProvider = (id, fallback = null) => {
 			activeProviderId = id;
@@ -35946,7 +38250,7 @@
 			renderPoolList();
 		};
 		AI_PROVIDER_PRESETS.forEach((preset) => {
-			const chip = el("button", "mp-s2-chip", preset.label, () => {
+			const chip = el("button", "mp-s2-chip", getAiProviderLabel(preset), () => {
 				const match = providers.find((p) => p.id === preset.id || p.presetId === preset.id);
 				const tid = match ? match.id : preset.id;
 				if (!match) ensureSlot(tid, preset.id);
@@ -35964,7 +38268,7 @@
 			providers.push({
 				id: nid,
 				presetId: "openai-compat",
-				name: `通用接口 ${seq}`,
+				name: _f("s2AiCustomEndpointName", { n: seq }),
 				baseUrl: "",
 				model: "",
 				apiKeys: [],
@@ -35975,25 +38279,25 @@
 			loadProvider(nid, getPresetMeta("openai-compat"));
 			persistConfig();
 		});
-		addCustomBtn.innerHTML = `${ICON_PLUS}<span>新增接口</span>`;
+		addCustomBtn.innerHTML = `${ICON_PLUS}<span>${__$1("s2AiAddCustomEndpoint")}</span>`;
 		presetsWrap.appendChild(addCustomBtn);
 		const initP = getActive();
 		const initMeta = getPresetMeta(initP?.presetId || activeProviderId);
 		const rotateRow = createToggleRow({
-			title: "参与轮询调度",
-			subtext: "配置多个提供商时，开启后将参与跨提供商轮询与故障切换",
+			title: __$1("s2AiRotateTitle"),
+			subtext: __$1("s2AiRotateSub"),
 			checked: initP ? initP.enabled !== false : true,
 			onChange: persistConfig
 		});
 		const baseField = createField({
-			label: "接口地址",
+			label: __$1("s2AiEndpointUrl"),
 			value: initP ? initP.baseUrl || "" : cfg.baseUrl || "",
 			placeholder: initMeta.basePlaceholder,
 			onChange: () => {
 				const active = ensureSlot(activeProviderId);
 				const detected = detectProviderPresetId(baseField.input.value);
 				active.presetId = detected;
-				if (detected !== "openai-compat") active.name = getPresetMeta(detected).label;
+				if (detected !== "openai-compat") active.name = getAiProviderLabel(getPresetMeta(detected));
 				updatePresetHighlight();
 				persistConfig();
 			}
@@ -36005,9 +38309,9 @@
 			else setMenuOpen(true);
 		});
 		modelToggleBtn.innerHTML = ICON_CHEVRON_RIGHT;
-		modelToggleBtn.setAttribute("aria-label", "展开或收起模型列表");
+		modelToggleBtn.setAttribute("aria-label", __$1("s2AiToggleModelsAria"));
 		const modelField = createField({
-			label: "模型名称",
+			label: __$1("s2AiModelName"),
 			value: initP ? initP.model || "" : cfg.model || "",
 			placeholder: initMeta.modelPlaceholder,
 			trailingEl: modelToggleBtn,
@@ -36018,23 +38322,23 @@
 		});
 		const modelMenuEl = el("div", "mp-s2-combobox-menu is-hidden");
 		const menuHead = el("div", "mp-s2-combobox-head");
-		menuHead.appendChild(el("span", "", "API 模型列表"));
-		menuHead.appendChild(el("button", "mp-s2-inline-link", "刷新列表", () => fetchModelsToMenu(true)));
+		menuHead.appendChild(el("span", "", __$1("s2AiApiModelsLabel")));
+		menuHead.appendChild(el("button", "mp-s2-inline-link", __$1("s2AiRefreshModelsBtn"), () => fetchModelsToMenu(true)));
 		const modelOptsEl = el("div", "mp-s2-combobox-opts");
 		modelMenuEl.appendChild(menuHead);
 		modelMenuEl.appendChild(modelOptsEl);
 		modelField.element.appendChild(modelMenuEl);
 		const keyFieldWrap = el("div", "mp-s2-field");
 		const keyLabelRow = el("div", "mp-s2-field-label-row");
-		keyLabelRow.appendChild(el("label", "mp-s2-field-label", "密钥 (支持多 Key 轮询)"));
-		const keyGetLink = el("a", "mp-s2-inline-link is-hidden", "获取密钥", () => {});
+		keyLabelRow.appendChild(el("label", "mp-s2-field-label", __$1("s2AiKeyLabel")));
+		const keyGetLink = el("a", "mp-s2-inline-link is-hidden", __$1("s2AiGetKeyLink"), () => {});
 		keyGetLink.href = "#";
 		keyGetLink.target = "_blank";
 		keyGetLink.rel = "noopener noreferrer";
 		keyLabelRow.appendChild(keyGetLink);
 		const keyInput = el("input", "mp-s2-input");
 		keyInput.type = "password";
-		keyInput.placeholder = "输入密钥，点 + 可添加多个轮询";
+		keyInput.placeholder = __$1("s2AiKeyPlaceholder");
 		const initKeys = initP?.apiKeys || cfg.apiKeys || [];
 		if (initP) initP._pinnedKeys = initKeys.length > 1 ? [...initKeys] : [];
 		keyInput.value = initKeys.length === 1 ? initKeys[0] : "";
@@ -36045,7 +38349,7 @@
 			eyeBtn.innerHTML = keyVisible ? ICON_EYE_OFF : ICON_EYE;
 		});
 		eyeBtn.innerHTML = ICON_EYE;
-		eyeBtn.setAttribute("aria-label", "显示或隐藏密钥");
+		eyeBtn.setAttribute("aria-label", __$1("s2AiToggleKeyAria"));
 		const commitKeys = () => {
 			const parsed = parseApiKeys(keyInput.value);
 			if (parsed.length === 0) return;
@@ -36058,7 +38362,7 @@
 		};
 		const addKeyBtn = el("button", "mp-s2-btn mp-s2-btn--icon mp-s2-key-add-btn", "", commitKeys);
 		addKeyBtn.innerHTML = ICON_PLUS;
-		addKeyBtn.setAttribute("aria-label", "添加密钥到轮询池");
+		addKeyBtn.setAttribute("aria-label", __$1("s2AiAddKeyAria"));
 		keyInput.addEventListener("keydown", (e) => {
 			if (e.key === "Enter") {
 				e.preventDefault();
@@ -36084,11 +38388,11 @@
 			ready.forEach((item) => {
 				const row = el("div", `mp-s2-pool-row ${item.id === activeProviderId ? "is-active" : ""}`.trim());
 				const mainBtn = el("button", "mp-s2-pool-main", "", () => loadProvider(item.id));
-				mainBtn.appendChild(el("span", "mp-s2-pool-name", item.name || getPresetMeta(item.presetId).label));
-				mainBtn.appendChild(el("span", "mp-s2-pool-meta", `${item.model || "未填模型"} · ${(item.apiKeys || []).length} Key`));
+				mainBtn.appendChild(el("span", "mp-s2-pool-name", item.name || getAiProviderLabel(getPresetMeta(item.presetId))));
+				mainBtn.appendChild(el("span", "mp-s2-pool-meta", `${item.model || __$1("s2AiModelUnset")} · ${(item.apiKeys || []).length} Key`));
 				const actions = el("div", "mp-s2-pool-actions");
 				const isOn = item.enabled !== false;
-				actions.appendChild(el("button", `mp-s2-pool-toggle ${isOn ? "is-on" : ""}`.trim(), isOn ? "轮询中" : "已停用", () => {
+				actions.appendChild(el("button", `mp-s2-pool-toggle ${isOn ? "is-on" : ""}`.trim(), isOn ? __$1("s2AiPoolActive") : __$1("s2AiPoolPaused"), () => {
 					item.enabled = !(item.enabled !== false);
 					if (item.id === activeProviderId) rotateRow.setChecked(item.enabled);
 					persistConfig();
@@ -36112,9 +38416,9 @@
 			const saved = persistConfig();
 			const target = saved.providers?.find((p) => p.id === activeProviderId) || saved;
 			testBtn.disabled = true;
-			syncPill("测试中…", "info");
+			syncPill(__$1("s2AiTestingBadge"), "info");
 			statusBox.className = "mp-s2-status-box is-running";
-			statusBox.textContent = "正在检测 AI 接口连通性…";
+			statusBox.textContent = __$1("s2AiTestingConn");
 			try {
 				const res = await LlmService.testConnection(target);
 				if (res?.ok) {
@@ -36127,21 +38431,21 @@
 						persistConfig();
 						if (modelMenuOpen) renderModelOptions("");
 					}
-					const note = res.models?.length > 0 ? `（可用模型 ${res.models.length} 个）` : "";
-					syncPill("已连通", "ok");
+					const note = res.models?.length > 0 ? _f("s2AiAvailableModelsNote", { n: res.models.length }) : "";
+					syncPill(__$1("s2AiConnectedBadge"), "ok");
 					statusBox.className = "mp-s2-status-box is-ok";
-					statusBox.textContent = `${res.message || "接口连通正常"}${note}`;
-					Toast$1(res.message || "接口连通正常", 2200, "success");
+					statusBox.textContent = `${res.message || __$1("llmModelsConnected")}${note}`;
+					Toast$1(res.message || __$1("llmModelsConnected"), 2200, "success");
 				} else {
-					const msg = res?.message || "无法连接服务端";
-					syncPill("未连通", "err");
+					const msg = res?.message || __$1("llmConnectFailed");
+					syncPill(__$1("s2AiDisconnectedBadge"), "err");
 					statusBox.className = "mp-s2-status-box is-err";
 					statusBox.textContent = msg;
 					Toast$1(msg, 2500, "error");
 				}
 			} catch (err) {
-				const msg = LlmService.redactSecrets(err?.message || "无法连接服务端");
-				syncPill("未连通", "err");
+				const msg = LlmService.redactSecrets(err?.message || __$1("llmConnectFailed"));
+				syncPill(__$1("s2AiDisconnectedBadge"), "err");
 				statusBox.className = "mp-s2-status-box is-err";
 				statusBox.textContent = msg;
 				Toast$1(msg, 2500, "error");
@@ -36149,44 +38453,44 @@
 				testBtn.disabled = false;
 			}
 		});
-		testBtn.innerHTML = `${ICON_SERVER} <span>测试 AI 连通性</span>`;
+		testBtn.innerHTML = `${ICON_SERVER} <span>${__$1("s2AiTestBtn")}</span>`;
 		actionsRow.appendChild(testBtn);
 		const featuresBox = el("div", "mp-s2-conditional");
 		const guideRow = createToggleRow({
-			title: "AI 选片导览",
-			subtext: "整理跨站评论看点避坑、开场跳过建议，并按偏好提取参考时间点",
+			title: __$1("s2AiGuideTitle"),
+			subtext: __$1("s2AiGuideSub"),
 			checked: cfg.featureCommentBrief !== false,
 			onChange: persistConfig
 		});
 		const vibeWrap = el("div", "mp-s2-field");
-		vibeWrap.appendChild(el("label", "mp-s2-field-label", "我的性癖偏好 (可选，最多 6 项)"));
+		vibeWrap.appendChild(el("label", "mp-s2-field-label", __$1("s2AiVibesLabel")));
 		const vibeChipsWrap = el("div", "mp-s2-chips mp-s2-ai-vibes");
 		const vibeBtns = new Map();
 		const syncVibes = () => vibeBtns.forEach((b, id) => b.classList.toggle("is-active", activeVibeTags.includes(id)));
 		PRESET_VIBES.forEach((v) => {
-			const c = el("button", "mp-s2-chip", v, () => {
-				if (activeVibeTags.includes(v)) activeVibeTags = activeVibeTags.filter((x) => x !== v);
-				else if (activeVibeTags.length < 6) activeVibeTags = [...activeVibeTags, v];
-				else return Toast$1("最多选择 6 个看点偏好", 1800, "info");
+			const c = el("button", "mp-s2-chip", __$1(v.key), () => {
+				if (activeVibeTags.includes(v.id)) activeVibeTags = activeVibeTags.filter((x) => x !== v.id);
+				else if (activeVibeTags.length < 6) activeVibeTags = [...activeVibeTags, v.id];
+				else return Toast$1(__$1("s2AiMaxVibesWarn"), 1800, "info");
 				syncVibes();
 				persistConfig();
 			});
-			c.dataset.vibe = v;
-			vibeBtns.set(v, c);
+			c.dataset.vibe = v.id;
+			vibeBtns.set(v.id, c);
 			vibeChipsWrap.appendChild(c);
 		});
 		syncVibes();
 		vibeWrap.appendChild(vibeChipsWrap);
 		const autoTagRow = createToggleRow({
-			title: "收藏自动打标",
-			subtext: "收藏片段时后台补全语义标签，方便日后按偏好筛选",
+			title: __$1("s2AiAutoTagTitle"),
+			subtext: __$1("s2AiAutoTagSub"),
 			checked: cfg.featureAutoTag !== false,
 			onChange: persistConfig
 		});
 		const autoTagMarkWrap = el("div", "mp-s2-conditional");
 		const autoTagOnMarkRow = createToggleRow({
-			title: "手动标记时自动触发 AI 建议",
-			subtext: "关闭后仅点击「AI 建议」按钮时才发起请求",
+			title: __$1("s2AiAutoTagOnMarkTitle"),
+			subtext: __$1("s2AiAutoTagOnMarkSub"),
 			checked: Boolean(cfg.autoTagOnMark),
 			onChange: persistConfig
 		});
@@ -36198,15 +38502,15 @@
 			autoTagMarkWrap
 		].forEach((node) => featuresBox.appendChild(node));
 		const aiDebugRow = createToggleRow({
-			title: "AI 调试录制与实测悬浮窗",
-			subtext: "开启后自动上传 AI 诊断至 WebDAV，并显示全局实测悬浮窗",
+			title: __$1("s2AiDebugTitle"),
+			subtext: __$1("s2AiDebugSub"),
 			checked: Boolean(cfg.aiDebugEnabled),
 			onChange: (checked) => {
 				persistConfig();
 				if (checked) {
 					if (sm?.settingsV2Manager?.close) sm.settingsV2Manager.close();
 					else sm?.closeSettings?.();
-					if (!BatchTestFloatModal.open({ settingsManager: sm })) Toast$1("已开启 AI 调试，进入播放器后自动显示实测悬浮窗", 2200, "info");
+					if (!BatchTestFloatModal.open({ settingsManager: sm })) Toast$1(__$1("s2AiDebugToast"), 2200, "info");
 				} else {
 					if (AiBatchTestRunner.isRunning()) AiBatchTestRunner.cancel();
 					BatchTestFloatModal.destroyActive();
@@ -36224,7 +38528,7 @@
 			modelField.element,
 			keyFieldWrap,
 			poolWrap,
-			el("div", "mp-s2-meta-line", "配置与密钥随 WebDAV 多端同步；多 Key 与已启用提供商自动轮询"),
+			el("div", "mp-s2-meta-line", __$1("s2AiMetaSyncNote")),
 			actionsRow,
 			statusBox,
 			featuresBox,
@@ -36237,7 +38541,7 @@
 		const expanded = sm?.isSectionExpanded ? sm.isSectionExpanded("s2_ai", false) : false;
 		return createAccordionCard({
 			iconSvg: iconSvg || ICON_SERVER,
-			title: "AI 服务",
+			title: __$1("s2AiServiceTitle"),
 			statusText: initialStatus.text,
 			statusTone: initialStatus.tone,
 			expanded,
@@ -36262,10 +38566,10 @@
 			this._render();
 		}
 		_formatSyncTime(ts) {
-			if (!ts) return "尚未同步";
+			if (!ts) return __$1("s2ConnNotSyncedYet");
 			const diffSec = Math.floor((Date.now() - ts) / 1e3);
-			if (diffSec < 60) return "刚刚";
-			if (diffSec < 3600) return `${Math.floor(diffSec / 60)} 分钟前`;
+			if (diffSec < 60) return __$1("s2ConnJustNow");
+			if (diffSec < 3600) return _f("s2ConnMinsAgo", { n: Math.floor(diffSec / 60) });
 			const d = new Date(ts);
 			return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 		}
@@ -36331,7 +38635,7 @@
 					eyeBtn.type = "button";
 					eyeBtn.className = "mp-s2-icon-btn";
 					eyeBtn.innerHTML = ICON_EYE;
-					eyeBtn.title = "显示或隐藏密码";
+					eyeBtn.title = __$1("s2ConnShowPassTitle");
 					const passField = createField({
 						label: __$1("webdavPassword") || "密码 / 应用专用密码",
 						type: "password",
@@ -36373,10 +38677,10 @@
 					const metaLine = document.createElement("div");
 					metaLine.className = "mp-s2-meta-line";
 					const deviceSpan = document.createElement("span");
-					deviceSpan.textContent = `设备: ${getDeviceName()} (${getOrCreateClientId().slice(-6)})`;
+					deviceSpan.textContent = `${__$1("s2ConnDevicePrefix")}: ${getDeviceName()} (${getOrCreateClientId().slice(-6)})`;
 					const timeSpan = document.createElement("span");
 					const refreshTime = () => {
-						timeSpan.textContent = `上次: ${this._formatSyncTime(SyncManager.getLastSyncTime())}`;
+						timeSpan.textContent = `${__$1("s2ConnLastSyncPrefix")}: ${this._formatSyncTime(SyncManager.getLastSyncTime())}`;
 					};
 					refreshTime();
 					metaLine.appendChild(deviceSpan);
@@ -36421,23 +38725,23 @@
 						e.stopPropagation();
 						const cfg = persistInputs();
 						if (!WebDavClient.hasValidEndpoint(cfg)) {
-							showStatusBox("请输入 WebDAV 服务器地址", "err");
+							showStatusBox(__$1("s2ConnNeedDavUrl"), "err");
 							return;
 						}
 						setBusy(true);
-						showStatusBox("正在检测 WebDAV 连通性…", "running");
+						showStatusBox(__$1("s2ConnTestingDav"), "running");
 						try {
 							const res = await SyncManager.testConnection(cfg);
 							if (res && res.success) {
-								showStatusBox(res.message || "连接成功", "ok");
-								setStatus("连接正常", "ok");
+								showStatusBox(res.message || __$1("s2ConnOk"), "ok");
+								setStatus(__$1("s2ConnOnlineBadge"), "ok");
 							} else {
-								showStatusBox(res?.message || "连接失败", "err");
-								setStatus("连接异常", "err");
+								showStatusBox(res?.message || __$1("s2ConnConnectFailed"), "err");
+								setStatus(__$1("s2ConnErrorBadge"), "err");
 							}
 						} catch (err) {
-							showStatusBox(err.message || "连接失败", "err");
-							setStatus("连接异常", "err");
+							showStatusBox(err.message || __$1("s2ConnConnectFailed"), "err");
+							setStatus(__$1("s2ConnErrorBadge"), "err");
 						} finally {
 							setBusy(false);
 						}
@@ -36446,48 +38750,48 @@
 						e.stopPropagation();
 						const cfg = persistInputs();
 						if (!WebDavClient.hasValidEndpoint(cfg)) {
-							showStatusBox("请输入 WebDAV 服务器地址", "err");
+							showStatusBox(__$1("s2ConnNeedDavUrl"), "err");
 							return;
 						}
 						setBusy(true);
-						showStatusBox("正在执行双端增量合并…", "running");
+						showStatusBox(__$1("s2ConnMerging"), "running");
 						try {
 							const res = await SyncManager.executeSync({
 								mode: "merge",
 								config: cfg,
 								playerState: this.sm.playerCore?.options?.playerState
 							});
-							showStatusBox(res.message || "合并同步成功", "ok");
+							showStatusBox(res.message || __$1("s2ConnSyncSuccess"), "ok");
 							refreshTime();
 							this.sm.syncState();
-							Toast$1(res.message || "合并同步成功", 2200, "success");
+							Toast$1(res.message || __$1("s2ConnSyncSuccess"), 2200, "success");
 						} catch (err) {
-							showStatusBox(err.message || "同步失败", "err");
+							showStatusBox(err.message || __$1("s2ConnSyncFailed"), "err");
 						} finally {
 							setBusy(false);
 						}
 					});
 					bindTwoStepConfirm(uploadBtn, {
 						normalHtml: uploadNormalHtml,
-						confirmText: "确认上传覆盖?",
+						confirmText: __$1("s2ConnConfirmUpload"),
 						onConfirm: async () => {
 							const cfg = persistInputs();
 							if (!WebDavClient.hasValidEndpoint(cfg)) {
-								showStatusBox("请输入 WebDAV 服务器地址", "err");
+								showStatusBox(__$1("s2ConnNeedDavUrl"), "err");
 								return;
 							}
 							setBusy(true);
-							showStatusBox("正在上传本地配置覆盖云端…", "running");
+							showStatusBox(__$1("s2ConnUploading"), "running");
 							try {
 								const res = await SyncManager.executeSync({
 									mode: "upload",
 									config: cfg,
 									playerState: this.sm.playerCore?.options?.playerState
 								});
-								showStatusBox(res.message || "已成功覆盖云端备份", "ok");
+								showStatusBox(res.message || __$1("s2ConnUploadedOk"), "ok");
 								refreshTime();
 							} catch (err) {
-								showStatusBox(err.message || "上传失败", "err");
+								showStatusBox(err.message || __$1("s2ConnUploadFailed"), "err");
 							} finally {
 								setBusy(false);
 							}
@@ -36495,26 +38799,26 @@
 					});
 					bindTwoStepConfirm(downloadBtn, {
 						normalHtml: downloadNormalHtml,
-						confirmText: "确认拉取覆盖?",
+						confirmText: __$1("s2ConnConfirmDownload"),
 						onConfirm: async () => {
 							const cfg = persistInputs();
 							if (!WebDavClient.hasValidEndpoint(cfg)) {
-								showStatusBox("请输入 WebDAV 服务器地址", "err");
+								showStatusBox(__$1("s2ConnNeedDavUrl"), "err");
 								return;
 							}
 							setBusy(true);
-							showStatusBox("正在从云端恢复并覆盖本地…", "running");
+							showStatusBox(__$1("s2ConnDownloading"), "running");
 							try {
 								const res = await SyncManager.executeSync({
 									mode: "download",
 									config: cfg,
 									playerState: this.sm.playerCore?.options?.playerState
 								});
-								showStatusBox(res.message || "已恢复云端备份", "ok");
+								showStatusBox(res.message || __$1("s2ConnDownloadedOk"), "ok");
 								refreshTime();
 								this.sm.syncState();
 							} catch (err) {
-								showStatusBox(err.message || "拉取失败", "err");
+								showStatusBox(err.message || __$1("s2ConnDownloadFailed"), "err");
 							} finally {
 								setBusy(false);
 							}
@@ -36540,10 +38844,10 @@
 		_openPeachWeb(targetUrl) {
 			const clean = PeachService.sanitizeBaseUrl(targetUrl);
 			if (!clean) {
-				Toast$1("请先填写或选择有效的 Peach 服务地址", 2e3, "warning");
+				Toast$1(__$1("s2ConnNeedPeachUrl"), 2e3, "warning");
 				return;
 			}
-			Toast$1("正在前往 Peach Web，进入后将自动签发并配对", 2e3, "info");
+			Toast$1(__$1("s2ConnOpeningPeach"), 2e3, "info");
 			if (typeof GM_openInTab === "function") GM_openInTab(clean, {
 				active: true,
 				insert: true
@@ -36557,23 +38861,23 @@
 		_buildPeachAccordion() {
 			const config = PeachService.getConfig();
 			const isExpanded = this.sm ? this.sm.isSectionExpanded("s2_peach", false) : false;
-			const initialText = config.enabled ? PeachService.hasDedicatedToken() ? "已配置" : "待配对" : "未启用";
+			const initialText = config.enabled ? PeachService.hasDedicatedToken() ? __$1("s2Configured") : __$1("s2ConnPeachPendingPair") : __$1("s2StatusNotEnabled");
 			const initialTone = config.enabled ? PeachService.hasDedicatedToken() ? "ok" : "warn" : "muted";
 			const scheduleStatusCheck = (setPillStatus) => {
 				if (this._peachCheckTimer) clearTimeout(this._peachCheckTimer);
-				setPillStatus("测试中…", "info");
+				setPillStatus(__$1("s2AiTestingBadge"), "info");
 				this._peachCheckTimer = setTimeout(async () => {
 					const res = await PeachService.testConnection();
-					if (res && res.ok) setPillStatus(res.status === "full" ? "全功能已连" : "仅入库", "ok");
+					if (res && res.ok) setPillStatus(res.status === "full" ? __$1("s2ConnPeachFullBadge") : __$1("s2ConnPeachIngestBadge"), "ok");
 					else {
 						const latest = PeachService.getConfig();
-						setPillStatus(latest.enabled ? "未连通" : "未启用", latest.enabled ? "err" : "muted");
+						setPillStatus(latest.enabled ? __$1("s2AiDisconnectedBadge") : __$1("s2StatusNotEnabled"), latest.enabled ? "err" : "muted");
 					}
 				}, 350);
 			};
 			this.peachAccordion = createAccordionCard({
 				iconSvg: ICON_PEACH,
-				title: "Peach 入库",
+				title: __$1("s2ConnPeachTitle"),
 				statusText: initialText,
 				statusTone: initialTone,
 				expanded: isExpanded,
@@ -36587,14 +38891,14 @@
 						if (uiManager && typeof uiManager.updatePeachButtonVisibility === "function") uiManager.updatePeachButtonVisibility();
 					};
 					const enableRow = createToggleRow({
-						title: "启用 Peach 入库",
-						subtext: "顶栏显示一键入库胶囊，通过 WebDAV 写入 .strm",
+						title: __$1("s2ConnPeachEnableTitle"),
+						subtext: __$1("s2ConnPeachEnableSub"),
 						checked: Boolean(config.enabled),
 						onChange: (checked) => {
 							PeachService.saveConfig({ enabled: checked });
 							refreshPeachButtons();
 							if (checked) scheduleStatusCheck(setStatus);
-							else setStatus("未启用", "muted");
+							else setStatus(__$1("s2StatusNotEnabled"), "muted");
 						}
 					});
 					body.appendChild(enableRow.element);
@@ -36603,13 +38907,13 @@
 					const clearBaseBtn = document.createElement("button");
 					clearBaseBtn.type = "button";
 					clearBaseBtn.className = `mp-s2-btn mp-s2-btn--danger mp-s2-btn--sm ${config.base ? "" : "is-hidden"}`.trim();
-					clearBaseBtn.textContent = "删除";
+					clearBaseBtn.textContent = __$1("s2ConnDeleteBtn");
 					const tokenStatusRow = document.createElement("div");
 					tokenStatusRow.className = "mp-s2-meta-line";
 					const originsWrap = document.createElement("div");
 					originsWrap.className = "mp-s2-chips";
 					const baseField = createField({
-						label: "Peach 服务地址 (支持直接粘贴配对 JSON)",
+						label: __$1("s2ConnPeachUrlLabel"),
 						value: config.base || "",
 						placeholder: "http://192.168.1.x:8000",
 						trailingEl: clearBaseBtn,
@@ -36622,11 +38926,11 @@
 						const latest = PeachService.getConfig();
 						if (!(baseField.input.value.trim() || latest.base)) return;
 						const hasToken = PeachService.hasDedicatedToken();
-						const pill = createPill(hasToken ? "专用令牌已绑定" : "未获取专用令牌", hasToken ? "ok" : "warn");
+						const pill = createPill(hasToken ? __$1("s2ConnTokenBound") : __$1("s2ConnTokenMissing"), hasToken ? "ok" : "warn");
 						const actionBtn = document.createElement("button");
 						actionBtn.type = "button";
 						actionBtn.className = "mp-s2-btn";
-						actionBtn.textContent = hasToken ? "重新获取" : "打开 Peach 配对";
+						actionBtn.textContent = hasToken ? __$1("s2ConnPeachRefreshToken") : __$1("s2ConnPeachOpenPair");
 						actionBtn.addEventListener("click", async (e) => {
 							e.stopPropagation();
 							const target = baseField.input.value.trim() || PeachService.getConfig().base;
@@ -36634,7 +38938,7 @@
 								actionBtn.disabled = true;
 								const res = await PeachService.acquireDedicatedToken(target);
 								actionBtn.disabled = false;
-								Toast$1(res?.ok ? "令牌已刷新" : res?.message || "获取失败", 1800, res?.ok ? "success" : "warning");
+								Toast$1(res?.ok ? __$1("s2ConnTokenRefreshed") : res?.message || __$1("s2ConnFetchFailed"), 1800, res?.ok ? "success" : "warning");
 								renderTokenRow();
 								scheduleStatusCheck(setStatus);
 							} else this._openPeachWeb(target);
@@ -36695,7 +38999,7 @@
 								});
 								baseField.input.value = newBase;
 								enableRow.setChecked(true, false);
-								Toast$1("已导入 Peach 配对信息", 1800, "success");
+								Toast$1(__$1("s2ConnPeachImported"), 1800, "success");
 							}
 						} catch (_) {}
 						else {
@@ -36719,10 +39023,10 @@
 						refreshPeachButtons();
 						renderOriginChips();
 						renderTokenRow();
-						setStatus("未启用", "muted");
+						setStatus(__$1("s2StatusNotEnabled"), "muted");
 					});
 					const gwBaseField = createField({
-						label: "流网关地址",
+						label: __$1("s2ConnGatewayUrl"),
 						value: config.gatewayBase || "",
 						placeholder: "http://host.docker.internal:8765",
 						onChange: (val) => {
@@ -36731,7 +39035,7 @@
 						}
 					});
 					const gwTokenField = createField({
-						label: "网关播放 Token",
+						label: __$1("s2ConnGatewayToken"),
 						value: config.gatewayToken || "dev",
 						placeholder: "dev",
 						onChange: (val) => {
@@ -36752,11 +39056,11 @@
 							const norm = base.endsWith("/") ? base : `${base}/`;
 							const note = document.createElement("div");
 							note.className = "mp-s2-status-box";
-							note.textContent = `模式 A：复用主同步网盘，写入 ${norm}peach-media/`;
+							note.textContent = _f("s2ConnModeANote", { dir: `${norm}peach-media/` });
 							subpanelHost.appendChild(note);
 						} else if (mode === "sync_custom" && hasSync) {
 							const dirField = createField({
-								label: "自定义存放子目录 (模式 B)",
+								label: __$1("s2ConnModeBLabel"),
 								value: config.webdavCustomDir || config.strmDir || "/Media/STRM/",
 								placeholder: "/Media/STRM/",
 								onChange: (val) => PeachService.saveConfig({ webdavCustomDir: val.trim() })
@@ -36764,28 +39068,28 @@
 							subpanelHost.appendChild(dirField.element);
 						} else {
 							const sUrl = createField({
-								label: "独立 WebDAV 主地址 (模式 C)",
+								label: __$1("s2ConnStandaloneUrl"),
 								value: config.webdavStandaloneUrl || "",
 								placeholder: "https://dav.example.com/dav/"
 							});
 							const sLan = createField({
-								label: "独立备用 / 局域网地址 (选填)",
+								label: __$1("s2ConnStandaloneLanUrl"),
 								value: config.webdavStandaloneLanUrl || "",
 								placeholder: "http://192.168.1.x:8080"
 							});
 							const sUser = createField({
-								label: "用户名",
+								label: __$1("s2ConnUsername"),
 								value: config.webdavStandaloneUser || "",
-								placeholder: "用户名"
+								placeholder: __$1("s2ConnUsername")
 							});
 							const sPass = createField({
-								label: "密码",
+								label: __$1("s2ConnPassword"),
 								type: "password",
 								value: config.webdavStandalonePass || "",
 								placeholder: "••••••••"
 							});
 							const sDir = createField({
-								label: "存放子目录",
+								label: __$1("s2ConnSubdir"),
 								value: config.webdavStandaloneDir || "/Media/STRM/",
 								placeholder: "/Media/STRM/"
 							});
@@ -36814,22 +39118,22 @@
 					modeWrap.className = "mp-s2-field";
 					const modeLbl = document.createElement("label");
 					modeLbl.className = "mp-s2-field-label";
-					modeLbl.textContent = "STRM 写入方式";
+					modeLbl.textContent = __$1("s2ConnStrmMode");
 					modeWrap.appendChild(modeLbl);
 					if (hasSync) {
 						const seg = createSegmentedControl({
 							fullWidth: true,
 							options: [
 								{
-									label: "复用默认",
+									label: __$1("s2ConnModeReuse"),
 									value: PEACH_WEBDAV_MODE_SYNC_DEFAULT
 								},
 								{
-									label: "自定义目录",
+									label: __$1("s2ConnModeCustom"),
 									value: PEACH_WEBDAV_MODE_SYNC_CUSTOM
 								},
 								{
-									label: "独立网盘",
+									label: __$1("s2ConnModeStandalone"),
 									value: PEACH_WEBDAV_MODE_STANDALONE
 								}
 							],
@@ -36849,19 +39153,19 @@
 					const testPeachBtn = document.createElement("button");
 					testPeachBtn.type = "button";
 					testPeachBtn.className = "mp-s2-btn mp-s2-btn--primary";
-					testPeachBtn.innerHTML = `${ICON_SERVER} <span>测试 Peach 与网关连通性</span>`;
+					testPeachBtn.innerHTML = `${ICON_SERVER} <span>${__$1("s2ConnTestPeachBtn")}</span>`;
 					testPeachBtn.addEventListener("click", async (e) => {
 						e.stopPropagation();
 						testPeachBtn.disabled = true;
-						setStatus("测试中…", "info");
+						setStatus(__$1("s2AiTestingBadge"), "info");
 						const res = await PeachService.testConnection();
 						testPeachBtn.disabled = false;
 						if (res && res.ok) {
-							setStatus(res.status === "full" ? "全功能已连" : "仅入库", "ok");
-							Toast$1(res.message || "Peach 连通正常", 2e3, "success");
+							setStatus(res.status === "full" ? __$1("s2ConnPeachFullBadge") : __$1("s2ConnPeachIngestBadge"), "ok");
+							Toast$1(res.message || __$1("s2ConnPeachOk"), 2e3, "success");
 						} else {
-							setStatus("未连通", "err");
-							Toast$1(res?.message || "连接失败", 2500, "warning");
+							setStatus(__$1("s2AiDisconnectedBadge"), "err");
+							Toast$1(res?.message || __$1("s2ConnConnectFailed"), 2500, "warning");
 						}
 					});
 					actionRow.appendChild(testPeachBtn);
@@ -37056,13 +39360,13 @@
 					actionForm.className = "mp-s2-form";
 					const cacheLabel = document.createElement("div");
 					cacheLabel.className = "mp-s2-field-label";
-					cacheLabel.textContent = "本机临时缓存管理";
+					cacheLabel.textContent = __$1("s2CacheGroupLabel");
 					actionForm.appendChild(cacheLabel);
 					const cacheGrid = document.createElement("div");
 					cacheGrid.className = "mp-s2-actions";
 					const statusLine = document.createElement("div");
 					statusLine.className = "mp-s2-meta-line";
-					statusLine.textContent = "仅清理本机临时缓存，不删除 A-B 标记、观看热度、账号配置与 WebDAV 云端数据";
+					statusLine.textContent = __$1("s2CachePrivacyNote");
 					const clearCommentsCache = async () => {
 						await CommentCacheManager.clearAll();
 						CrazyScraper._completedCodes.clear();
@@ -37072,35 +39376,35 @@
 					[
 						{
 							id: "comments",
-							label: "清空评论缓存",
-							confirmText: "确认清空评论缓存?",
+							label: __$1("s2CacheClearComments"),
+							confirmText: __$1("confirmClearComments"),
 							run: async () => {
 								await clearCommentsCache();
-								return "已清空本地评论缓存";
+								return __$1("clearedCommentsToast");
 							}
 						},
 						{
 							id: "subtitles",
-							label: "清空字幕缓存",
-							confirmText: "确认清空字幕缓存?",
+							label: __$1("s2CacheClearSubtitles"),
+							confirmText: __$1("confirmClearSubtitles"),
 							run: async () => {
-								return `已清理 ${(await SubtitleRepository.clearLocal({ subtitleManager: this.sm?.controlManager?.subtitleManager })).clearedCount} 部字幕缓存`;
+								return _f("clearedSubtitlesMsg", { n: (await SubtitleRepository.clearLocal({ subtitleManager: this.sm?.controlManager?.subtitleManager })).clearedCount });
 							}
 						},
 						{
 							id: "ai",
-							label: "清空 AI 缓存",
-							confirmText: "确认清空 AI 缓存?",
+							label: __$1("s2CacheClearAi"),
+							confirmText: __$1("confirmClearAi"),
 							run: async () => {
-								return `已清空 ${(await LlmCache.clearAll()).clearedLocal} 项 AI 缓存（已更新失效纪元）`;
+								return _f("clearedAiMsg", { n: (await LlmCache.clearAll()).clearedLocal });
 							}
 						},
 						{
 							id: "metadata",
-							label: "清空元数据缓存",
-							confirmText: "确认清空元数据缓存?",
+							label: __$1("s2CacheClearMeta"),
+							confirmText: __$1("confirmClearMeta"),
 							run: async () => {
-								return `已清理 ${(await AvMetadataService.clearLocalCache()).clearedCount} 部影片元数据缓存`;
+								return _f("clearedMetaMsg", { n: (await AvMetadataService.clearLocalCache()).clearedCount });
 							}
 						}
 					].forEach((item) => {
@@ -37133,11 +39437,11 @@
 					clearAllBtn.type = "button";
 					clearAllBtn.className = "mp-s2-btn mp-s2-btn--danger";
 					clearAllBtn.dataset.cacheType = "all";
-					const normalAllHtml = `${ICON_TRASH} <span>一键清理全部本地缓存</span>`;
+					const normalAllHtml = `${ICON_TRASH} <span>${__$1("s2CacheClearAllBtn")}</span>`;
 					clearAllBtn.innerHTML = normalAllHtml;
 					bindTwoStepConfirm(clearAllBtn, {
 						normalHtml: normalAllHtml,
-						confirmText: "确认清理全部 4 类临时缓存?",
+						confirmText: __$1("confirmClearAllCaches"),
 						onConfirm: async () => {
 							clearAllBtn.disabled = true;
 							try {
@@ -37147,9 +39451,13 @@
 									LlmCache.clearAll(),
 									AvMetadataService.clearLocalCache()
 								]);
-								const summary = `已清理全部缓存：字幕 ${subRes.clearedCount} 部 · AI ${aiRes.clearedLocal} 项 · 元数据 ${metaRes.clearedCount} 部 · 评论已重置`;
+								const summary = _f("s2CacheClearedSummary", {
+									sub: subRes.clearedCount,
+									ai: aiRes.clearedLocal,
+									meta: metaRes.clearedCount
+								});
 								statusLine.textContent = summary;
-								Toast$1("已清理全部本地临时缓存", 2200, "success");
+								Toast$1(__$1("s2CacheClearedAll"), 2200, "success");
 							} finally {
 								clearAllBtn.disabled = false;
 								clearAllBtn.innerHTML = normalAllHtml;
@@ -39604,7 +41912,7 @@
 						progressManager,
 						loopManager
 					});
-					if (prevTime > 0 && Math.abs(prevTime - targetTime) > 3) Toast$1("已从第 1 个高光开播，点击恢复上次断点", 5e3, "info", () => {
+					if (prevTime > 0 && Math.abs(prevTime - targetTime) > 3) Toast$1(__$1("playbackResumeBookmark"), 5e3, "info", () => {
 						this.playerCore?.cancelInitialSeekGuard?.();
 						if (this.playerCore?.targetVideo) {
 							this.playerCore.targetVideo.currentTime = prevTime;
@@ -39649,7 +41957,7 @@
 			} catch (err) {
 				console.error("[CustomVideoPlayer] 初始化发生异常:", err);
 				telemetry.track("player_open_error", { error: String(err) });
-				Toast$1("播放器载入失败: " + (err.message || err), 4e3, "error");
+				Toast$1(_f("playerLoadFailed", { msg: err.message || err }), 4e3, "error");
 				if (this.callingButton) this.callingButton.style.display = "flex";
 			}
 		}

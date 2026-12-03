@@ -1,4 +1,4 @@
-import { __ } from '../../constants/i18n.js';
+import { __, _f } from '../../constants/i18n.js';
 import { Toast, createModal, isImeConfirmEnter } from '../../utils/index.js';
 import { getVideoCodeFromUrl, cleanAvCode } from '../../utils/videoCode.js';
 import { isSiteDomain, getSiteUrls } from '../../constants/domains.js';
@@ -59,7 +59,7 @@ export class CommentComposer {
      */
     async checkCanComment() {
         if (!this.videoCode) {
-            Toast('无法获取影片番号，无法发表评论', 2000, 'error');
+            Toast(__('commentComposerNoCode'), 2000, 'error');
             return null;
         }
 
@@ -75,7 +75,7 @@ export class CommentComposer {
                     if (req && typeof req.abort === 'function') {
                         try { req.abort(); } catch (e) { }
                     }
-                    Toast('检测评论环境超时，请稍后重试', 2000, 'error');
+                    Toast(__('commentCheckTimeout'), 2000, 'error');
                     resolve(null);
                 }
             }, 6000);
@@ -96,7 +96,7 @@ export class CommentComposer {
 
                     if (response.status === 404) {
                         this.panel.jableVideoExists = false;
-                        this.showTipModal('提示', '该影片在 Jable.tv 上未发布，无法发表评论。');
+                        this.showTipModal(__('commentTipTitle'), __('commentJableUnpublished'));
                         resolve(null);
                         return;
                     }
@@ -118,7 +118,7 @@ export class CommentComposer {
                             resolve({ commentForm, targetUrl, domain });
                         }
                     } else {
-                        Toast(`检测失败: HTTP ${response.status}`, 2000, 'error');
+                        Toast(_f('commentCheckFailed', { status: response.status }), 2000, 'error');
                         resolve(null);
                     }
                 },
@@ -127,14 +127,14 @@ export class CommentComposer {
                     completed = true;
                     clearTimeout(timer);
                     logger.error('[CommentComposer] 检测 Jable 失败:', err);
-                    Toast('网络请求失败，请稍后重试', 2000, 'error');
+                    Toast(__('commentNetFailed'), 2000, 'error');
                     resolve(null);
                 },
                 ontimeout: () => {
                     if (completed) return;
                     completed = true;
                     clearTimeout(timer);
-                    Toast('网络请求超时，请稍后重试', 2000, 'error');
+                    Toast(__('commentNetTimeout'), 2000, 'error');
                     resolve(null);
                 }
             });
@@ -643,7 +643,7 @@ export class CommentComposer {
         if (tabs.length === 0) {
             const empty = document.createElement('div');
             empty.className = 'tm-tag-select-empty';
-            empty.textContent = '暂无高光片段，可在播放控制栏点击 + 打点';
+            empty.textContent = __('commentNoClipHint');
             this.tagSelectList.appendChild(empty);
             return;
         }
@@ -691,7 +691,7 @@ export class CommentComposer {
             // 时间胶囊 (支持点击即时跳转视频对应进度，同时保持输入框焦点)
             const timeContainer = document.createElement('div');
             timeContainer.className = 'tm-sheet-item-time-container';
-            timeContainer.title = '点击跳转到此高光时间';
+            timeContainer.title = __('commentClickJumpTitle');
 
             let activeInputBeforeSeek = null;
             timeContainer.addEventListener('mousedown', (e) => {
@@ -715,7 +715,7 @@ export class CommentComposer {
                                   document.querySelector('video');
                 if (targetVid && tab.startTime !== null && tab.startTime !== undefined) {
                     targetVid.currentTime = tab.startTime;
-                    Toast(`已跳转至 ${formatSeconds(tab.startTime)}`, 1500, 'info');
+                    Toast(`${__('jumpedTo')} ${formatSeconds(tab.startTime)}`, 1500, 'info');
                 }
                 const targetInput = activeInputBeforeSeek || this.commentInput;
                 if (targetInput && !this.submitBarWrapper?.classList.contains('is-collapsed')) {
@@ -771,7 +771,7 @@ export class CommentComposer {
             const input = document.createElement('input');
             input.type = 'text';
             input.className = 'tm-tag-remark-input';
-            input.placeholder = '添加片段备注...';
+            input.placeholder = __('commentNotePlaceholder');
             input.value = tab.comment || '';
 
             const stopKeyProp = (e) => {
@@ -850,7 +850,7 @@ export class CommentComposer {
         const commentText = (this.commentInput ? this.commentInput.value : '').trim();
 
         if (selectedTabs.length === 0 && !commentText) {
-            Toast('请勾选高光片段或输入评论内容', 2000, 'warning');
+            Toast(__('commentSelectOrTypeWarn'), 2000, 'warning');
             return;
         }
 
@@ -884,7 +884,7 @@ export class CommentComposer {
         const sendBtn = this.sendBtn || this.submitBarWrapper?.querySelector('.tm-comment-send-btn') || this.commentsPanel?.querySelector('.tm-comment-send-btn');
         if (sendBtn) {
             sendBtn.disabled = true;
-            sendBtn.textContent = '发送中...';
+            sendBtn.textContent = __('commentSending');
         }
 
         const resetBtn = () => {
@@ -939,21 +939,21 @@ export class CommentComposer {
                                 if (resHtml.includes('error-field') || resHtml.includes('class="error"') || resHtml.includes('class="err"')) {
                                     const docErr = new DOMParser().parseFromString(resHtml, 'text/html');
                                     const errEl = docErr.querySelector('.error') || docErr.querySelector('.err') || docErr.querySelector('.message-error');
-                                    const errMsg = errEl ? errEl.textContent.trim() : '评论提交失败，可能包含敏感词或触发了频率限制。';
+                                    const errMsg = errEl ? errEl.textContent.trim() : __('commentPostFailed');
                                     Toast(errMsg, 3000, 'error');
                                     resolve(false);
                                 } else {
-                                    Toast('评论发表成功！', 2000, 'success');
+                                    Toast(__('commentPostedSuccess'), 2000, 'success');
                                     resolve(true);
                                 }
                             } else {
-                                Toast(`提交失败: HTTP ${res.status}`, 2000, 'error');
+                                Toast(_f('commentSubmitFailed', { msg: `HTTP ${res.status}` }), 2000, 'error');
                                 resolve(false);
                             }
                         },
                         onerror: (err) => {
                             logger.error('[CommentComposer] 提交评论失败:', err);
-                            Toast('网络请求出错，请重试', 2000, 'error');
+                            Toast(__('commentNetworkRetry'), 2000, 'error');
                             resolve(false);
                         }
                     });
@@ -972,13 +972,13 @@ export class CommentComposer {
         } catch (err) {
             resetBtn();
             logger.error('[CommentComposer] 发表评论过程出现异常:', err);
-            Toast('发表评论失败', 2000, 'error');
+            Toast(__('commentPostFailed'), 2000, 'error');
         }
     }
 
     async handlePublishComment() {
         if (!this.videoCode) {
-            Toast('无法获取影片番号，无法发表评论', 2000, 'error');
+            Toast(__('commentComposerNoCode'), 2000, 'error');
             return;
         }
 
@@ -987,10 +987,10 @@ export class CommentComposer {
 
         // 显示加载提示
         const publishBtn = this.commentsPanel.querySelector('.tm-comments-panel-publish-btn');
-        const originalText = publishBtn ? publishBtn.textContent : '发表';
+        const originalText = publishBtn ? publishBtn.textContent : __('send');
         if (publishBtn) {
             publishBtn.disabled = true;
-            publishBtn.textContent = '检测中...';
+            publishBtn.textContent = __('commentChecking');
             publishBtn.classList.toggle('is-submitting', true);
         }
 
@@ -1014,7 +1014,7 @@ export class CommentComposer {
                     try { req.abort(); } catch (e) { }
                 }
                 logger.error('[CommentComposer] 检测 Jable 页面超时');
-                Toast('网络请求超时，请稍后重试', 2000, 'error');
+                Toast(__('commentNetTimeout'), 2000, 'error');
             }
         }, 6000);
 
@@ -1034,7 +1034,7 @@ export class CommentComposer {
                 resetBtn();
                 if (response.status === 404) {
                     this.panel.jableVideoExists = false;
-                    this.showTipModal('提示', '该影片在 Jable.tv 上未发布，无法发表评论。');
+                    this.showTipModal(__('commentTipTitle'), __('commentJableUnpublished'));
                     return;
                 }
 
@@ -1055,7 +1055,7 @@ export class CommentComposer {
                         this.showCommentInputModal(commentForm, targetUrl, domain);
                     }
                 } else {
-                    Toast(`检测失败: HTTP ${response.status}`, 2000, 'error');
+                    Toast(_f('commentCheckFailed', { status: response.status }), 2000, 'error');
                 }
             },
             onerror: (err) => {
@@ -1064,7 +1064,7 @@ export class CommentComposer {
                 clearTimeout(timer);
                 resetBtn();
                 logger.error('[CommentComposer] 检测 Jable 失败:', err);
-                Toast('网络请求失败，请稍后重试', 2000, 'error');
+                Toast(__('commentNetFailed'), 2000, 'error');
             },
             ontimeout: () => {
                 if (completed) return;
@@ -1072,7 +1072,7 @@ export class CommentComposer {
                 clearTimeout(timer);
                 resetBtn();
                 logger.error('[CommentComposer] 检测 Jable 超时');
-                Toast('网络请求超时，请稍后重试', 2000, 'error');
+                Toast(__('commentNetTimeout'), 2000, 'error');
             }
         });
     }
@@ -1082,14 +1082,14 @@ export class CommentComposer {
             <div class="tm-custom-modal-content">
                 <div class="tm-custom-modal-title">${title}</div>
                 <div class="tm-custom-modal-message">${message}</div>
-                <button class="tm-custom-modal-close-btn">确定</button>
+                <button class="tm-custom-modal-close-btn">${__('confirmBtn')}</button>
             </div>
         `);
         modal.querySelector('.tm-custom-modal-close-btn').addEventListener('click', close);
     }
 
     showLoginPromptModal(domain) {
-        this.showLoginModal(domain, null, '登录后即可直接发表评论与高光片段');
+        this.showLoginModal(domain, null, __('commentLoginPromptDesc'));
     }
 
     showLoginModal(domain, onSuccess, subtitleText = '') {
@@ -1103,29 +1103,29 @@ export class CommentComposer {
         const siteTitle = provider ? (provider.siteKey === 'JABLE' ? 'Jable.tv' : provider.siteKey === 'MISSAV' ? 'MissAV' : provider.siteKey) : 'Jable.tv';
         const subtitleHtml = subtitleText
             ? `<div class="mp-composer-modal-subtitle">${subtitleText}</div>`
-            : `<div class="mp-composer-modal-subtitle">输入账号凭据以同步站点登录态</div>`;
+            : `<div class="mp-composer-modal-subtitle">${__('commentLoginSyncDesc')}</div>`;
 
         const { modal, close } = createModal(`
             <div class="tm-custom-modal-content mp-composer-modal-card">
-                <div class="mp-composer-modal-title">登录 ${siteTitle}</div>
+                <div class="mp-composer-modal-title">${_f('commentLoginModalTitle', { site: siteTitle })}</div>
                 ${subtitleHtml}
                 <div class="mp-composer-form">
                     <div class="mp-composer-form-field">
-                        <label class="mp-composer-label">账号 / 邮箱</label>
-                        <input type="text" class="tm-login-username" placeholder="请输入用户名或邮箱" autocomplete="username" />
+                        <label class="mp-composer-label">${__('commentLoginUserLabel')}</label>
+                        <input type="text" class="tm-login-username" placeholder="${__('commentLoginUserPlaceholder')}" autocomplete="username" />
                     </div>
                     <div class="mp-composer-form-field">
-                        <label class="mp-composer-label">密码</label>
-                        <input type="password" class="tm-login-password" placeholder="请输入密码" autocomplete="current-password" />
+                        <label class="mp-composer-label">${__('commentLoginPassLabel')}</label>
+                        <input type="password" class="tm-login-password" placeholder="${__('commentLoginPassPlaceholder')}" autocomplete="current-password" />
                     </div>
                     <label class="mp-composer-checkbox-row" for="tm-login-remember">
                         <input type="checkbox" id="tm-login-remember" class="tm-tag-checkbox mp-composer-checkbox" checked />
-                        <span class="mp-composer-checkbox-label">记住密码并开启自动登录</span>
+                        <span class="mp-composer-checkbox-label">${__('commentLoginRemember')}</span>
                     </label>
                 </div>
                 <div class="mp-composer-modal-buttons">
-                    <button type="button" class="tm-custom-modal-cancel-btn">取消</button>
-                    <button type="button" class="tm-custom-modal-submit-btn">登录</button>
+                    <button type="button" class="tm-custom-modal-cancel-btn">${__('cancel')}</button>
+                    <button type="button" class="tm-custom-modal-submit-btn">${__('commentLoginBtn')}</button>
                 </div>
             </div>
         `);
@@ -1166,14 +1166,14 @@ export class CommentComposer {
             const remember = modal.querySelector('#tm-login-remember').checked;
 
             if (!username || !password) {
-                Toast('用户名和密码不能为空', 2000, 'warning');
+                Toast(__('commentLoginEmptyWarn'), 2000, 'warning');
                 return;
             }
 
             usernameInput.disabled = true;
             passwordInput.disabled = true;
             submitBtn.disabled = true;
-            submitBtn.textContent = '登录中...';
+            submitBtn.textContent = __('commentLoggingIn');
             cancelBtn.disabled = true;
 
             try {
@@ -1204,16 +1204,16 @@ export class CommentComposer {
                     usernameInput.disabled = false;
                     passwordInput.disabled = false;
                     submitBtn.disabled = false;
-                    submitBtn.textContent = '登录';
+                    submitBtn.textContent = __('commentLoginBtn');
                     cancelBtn.disabled = false;
                 }
             } catch (err) {
                 console.error('[CommentComposer] 弹窗登录失败:', err);
-                Toast('登录失败，请重试', 2000, 'error');
+                Toast(__('commentLoginRetryError'), 2000, 'error');
                 usernameInput.disabled = false;
                 passwordInput.disabled = false;
                 submitBtn.disabled = false;
-                submitBtn.textContent = '登录';
+                submitBtn.textContent = __('commentLoginBtn');
                 cancelBtn.disabled = false;
             }
         });
@@ -1229,11 +1229,11 @@ export class CommentComposer {
     showCommentInputModal(commentForm, targetUrl, domain) {
         const { modal, close } = createModal(`
             <div class="tm-custom-modal-content">
-                <div class="tm-custom-modal-title">发表评论</div>
-                <textarea class="tm-comment-input-textarea" placeholder="写下你的精彩评论..." maxlength="1000"></textarea>
+                <div class="tm-custom-modal-title">${__('commentPublishTitle')}</div>
+                <textarea class="tm-comment-input-textarea" placeholder="${__('commentTextPlaceholder')}" maxlength="1000"></textarea>
                 <div class="mp-composer-modal-buttons">
-                    <button class="tm-custom-modal-cancel-btn">取消</button>
-                    <button class="tm-custom-modal-submit-btn">提交</button>
+                    <button class="tm-custom-modal-cancel-btn">${__('cancel')}</button>
+                    <button class="tm-custom-modal-submit-btn">${__('commentSubmitBtn')}</button>
                 </div>
             </div>
         `);
@@ -1262,17 +1262,17 @@ export class CommentComposer {
         submitBtn.addEventListener('click', () => {
             const commentText = textarea.value.trim();
             if (!commentText) {
-                Toast('评论内容不能为空', 2000, 'warning');
+                Toast(__('commentEmptyWarn'), 2000, 'warning');
                 return;
             }
             if (commentText.length < 3) {
-                Toast('评论内容太少，至少输入3个字', 2000, 'warning');
+                Toast(__('commentTooShortWarn'), 2000, 'warning');
                 return;
             }
 
             textarea.disabled = true;
             submitBtn.disabled = true;
-            submitBtn.textContent = '提交中...';
+            submitBtn.textContent = __('commentSubmitting');
             cancelBtn.disabled = true;
 
             const provider = window.loginManager && window.loginManager.providers.find(p => p.domains.some(d => domain.includes(d)));
@@ -1321,21 +1321,21 @@ export class CommentComposer {
                                         if (resHtml.includes('error-field') || resHtml.includes('class="error"') || resHtml.includes('class="err"')) {
                                             const docErr = new DOMParser().parseFromString(resHtml, 'text/html');
                                             const errEl = docErr.querySelector('.error') || docErr.querySelector('.err') || docErr.querySelector('.message-error');
-                                            const errMsg = errEl ? errEl.textContent.trim() : '评论提交失败，可能包含敏感词或触发了频率限制。';
+                                            const errMsg = errEl ? errEl.textContent.trim() : __('commentPostFailed');
                                             Toast(errMsg, 3000, 'error');
                                             resolve(false);
                                         } else {
-                                            Toast('评论发表成功！', 2000, 'success');
+                                            Toast(__('commentPostedSuccess'), 2000, 'success');
                                             resolve(true);
                                         }
                                     } else {
-                                        Toast(`提交失败: HTTP ${res.status}`, 2000, 'error');
+                                        Toast(_f('commentSubmitFailed', { msg: `HTTP ${res.status}` }), 2000, 'error');
                                         resolve(false);
                                     }
                                 },
                                 onerror: (err) => {
                                     logger.error('[CommentComposer] 提交评论失败:', err);
-                                    Toast('网络请求出错，请重试', 2000, 'error');
+                                    Toast(__('commentNetworkRetry'), 2000, 'error');
                                     resolve(false);
                                 }
                             });
@@ -1348,14 +1348,14 @@ export class CommentComposer {
                     } else {
                         textarea.disabled = false;
                         submitBtn.disabled = false;
-                        submitBtn.textContent = '提交';
+                        submitBtn.textContent = __('commentSubmitBtn');
                         cancelBtn.disabled = false;
                     }
                 } catch (err) {
                     logger.error('[CommentComposer] 发表评论失败:', err);
                     textarea.disabled = false;
                     submitBtn.disabled = false;
-                    submitBtn.textContent = '提交';
+                    submitBtn.textContent = __('commentSubmitBtn');
                     cancelBtn.disabled = false;
                 }
             })();

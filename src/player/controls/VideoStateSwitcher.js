@@ -215,23 +215,23 @@ export class VideoStateSwitcher {
 
                 // 场景 1: 正常模式 (居中展现纯白 15px 播放/暂停图标)
                 if (curMode === 'normal') {
-                    btn.title = this.runtimeState.isPlaying ? '暂停' : '播放';
+                    btn.title = this.runtimeState.isPlaying ? __('pause') : __('play');
                     btn.innerHTML = `<span class="mp-switcher-play-icon${!this.runtimeState.isPlaying ? ' is-paused' : ''}">${this.runtimeState.isPlaying ? PAUSE : PLAY}</span>`;
                 }
                 // 场景 2: 快速预览 / 精彩重温
                 else {
                     if (this.runtimeState.isCapsuleLocked) {
-                        btn.title = '点击取消单片段循环';
-                        btn.innerHTML = `<span class="mp-switcher-btn-cancel">取消循环</span>`;
+                        btn.title = __('switcherCancelLoopTitle');
+                        btn.innerHTML = `<span class="mp-switcher-btn-cancel">${__('switcherCancelLoop')}</span>`;
                     } else if (this.runtimeState.isTourEnded) {
-                        btn.title = '从第 1 个高光重新播放';
-                        btn.innerHTML = `<span class="mp-switcher-btn-text"><span class="mp-switcher-replay-icon">${REPLAY || ''}</span> 重播</span>`;
+                        btn.title = __('switcherReplayTitle');
+                        btn.innerHTML = `<span class="mp-switcher-btn-text"><span class="mp-switcher-replay-icon">${REPLAY || ''}</span> ${__('switcherReplay')}</span>`;
                     } else {
                         const modeText = (curMode === 'preview') ? (__('modePreviewShort') || '快览') : (__('modeReplayShort') || '连播');
                         const statusDot = this.runtimeState.isPlaying 
                             ? '<span class="mp-switcher-status-dot"></span>'
                             : '<span class="mp-switcher-status-play">▶</span>';
-                        btn.title = modeText + ' (点击' + (this.runtimeState.isPlaying ? '暂停' : '继续') + ')';
+                        btn.title = `${modeText} (${this.runtimeState.isPlaying ? __('switcherClickPause') : __('switcherClickPlay')})`;
                         btn.innerHTML = `<span class="mp-switcher-btn-text">${modeText}${statusDot}</span>`;
                     }
                 }

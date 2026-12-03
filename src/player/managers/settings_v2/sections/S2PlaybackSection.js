@@ -5,7 +5,7 @@ import {
     createSegmentedRow
 } from '../components/S2Primitives.js';
 import { Toast, isImeConfirmEnter } from '../../../../utils/index.js';
-import { __ } from '../../../../constants/i18n.js';
+import { __, _f } from '../../../../constants/i18n.js';
 import { QualityManager } from '../../../../userExperienceEnhancer/QualityManager.js';
 import { UncensoredSwitcher, parseMissavVideoPage, navigateToUncensoredUrl } from '../../../../userExperienceEnhancer/UncensoredSwitcher.js';
 
@@ -64,7 +64,7 @@ export class S2PlaybackSection {
                     const rm = document.createElement('span');
                     rm.className = 'mp-s2-chip-remove';
                     rm.textContent = '×';
-                    rm.title = '删除自定义步长';
+                    rm.title = __('s2PlaybackDelStepTitle');
                     rm.addEventListener('click', (e) => {
                         e.stopPropagation();
                         const cIdx = customSteps.indexOf(stepKey);
@@ -111,7 +111,7 @@ export class S2PlaybackSection {
             const stepInput = document.createElement('input');
             stepInput.type = 'text';
             stepInput.className = 'mp-s2-chip-input';
-            stepInput.placeholder = '如 15s';
+            stepInput.placeholder = __('s2PlaybackStepPlaceholder');
             stepInput.maxLength = 6;
 
             const confirmAddBtn = document.createElement('button');
@@ -122,7 +122,7 @@ export class S2PlaybackSection {
             const commitCustomStep = () => {
                 const parsed = this._sanitizeStepValue(stepInput.value);
                 if (!parsed) {
-                    Toast('格式如 15s 或 2m', 1800, 'warning');
+                    Toast(__('s2PlaybackStepFormatWarn'), 1800, 'warning');
                     stepInput.focus();
                     return;
                 }
@@ -214,7 +214,7 @@ export class S2PlaybackSection {
                 if (val > 300) val = 300;
                 input.value = String(val);
                 this.sm.updateSetting(settingKey, val);
-                Toast(`${label}已设为 ${val} 秒`, 1200, 'info');
+                Toast(_f('s2PlaybackPresetApplied', { label, val }), 1200, 'info');
             });
 
             const unit = document.createElement('span');
@@ -336,7 +336,7 @@ export class S2PlaybackSection {
                     return;
                 }
                 if (typeof window !== 'undefined' && parseMissavVideoPage(window.location?.href)) {
-                    if (subEl) subEl.textContent = '正在检查无码版...';
+                    if (subEl) subEl.textContent = __('s2PlaybackCheckingUncensored');
                     const switcher = new UncensoredSwitcher();
                     switcher.checkAndSwitch({ force: true, allowInTheater: true, navigate: false, preferInPlace: true }).then((res) => {
                         if (res?.found && res.mode === 'stream') {
@@ -351,7 +351,7 @@ export class S2PlaybackSection {
                                 navigateToUncensoredUrl(window, res.url);
                             }, 350);
                         } else if (res?.reason === 'network_error') {
-                            const msg = '网络探测受阻，刷新页面后将自动重试';
+                            const msg = __('s2PlaybackNetError');
                             if (subEl) subEl.textContent = msg;
                             Toast(msg, 2000, 'info');
                         } else {

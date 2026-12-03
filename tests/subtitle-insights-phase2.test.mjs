@@ -6,6 +6,7 @@ import postcss from 'postcss';
 
 import { parseSubtitles } from '../src/player/subtitles/SubtitleFormat.js';
 import { scoreSubtitleQuality, selectBestQualityCandidate } from '../src/player/subtitles/SubtitleQualityScorer.js';
+import { I18n } from '../src/constants/i18n.js';
 import {
     analyzeSubtitlePlot,
     buildHighlightedCueFragment,
@@ -26,6 +27,8 @@ function makeDialogueCues(count, { spanSec = 3400, startOffset = 20, prefix = '�
 }
 
 test('SubtitleQualityScorer 质量评分与择优单元测试', async (t) => {
+    I18n.setGlobalLang('zh-CN');
+    try {
     await t.test('1. 优质人工翻译字幕获得高分与「优质」徽章', () => {
         const cues = makeDialogueCues(90, { spanSec: 3400, startOffset: 30 });
         const result = scoreSubtitleQuality(cues, { videoDurationSec: 3600 });
@@ -128,6 +131,17 @@ test('SubtitleQualityScorer 质量评分与择优单元测试', async (t) => {
         assert.equal(result.label, '');
         assert.deepEqual(result.reasons, []);
     });
+
+    await t.test('7. 英文环境下 SQI 徽章与提示语正确本地化', () => {
+        I18n.setGlobalLang('en');
+        const high = scoreSubtitleQuality(makeDialogueCues(90, { spanSec: 3400, startOffset: 30 }), { videoDurationSec: 3600 });
+        assert.equal(high.label, 'Quality');
+        const empty = scoreSubtitleQuality([], { videoDurationSec: 3600 });
+        assert.equal(empty.label, 'Broken');
+    });
+    } finally {
+        I18n.setGlobalLang('auto');
+    }
 
     await t.test('7. selectBestQualityCandidate 择优、空损剔除与单候选兜底', () => {
         const humanCues = makeDialogueCues(80, { spanSec: 3200 });

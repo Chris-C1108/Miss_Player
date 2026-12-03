@@ -26,6 +26,7 @@ import {
     PEACH_KEY_TOKEN,
     PEACH_KEY_ENABLED
 } from '../src/services/PeachService.js';
+import { I18n } from '../src/constants/i18n.js';
 
 console.log('🧪 开始执行 Phase 19.12 Peach 专用令牌自动签发与同源会话 API 单元测试...');
 
@@ -146,18 +147,27 @@ mockGmHandler = (opts) => {
     }, 5);
 };
 
-const testFull = await PeachService.testConnection();
-assert.strictEqual(testFull.ok, true);
-assert.strictEqual(testFull.status, 'full');
-assert.ok(testFull.message.includes('全功能就绪'));
-console.log('✅ 3.1 testConnection 全功能就绪测试通过');
+I18n.setGlobalLang('zh-CN');
+try {
+    const testFull = await PeachService.testConnection();
+    assert.strictEqual(testFull.ok, true);
+    assert.strictEqual(testFull.status, 'full');
+    assert.ok(testFull.message.includes('全功能就绪'));
 
-// 清空 token 模拟仅 STRM 模式
-PeachService.saveConfig({ token: '' });
-const testStrmOnly = await PeachService.testConnection();
-assert.strictEqual(testStrmOnly.ok, true);
-assert.strictEqual(testStrmOnly.status, 'strm_only');
-assert.ok(testStrmOnly.message.includes('STRM'));
-console.log('✅ 3.2 testConnection 仅 STRM 模式测试通过');
+    I18n.setGlobalLang('en');
+    const testFullEn = await PeachService.testConnection();
+    assert.ok(testFullEn.message.includes('Full ready'));
+    console.log('✅ 3.1 testConnection 全功能就绪测试通过');
+
+    // 清空 token 模拟仅 STRM 模式
+    PeachService.saveConfig({ token: '' });
+    const testStrmOnly = await PeachService.testConnection();
+    assert.strictEqual(testStrmOnly.ok, true);
+    assert.strictEqual(testStrmOnly.status, 'strm_only');
+    assert.ok(testStrmOnly.message.includes('STRM'));
+    console.log('✅ 3.2 testConnection 仅 STRM 模式测试通过');
+} finally {
+    I18n.setGlobalLang('auto');
+}
 
 console.log('🎉 全部 Phase 19.12 Peach 专用令牌自动签发与同源会话 API 单元测试 100% 通过！');

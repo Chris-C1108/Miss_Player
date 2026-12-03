@@ -8,6 +8,7 @@ function sanitizeSeekStepList(arr, isCustom = false) {
 import { getValue, setValue, deleteValue, hasGMApi, getBool, getLocalStorage, setLocalStorage } from '../utils/storage.js';
 import { cleanAvCode } from '../utils/videoCode.js';
 import { WebDavClient } from './WebDavClient.js';
+import { __ } from '../constants/i18n.js';
 
 const AV_CODE_ALIASES_KEY = 'mp_avcode_migrated_aliases';
 
@@ -101,7 +102,7 @@ const SETTING_TIMESTAMPS_KEY = 'mp_setting_timestamps';
 
 const CURRENT_SCHEMA_VERSION = 2;
 const MAX_TOMBSTONE_AGE = 30 * 24 * 60 * 60 * 1000; // 30 天墓碑保留窗口 (GC 机制)
-const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version) ? GM_info.script.version : '5.7.126-beta.002';
+const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version) ? GM_info.script.version : '5.7.126-beta.003';
 
 /**
  * 获取或创建当前终端唯一 Client ID
@@ -1296,7 +1297,7 @@ export class SyncManager {
         } = options;
 
         if (!WebDavClient.hasValidEndpoint(config)) {
-            throw new Error('未配置 WebDAV 服务器地址');
+            throw new Error(__('webdavNeedServerUrl'));
         }
 
         const clientId = getOrCreateClientId();
@@ -1308,7 +1309,7 @@ export class SyncManager {
             this.setLastSyncTime(localData.lastModified);
             return {
                 success: true,
-                message: '本地配置已成功向上覆盖至云端！',
+                message: __('syncUploadedOk'),
                 data: localData
             };
         }
@@ -1317,14 +1318,14 @@ export class SyncManager {
             // ================= 向下覆盖 (远端 -> 本地) =================
             const remoteData = await WebDavClient.downloadBackup(config);
             if (!remoteData) {
-                throw new Error('云端备份文件不存在，无法向下覆盖');
+                throw new Error(__('syncCloudBackupMissing'));
             }
             const migratedRemote = this.migrateBackupSchema(remoteData);
             this.applyDataToLocal(migratedRemote, playerState);
             this.setLastSyncTime(Date.now());
             return {
                 success: true,
-                message: '已成功从云端拉取配置并覆盖本地！',
+                message: __('syncPulledOk'),
                 data: migratedRemote
             };
         }
@@ -1343,7 +1344,7 @@ export class SyncManager {
                     this.setLastSyncTime(localData.lastModified);
                     return {
                         success: true,
-                        message: '云端破损数据已自动通过本地健康基线修复！',
+                        message: __('syncRepairedOk'),
                         data: localData
                     };
                 } catch (repairErr) {
@@ -1363,7 +1364,7 @@ export class SyncManager {
 
         return {
             success: true,
-            message: '云端多端配置智能合并同步完成！',
+            message: __('syncMergedOk'),
             data: mergedData
         };
     }

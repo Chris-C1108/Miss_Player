@@ -7,14 +7,24 @@ import {
 } from '../components/S2Primitives.js';
 import {
     LlmService, AI_PROVIDER_PRESETS, detectProviderPresetId,
-    getPresetMeta, parseApiKeys, maskApiKey, filterAndSortTextModels
+    getPresetMeta, getAiProviderLabel, parseApiKeys, maskApiKey, filterAndSortTextModels
 } from '../../../../services/LlmService.js';
 import { AiBatchTestRunner } from '../../../../services/AiBatchTestRunner.js';
 import { BatchTestFloatModal } from '../../../ui/BatchTestFloatModal.js';
 import { Toast } from '../../../../utils/index.js';
+import { __, _f } from '../../../../constants/i18n.js';
 import { ICON_EYE, ICON_EYE_OFF, ICON_SERVER, ICON_PLUS, ICON_CHEVRON_RIGHT } from '../../../../constants/icons.js';
 
-const PRESET_VIBES = ['深喉口交', 'NTR 冲突', '淫语羞辱', '足控丝袜', '后入骑乘', '潮吹内射', '强制调教', '剧情对白'];
+const PRESET_VIBES = [
+    { id: '深喉口交', key: 'vibeDeepthroat' },
+    { id: 'NTR 冲突', key: 'vibeNtr' },
+    { id: '淫语羞辱', key: 'vibeDirtyTalk' },
+    { id: '足控丝袜', key: 'vibeFoot' },
+    { id: '后入骑乘', key: 'vibeDoggyCowgirl' },
+    { id: '潮吹内射', key: 'vibeSquirtCreampie' },
+    { id: '强制调教', key: 'vibeBondage' },
+    { id: '剧情对白', key: 'vibePlot' }
+];
 
 function el(tag, cls = '', text = '', onClick = null) {
     const n = document.createElement(tag);
@@ -31,10 +41,10 @@ function el(tag, cls = '', text = '', onClick = null) {
 }
 
 function resolveStatusMeta(cfg) {
-    if (!cfg?.enabled) return { text: '未启用', tone: 'muted' };
+    if (!cfg?.enabled) return { text: __('s2StatusNotEnabled'), tone: 'muted' };
     const count = LlmService.getRotationPool(cfg).length;
-    if (count > 1) return { text: `已配置 (${count} 节点)`, tone: 'ok' };
-    return count === 1 ? { text: '已配置', tone: 'ok' } : { text: '待完善', tone: 'warn' };
+    if (count > 1) return { text: _f('s2StatusConfiguredNodes', { n: count }), tone: 'ok' };
+    return count === 1 ? { text: __('s2Configured'), tone: 'ok' } : { text: __('s2StatusIncomplete'), tone: 'warn' };
 }
 
 function mergeDraftKeys(pinned, rawVal) {
@@ -123,8 +133,8 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
     };
 
     const enableRow = createToggleRow({
-        title: '启用 AI 服务',
-        subtext: '首次进入播放器自动生成（缓存 7 天），支持随时手动重新生成',
+        title: __('s2AiEnableTitle'),
+        subtext: __('s2AiEnableSub'),
         checked: Boolean(cfg.enabled),
         onChange: persistConfig
     });
@@ -169,7 +179,7 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
         const list = q && q !== cur.toLowerCase() ? models.filter((m) => m.toLowerCase().includes(q)) : models;
         modelOptsEl.innerHTML = '';
         if (list.length === 0) {
-            modelOptsEl.appendChild(el('div', 'mp-s2-combobox-empty', models.length === 0 ? '点击「刷新列表」获取模型，或直接输入' : '无匹配模型，可直接保留手动输入'));
+            modelOptsEl.appendChild(el('div', 'mp-s2-combobox-empty', models.length === 0 ? __('s2AiModelsEmpty') : __('s2AiModelsNoMatch')));
             return;
         }
         list.forEach((id) => {
@@ -191,10 +201,10 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
 
     const fetchModelsToMenu = async (openMenu = true) => {
         const cleanBase = LlmService.sanitizeBaseUrl(baseField.input.value);
-        if (!cleanBase) return Toast('请先填写有效的接口地址', 2000, 'info');
+        if (!cleanBase) return Toast(__('llmNeedBaseUrl'), 2000, 'info');
         if (openMenu) {
             setMenuOpen(true);
-            modelOptsEl.innerHTML = '<div class="mp-s2-combobox-empty">正在获取模型列表…</div>';
+            modelOptsEl.innerHTML = `<div class="mp-s2-combobox-empty">${__('s2AiFetchingModels')}</div>`;
         }
         const active = getActive();
         const res = await LlmService.fetchModels({
@@ -209,7 +219,7 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
             persistConfig();
             renderModelOptions('');
         } else if (openMenu) {
-            modelOptsEl.innerHTML = `<div class="mp-s2-combobox-empty">${res?.message || '暂无列表，可直接输入模型名'}</div>`;
+            modelOptsEl.innerHTML = `<div class="mp-s2-combobox-empty">${res?.message || __('s2AiNoModelList')}</div>`;
         }
     };
 
@@ -232,7 +242,7 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
     };
 
     AI_PROVIDER_PRESETS.forEach((preset) => {
-        const chip = el('button', 'mp-s2-chip', preset.label, () => {
+        const chip = el('button', 'mp-s2-chip', getAiProviderLabel(preset), () => {
             const match = providers.find((p) => p.id === preset.id || p.presetId === preset.id);
             const tid = match ? match.id : preset.id;
             if (!match) ensureSlot(tid, preset.id);
@@ -248,32 +258,32 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
         let seq = 1;
         while (providers.some((p) => p.id === `openai-compat-${seq}`)) seq += 1;
         const nid = `openai-compat-${seq}`;
-        providers.push({ id: nid, presetId: 'openai-compat', name: `通用接口 ${seq}`, baseUrl: '', model: '', apiKeys: [], _pinnedKeys: [], enabled: true, models: [] });
+        providers.push({ id: nid, presetId: 'openai-compat', name: _f('s2AiCustomEndpointName', { n: seq }), baseUrl: '', model: '', apiKeys: [], _pinnedKeys: [], enabled: true, models: [] });
         loadProvider(nid, getPresetMeta('openai-compat'));
         persistConfig();
     });
-    addCustomBtn.innerHTML = `${ICON_PLUS}<span>新增接口</span>`;
+    addCustomBtn.innerHTML = `${ICON_PLUS}<span>${__('s2AiAddCustomEndpoint')}</span>`;
     presetsWrap.appendChild(addCustomBtn);
 
     const initP = getActive();
     const initMeta = getPresetMeta(initP?.presetId || activeProviderId);
 
     const rotateRow = createToggleRow({
-        title: '参与轮询调度',
-        subtext: '配置多个提供商时，开启后将参与跨提供商轮询与故障切换',
+        title: __('s2AiRotateTitle'),
+        subtext: __('s2AiRotateSub'),
         checked: initP ? initP.enabled !== false : true,
         onChange: persistConfig
     });
 
     const baseField = createField({
-        label: '接口地址',
+        label: __('s2AiEndpointUrl'),
         value: initP ? (initP.baseUrl || '') : (cfg.baseUrl || ''),
         placeholder: initMeta.basePlaceholder,
         onChange: () => {
             const active = ensureSlot(activeProviderId);
             const detected = detectProviderPresetId(baseField.input.value);
             active.presetId = detected;
-            if (detected !== 'openai-compat') active.name = getPresetMeta(detected).label;
+            if (detected !== 'openai-compat') active.name = getAiProviderLabel(getPresetMeta(detected));
             updatePresetHighlight();
             persistConfig();
         }
@@ -287,10 +297,10 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
         else setMenuOpen(true);
     });
     modelToggleBtn.innerHTML = ICON_CHEVRON_RIGHT;
-    modelToggleBtn.setAttribute('aria-label', '展开或收起模型列表');
+    modelToggleBtn.setAttribute('aria-label', __('s2AiToggleModelsAria'));
 
     const modelField = createField({
-        label: '模型名称',
+        label: __('s2AiModelName'),
         value: initP ? (initP.model || '') : (cfg.model || ''),
         placeholder: initMeta.modelPlaceholder,
         trailingEl: modelToggleBtn,
@@ -300,8 +310,8 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
 
     const modelMenuEl = el('div', 'mp-s2-combobox-menu is-hidden');
     const menuHead = el('div', 'mp-s2-combobox-head');
-    menuHead.appendChild(el('span', '', 'API 模型列表'));
-    menuHead.appendChild(el('button', 'mp-s2-inline-link', '刷新列表', () => fetchModelsToMenu(true)));
+    menuHead.appendChild(el('span', '', __('s2AiApiModelsLabel')));
+    menuHead.appendChild(el('button', 'mp-s2-inline-link', __('s2AiRefreshModelsBtn'), () => fetchModelsToMenu(true)));
     const modelOptsEl = el('div', 'mp-s2-combobox-opts');
     modelMenuEl.appendChild(menuHead);
     modelMenuEl.appendChild(modelOptsEl);
@@ -309,8 +319,8 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
 
     const keyFieldWrap = el('div', 'mp-s2-field');
     const keyLabelRow = el('div', 'mp-s2-field-label-row');
-    keyLabelRow.appendChild(el('label', 'mp-s2-field-label', '密钥 (支持多 Key 轮询)'));
-    const keyGetLink = el('a', 'mp-s2-inline-link is-hidden', '获取密钥', () => {});
+    keyLabelRow.appendChild(el('label', 'mp-s2-field-label', __('s2AiKeyLabel')));
+    const keyGetLink = el('a', 'mp-s2-inline-link is-hidden', __('s2AiGetKeyLink'), () => {});
     keyGetLink.href = '#';
     keyGetLink.target = '_blank';
     keyGetLink.rel = 'noopener noreferrer';
@@ -318,7 +328,7 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
 
     const keyInput = el('input', 'mp-s2-input');
     keyInput.type = 'password';
-    keyInput.placeholder = '输入密钥，点 + 可添加多个轮询';
+    keyInput.placeholder = __('s2AiKeyPlaceholder');
     const initKeys = initP?.apiKeys || cfg.apiKeys || [];
     if (initP) initP._pinnedKeys = initKeys.length > 1 ? [...initKeys] : [];
     keyInput.value = initKeys.length === 1 ? initKeys[0] : '';
@@ -330,7 +340,7 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
         eyeBtn.innerHTML = keyVisible ? ICON_EYE_OFF : ICON_EYE;
     });
     eyeBtn.innerHTML = ICON_EYE;
-    eyeBtn.setAttribute('aria-label', '显示或隐藏密钥');
+    eyeBtn.setAttribute('aria-label', __('s2AiToggleKeyAria'));
 
     const commitKeys = () => {
         const parsed = parseApiKeys(keyInput.value);
@@ -344,7 +354,7 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
     };
     const addKeyBtn = el('button', 'mp-s2-btn mp-s2-btn--icon mp-s2-key-add-btn', '', commitKeys);
     addKeyBtn.innerHTML = ICON_PLUS;
-    addKeyBtn.setAttribute('aria-label', '添加密钥到轮询池');
+    addKeyBtn.setAttribute('aria-label', __('s2AiAddKeyAria'));
 
     keyInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); commitKeys(); }
@@ -369,11 +379,11 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
         ready.forEach((item) => {
             const row = el('div', `mp-s2-pool-row ${item.id === activeProviderId ? 'is-active' : ''}`.trim());
             const mainBtn = el('button', 'mp-s2-pool-main', '', () => loadProvider(item.id));
-            mainBtn.appendChild(el('span', 'mp-s2-pool-name', item.name || getPresetMeta(item.presetId).label));
-            mainBtn.appendChild(el('span', 'mp-s2-pool-meta', `${item.model || '未填模型'} · ${(item.apiKeys || []).length} Key`));
+            mainBtn.appendChild(el('span', 'mp-s2-pool-name', item.name || getAiProviderLabel(getPresetMeta(item.presetId))));
+            mainBtn.appendChild(el('span', 'mp-s2-pool-meta', `${item.model || __('s2AiModelUnset')} · ${(item.apiKeys || []).length} Key`));
             const actions = el('div', 'mp-s2-pool-actions');
             const isOn = item.enabled !== false;
-            actions.appendChild(el('button', `mp-s2-pool-toggle ${isOn ? 'is-on' : ''}`.trim(), isOn ? '轮询中' : '已停用', () => {
+            actions.appendChild(el('button', `mp-s2-pool-toggle ${isOn ? 'is-on' : ''}`.trim(), isOn ? __('s2AiPoolActive') : __('s2AiPoolPaused'), () => {
                 item.enabled = !(item.enabled !== false);
                 if (item.id === activeProviderId) rotateRow.setChecked(item.enabled);
                 persistConfig();
@@ -400,9 +410,9 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
         const saved = persistConfig();
         const target = saved.providers?.find((p) => p.id === activeProviderId) || saved;
         testBtn.disabled = true;
-        syncPill('测试中…', 'info');
+        syncPill(__('s2AiTestingBadge'), 'info');
         statusBox.className = 'mp-s2-status-box is-running';
-        statusBox.textContent = '正在检测 AI 接口连通性…';
+        statusBox.textContent = __('s2AiTestingConn');
         try {
             const res = await LlmService.testConnection(target);
             if (res?.ok) {
@@ -415,21 +425,21 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
                     persistConfig();
                     if (modelMenuOpen) renderModelOptions('');
                 }
-                const note = res.models?.length > 0 ? `（可用模型 ${res.models.length} 个）` : '';
-                syncPill('已连通', 'ok');
+                const note = res.models?.length > 0 ? _f('s2AiAvailableModelsNote', { n: res.models.length }) : '';
+                syncPill(__('s2AiConnectedBadge'), 'ok');
                 statusBox.className = 'mp-s2-status-box is-ok';
-                statusBox.textContent = `${res.message || '接口连通正常'}${note}`;
-                Toast(res.message || '接口连通正常', 2200, 'success');
+                statusBox.textContent = `${res.message || __('llmModelsConnected')}${note}`;
+                Toast(res.message || __('llmModelsConnected'), 2200, 'success');
             } else {
-                const msg = res?.message || '无法连接服务端';
-                syncPill('未连通', 'err');
+                const msg = res?.message || __('llmConnectFailed');
+                syncPill(__('s2AiDisconnectedBadge'), 'err');
                 statusBox.className = 'mp-s2-status-box is-err';
                 statusBox.textContent = msg;
                 Toast(msg, 2500, 'error');
             }
         } catch (err) {
-            const msg = LlmService.redactSecrets(err?.message || '无法连接服务端');
-            syncPill('未连通', 'err');
+            const msg = LlmService.redactSecrets(err?.message || __('llmConnectFailed'));
+            syncPill(__('s2AiDisconnectedBadge'), 'err');
             statusBox.className = 'mp-s2-status-box is-err';
             statusBox.textContent = msg;
             Toast(msg, 2500, 'error');
@@ -437,47 +447,47 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
             testBtn.disabled = false;
         }
     });
-    testBtn.innerHTML = `${ICON_SERVER} <span>测试 AI 连通性</span>`;
+    testBtn.innerHTML = `${ICON_SERVER} <span>${__('s2AiTestBtn')}</span>`;
     actionsRow.appendChild(testBtn);
 
     const featuresBox = el('div', 'mp-s2-conditional');
     const guideRow = createToggleRow({
-        title: 'AI 选片导览',
-        subtext: '整理跨站评论看点避坑、开场跳过建议，并按偏好提取参考时间点',
+        title: __('s2AiGuideTitle'),
+        subtext: __('s2AiGuideSub'),
         checked: cfg.featureCommentBrief !== false,
         onChange: persistConfig
     });
 
     const vibeWrap = el('div', 'mp-s2-field');
-    vibeWrap.appendChild(el('label', 'mp-s2-field-label', '我的性癖偏好 (可选，最多 6 项)'));
+    vibeWrap.appendChild(el('label', 'mp-s2-field-label', __('s2AiVibesLabel')));
     const vibeChipsWrap = el('div', 'mp-s2-chips mp-s2-ai-vibes');
     const vibeBtns = new Map();
     const syncVibes = () => vibeBtns.forEach((b, id) => b.classList.toggle('is-active', activeVibeTags.includes(id)));
     PRESET_VIBES.forEach((v) => {
-        const c = el('button', 'mp-s2-chip', v, () => {
-            if (activeVibeTags.includes(v)) activeVibeTags = activeVibeTags.filter((x) => x !== v);
-            else if (activeVibeTags.length < 6) activeVibeTags = [...activeVibeTags, v];
-            else return Toast('最多选择 6 个看点偏好', 1800, 'info');
+        const c = el('button', 'mp-s2-chip', __(v.key), () => {
+            if (activeVibeTags.includes(v.id)) activeVibeTags = activeVibeTags.filter((x) => x !== v.id);
+            else if (activeVibeTags.length < 6) activeVibeTags = [...activeVibeTags, v.id];
+            else return Toast(__('s2AiMaxVibesWarn'), 1800, 'info');
             syncVibes();
             persistConfig();
         });
-        c.dataset.vibe = v;
-        vibeBtns.set(v, c);
+        c.dataset.vibe = v.id;
+        vibeBtns.set(v.id, c);
         vibeChipsWrap.appendChild(c);
     });
     syncVibes();
     vibeWrap.appendChild(vibeChipsWrap);
 
-    const autoTagRow = createToggleRow({ title: '收藏自动打标', subtext: '收藏片段时后台补全语义标签，方便日后按偏好筛选', checked: cfg.featureAutoTag !== false, onChange: persistConfig });
+    const autoTagRow = createToggleRow({ title: __('s2AiAutoTagTitle'), subtext: __('s2AiAutoTagSub'), checked: cfg.featureAutoTag !== false, onChange: persistConfig });
     const autoTagMarkWrap = el('div', 'mp-s2-conditional');
-    const autoTagOnMarkRow = createToggleRow({ title: '手动标记时自动触发 AI 建议', subtext: '关闭后仅点击「AI 建议」按钮时才发起请求', checked: Boolean(cfg.autoTagOnMark), onChange: persistConfig });
+    const autoTagOnMarkRow = createToggleRow({ title: __('s2AiAutoTagOnMarkTitle'), subtext: __('s2AiAutoTagOnMarkSub'), checked: Boolean(cfg.autoTagOnMark), onChange: persistConfig });
     autoTagMarkWrap.appendChild(autoTagOnMarkRow.element);
     [guideRow.element, vibeWrap, autoTagRow.element, autoTagMarkWrap]
         .forEach((node) => featuresBox.appendChild(node));
 
     const aiDebugRow = createToggleRow({
-        title: 'AI 调试录制与实测悬浮窗',
-        subtext: '开启后自动上传 AI 诊断至 WebDAV，并显示全局实测悬浮窗',
+        title: __('s2AiDebugTitle'),
+        subtext: __('s2AiDebugSub'),
         checked: Boolean(cfg.aiDebugEnabled),
         onChange: (checked) => {
             persistConfig();
@@ -485,7 +495,7 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
                 if (sm?.settingsV2Manager?.close) sm.settingsV2Manager.close();
                 else sm?.closeSettings?.();
                 if (!BatchTestFloatModal.open({ settingsManager: sm })) {
-                    Toast('已开启 AI 调试，进入播放器后自动显示实测悬浮窗', 2200, 'info');
+                    Toast(__('s2AiDebugToast'), 2200, 'info');
                 }
             } else {
                 if (AiBatchTestRunner.isRunning()) AiBatchTestRunner.cancel();
@@ -501,7 +511,7 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
 
     [
         presetsWrap, rotateRow.element, baseField.element, modelField.element,
-        keyFieldWrap, poolWrap, el('div', 'mp-s2-meta-line', '配置与密钥随 WebDAV 多端同步；多 Key 与已启用提供商自动轮询'),
+        keyFieldWrap, poolWrap, el('div', 'mp-s2-meta-line', __('s2AiMetaSyncNote')),
         actionsRow, statusBox, featuresBox, aiDebugRow.element
     ].forEach((node) => form.appendChild(node));
     body.appendChild(form);
@@ -517,7 +527,7 @@ export function buildAiConnectionAccordion({ sm = null, iconSvg = '', onConfigCh
     const expanded = sm?.isSectionExpanded ? sm.isSectionExpanded('s2_ai', false) : false;
     const accordion = createAccordionCard({
         iconSvg: iconSvg || ICON_SERVER,
-        title: 'AI 服务',
+        title: __('s2AiServiceTitle'),
         statusText: initialStatus.text,
         statusTone: initialStatus.tone,
         expanded,

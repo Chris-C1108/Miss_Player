@@ -103,10 +103,10 @@ console.log('✅ 8. Peach 站点视频标题与番号精准提取验证通过');
 
 // 9. 验证顶栏翻滚广告跑马灯 Toast 与播放/暂停/缓冲提示 (无 emoji)
 const playbackCode = fs.readFileSync('src/player/controls/PlaybackController.js', 'utf8');
-assert.ok(playbackCode.includes("Toast('视频已暂停', 'info')"), '暂停播放时应当以顶栏翻滚 Toast 提示');
-assert.ok(playbackCode.includes("Toast('继续播放', 'info')"), '继续播放时应当以顶栏翻滚 Toast 提示');
+assert.ok(playbackCode.includes("Toast(__('playbackPaused'), 'info')"), '暂停播放时应当以顶栏翻滚 Toast 提示');
+assert.ok(playbackCode.includes("Toast(__('playbackResumed'), 'info')"), '继续播放时应当以顶栏翻滚 Toast 提示');
 const progressCode = fs.readFileSync('src/player/managers/ProgressManager.js', 'utf8');
-assert.ok(progressCode.includes("Toast('正在缓冲视频...', 'info')"), '视频卡顿缓冲时应当提示缓冲状态');
+assert.ok(progressCode.includes("Toast(__('progressBuffering'), 'info')"), '视频卡顿缓冲时应当提示缓冲状态');
 console.log('✅ 9. 视频暂停、播放与缓冲状态顶栏翻滚 Toast 纯净提示验证通过');
 
 // 10. 验证 SleazyForkService 包含指定的 GitHub 镜像加速站 (gh-proxy.org, ghfast.top, gh-proxy.com)
@@ -215,8 +215,8 @@ assert.ok(layoutCssText.includes('justify-content: flex-start;'), '标题槽必�
 assert.ok(uiManagerCode.includes('triggerTitlePeekScroll'), 'UIManager 必须包含进入播放器时的标题向左巡航滚动方法');
 
 const volumeCode = fs.readFileSync('src/player/controls/VolumeController.js', 'utf8');
-assert.ok(volumeCode.includes("Toast('已静音'"), '静音切换必须包含 Toast 状态反馈');
-assert.ok(playbackCode.includes("Toast('播放倍速已恢复: 1.0x'"), '倍速重置必须包含 Toast 状态反馈');
+assert.ok(volumeCode.includes("Toast(__('volumeMuted')"), '静音切换必须包含 Toast 状态反馈');
+assert.ok(playbackCode.includes("Toast(__('playbackSpeedReset')"), '倍速重置必须包含 Toast 状态反馈');
 console.log('✅ 12. 标题栏左对齐、进入巡航跑马灯、控制面板功能Toast与科学时长算法验证通过');
 
 console.log('🎉 全部 12 大项 UI/UX、Peach状态、交互手势、Safari全屏与更新检查单元测试 100% 通过！');

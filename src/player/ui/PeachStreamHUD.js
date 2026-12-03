@@ -11,6 +11,7 @@
  */
 
 import { Toast } from '../../utils/index.js';
+import { __ } from '../../constants/i18n.js';
 import { getCurrentVersion } from '../../services/SleazyForkService.js';
 import { PeachService } from '../../services/PeachService.js';
 
@@ -338,7 +339,7 @@ export class PeachStreamHUD {
                 <div class="tm-hud-collapsed-bar" title="点击展开 Peach 流采集探针">
                     <span class="tm-hud-dot ${meta.streamUrl ? 'is-active' : ''}"></span>
                     <span>🍑 流采集探针 [${meta.avcode || '未识别'}]</span>
-                    <button type="button" class="tm-hud-expand-btn">展开</button>
+                    <button type="button" class="tm-hud-expand-btn">${__('hudExpand')}</button>
                     <button type="button" class="tm-hud-close-btn">✕</button>
                 </div>
             `;
@@ -385,9 +386,9 @@ export class PeachStreamHUD {
                     <span class="tm-hud-version">v${getCurrentVersion()}</span>
                 </div>
                 <div class="tm-hud-tools">
-                    <button type="button" class="tm-hud-tool-btn tm-hud-share-btn" id="tm-hud-share-btn" title="调起 iOS 系统原生 Action Sheet 拷贝面板">📲 系统拷贝</button>
-                    <button type="button" class="tm-hud-tool-btn tm-hud-copy-btn" id="tm-hud-copy-btn" title="拷贝完整诊断报告">📋 复制</button>
-                    <button type="button" class="tm-hud-tool-btn tm-hud-collapse-btn" title="折叠探针">收起</button>
+                    <button type="button" class="tm-hud-tool-btn tm-hud-share-btn" id="tm-hud-share-btn" title="${__('hudSystemCopy')}">${__('hudSystemCopy')}</button>
+                    <button type="button" class="tm-hud-tool-btn tm-hud-copy-btn" id="tm-hud-copy-btn" title="${__('hudCopyBtn')}">${__('hudCopyBtn')}</button>
+                    <button type="button" class="tm-hud-tool-btn tm-hud-collapse-btn" title="${__('hudCollapse')}">${__('hudCollapse')}</button>
                     <button type="button" class="tm-hud-tool-btn tm-hud-close-btn" title="关闭探针">✕</button>
                 </div>
             </div>
@@ -478,14 +479,14 @@ export class PeachStreamHUD {
                     title: 'Miss Player Peach Diagnostics Report',
                     text: md
                 });
-                Toast('✅ 已调起 iOS 系统面板，点击“拷贝”即可！', 2500, 'success');
+                Toast(__('hudIosSheetOk'), 2500, 'success');
                 return true;
             } catch (err) {
                 if (err && err.name === 'AbortError') return false;
             }
         }
 
-        Toast('⚠️ 请直接长按下方已全选的文本框并点“拷贝”', 3000, 'warning');
+        Toast(__('hudIosLongPress'), 3000, 'warning');
         return false;
     }
 
@@ -544,17 +545,17 @@ export class PeachStreamHUD {
 
         if (copyBtn) {
             copyBtn.classList.add('is-copied');
-            copyBtn.textContent = '✅ 已拷贝！';
+            copyBtn.textContent = __('hudCopiedBtn');
             setTimeout(() => {
                 copyBtn.classList.remove('is-copied');
-                copyBtn.textContent = '📋 复制';
+                copyBtn.textContent = __('hudCopyBtn');
             }, 3000);
         }
 
         if (copied) {
-            Toast('✅ 日志已复制到剪贴板！', 2200, 'success');
+            Toast(__('hudCopiedToast'), 2200, 'success');
         } else {
-            Toast('⚠️ 系统限制了静默写入，请直接长按下方文本框并点“拷贝”', 3500, 'warning');
+            Toast(__('hudClipboardBlocked'), 3500, 'warning');
         }
     }
 }

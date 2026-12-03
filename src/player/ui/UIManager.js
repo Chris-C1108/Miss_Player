@@ -33,6 +33,7 @@ import { PeachService } from '../../services/PeachService.js';
 import { PeachWebBridge } from '../bridge/PeachWebBridge.js';
 import { WebDavClient } from '../../sync/WebDavClient.js';
 import { Toast } from '../../utils/index.js';
+import { __, _f } from '../../constants/i18n.js';
 import { getVideoCodeFromUrl } from '../../utils/videoCode.js';
 import { enforceInlinePlayback } from '../../utils/iosInline.js';
 import { UISurfaceMachine, SURFACE_TYPES } from '../state/UISurfaceMachine.js';
@@ -569,12 +570,12 @@ export class UIManager {
                     this.playerCore.userPauseIntent = false;
                     if (playbackCtrl) playbackCtrl._userPauseIntent = false;
                     this.playerCore.targetVideo.play().catch(() => {});
-                    Toast('继续播放', 1000, 'info');
+                    Toast(__('playbackResumed'), 1000, 'info');
                 } else {
                     this.playerCore.userPauseIntent = true;
                     if (playbackCtrl) playbackCtrl._userPauseIntent = true;
                     this.playerCore.targetVideo.pause();
-                    Toast('视频已暂停', 1000, 'info');
+                    Toast(__('playbackPaused'), 1000, 'info');
                     if (this.controlManager) {
                         this.controlManager.showPauseIndicator();
                     }
@@ -660,26 +661,26 @@ export class UIManager {
                 this.peachIngestBtn.classList.add('is-ingested');
                 if (badge) badge.classList.remove('is-hidden');
                 if (avcode) {
-                    this.peachIngestBtn.title = `Peach 媒体库中心 (${avcode})`;
-                    Toast(`当前处于 Peach 媒体中心 (影片 ${avcode} 已在库)`, 1500, 'info');
+                    this.peachIngestBtn.title = _f('uiPeachHubTitle', { code: avcode });
+                    Toast(_f('uiPeachInHubCurrent', { code: avcode }), 1500, 'info');
                     try {
                         await PeachService.triggerScan();
                     } catch (_) {}
                 } else {
-                    Toast('当前处于自托管 Peach 媒体库中心', 1500, 'info');
+                    Toast(__('uiPeachHubMode'), 1500, 'info');
                 }
                 return;
             }
 
             // 2. 场景 B: 运行在外部视频源网站 (Jable / MissAV / JavDB 等)
             if (!avcode) {
-                Toast('未能识别当前影片番号，无法执行入库', 1500, 'error');
+                Toast(__('uiPeachNoCode'), 1500, 'error');
                 return;
             }
 
             // 若已经处于 is-ingested 状态，点击直观提示当前在库状态
             if (this.peachIngestBtn.classList.contains('is-ingested')) {
-                Toast(`影片 ${avcode} 已在库 (WebDAV .strm 就绪)`, 1500, 'success');
+                Toast(_f('uiPeachWebdavReady', { code: avcode }), 1500, 'success');
                 return;
             }
 
@@ -695,12 +696,12 @@ export class UIManager {
                     this.peachIngestBtn.classList.remove('is-busy');
                     this.peachIngestBtn.classList.add('is-ingested');
                     if (badge) badge.classList.remove('is-hidden');
-                    this.peachIngestBtn.title = `已入库 Peach: ${res.path}`;
+                    this.peachIngestBtn.title = _f('uiPeachInscribedTitle', { path: res.path });
                     Toast(res.message, 1800, 'success');
                 }
             } catch (err) {
                 this.peachIngestBtn.classList.remove('is-busy');
-                Toast(err.message || '入库失败，请在设置中检查配置', 2500, 'error');
+                Toast(err.message || __('uiPeachIngestFailed'), 2500, 'error');
             }
         });
 
@@ -749,7 +750,7 @@ export class UIManager {
         if (typeof PeachWebBridge !== 'undefined' && PeachWebBridge.isPeachInstance()) {
             this.peachIngestBtn.classList.add('is-ingested');
             if (badge) badge.classList.remove('is-hidden');
-            this.peachIngestBtn.title = `Peach 媒体库中心 (${avcode})`;
+            this.peachIngestBtn.title = _f('uiPeachHubTitle', { code: avcode });
             return;
         }
 
@@ -764,7 +765,7 @@ export class UIManager {
                 if (exists) {
                     this.peachIngestBtn.classList.add('is-ingested');
                     if (badge) badge.classList.remove('is-hidden');
-                    this.peachIngestBtn.title = `已在 WebDAV 馆藏 (${avcode}.strm)`;
+                    this.peachIngestBtn.title = _f('uiPeachInWebdavTitle', { code: avcode });
                     return;
                 }
             }
@@ -972,7 +973,7 @@ export class UIManager {
     updateSidebarToggleButtonIcon() {
         if (!this.sidebarToggleBtn) return;
         this.sidebarToggleBtn.innerHTML = this.isSidebarHidden ? COMMENTS_SHOW : COMMENTS_HIDE;
-        this.sidebarToggleBtn.title = this.isSidebarHidden ? '显示评论区' : '隐藏评论区';
+        this.sidebarToggleBtn.title = this.isSidebarHidden ? __('uiSidebarShow') : __('uiSidebarHide');
     }
 
     /**
@@ -990,7 +991,7 @@ export class UIManager {
         
         // 更新图标与 title
         this.updateSidebarPosButtonIcon();
-        this.sidebarPosBtn.title = this.sidebarPosition === 'right' ? '切换侧边栏到左侧' : '切换侧边栏到右侧';
+        this.sidebarPosBtn.title = this.sidebarPosition === 'right' ? __('uiSidebarLeft') : __('uiSidebarRight');
         
         // 保存状态
         const state = this.playerCore.options.playerState;

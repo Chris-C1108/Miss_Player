@@ -12,7 +12,7 @@ import { VideoSwipeManager } from './managers/videoSwipeManager.js';
 import { SubtitleManager } from './subtitles/SubtitleManager.js';
 import { SeekFeedbackManager } from './managers/SeekFeedbackManager.js';
 import { updateSafariThemeColor, Toast } from '../utils/index.js';
-import { __ } from '../constants/i18n.js';
+import { __, _f } from '../constants/i18n.js';
 import { telemetry } from '../telemetry/index.js';
 import { getVideoCodeFromUrl, extractMissavShardCode } from '../utils/videoCode.js';
 import { AvCodeMigrationService } from '../services/AvCodeMigrationService.js';
@@ -361,7 +361,7 @@ export class CustomVideoPlayer {
                 loopManager
             });
             if (prevTime > 0 && Math.abs(prevTime - targetTime) > 3) {
-                Toast('已从第 1 个高光开播，点击恢复上次断点', 5000, 'info', () => {
+                Toast(__('playbackResumeBookmark'), 5000, 'info', () => {
                     this.playerCore?.cancelInitialSeekGuard?.();
                     if (this.playerCore?.targetVideo) {
                         this.playerCore.targetVideo.currentTime = prevTime;
@@ -427,7 +427,7 @@ export class CustomVideoPlayer {
         } catch (err) {
             console.error('[CustomVideoPlayer] 初始化发生异常:', err);
             telemetry.track('player_open_error', { error: String(err) });
-            Toast('播放器载入失败: ' + (err.message || err), 4000, 'error');
+            Toast(_f('playerLoadFailed', { msg: err.message || err }), 4000, 'error');
             if (this.callingButton) {
                 this.callingButton.style.display = 'flex';
             }

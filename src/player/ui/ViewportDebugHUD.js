@@ -9,6 +9,7 @@
  */
 
 import { Toast } from '../../utils/index.js';
+import { __, _f } from '../../constants/i18n.js';
 import { getCurrentVersion } from '../../services/SleazyForkService.js';
 
 export class ViewportDebugHUD {
@@ -215,10 +216,10 @@ export class ViewportDebugHUD {
                     <span class="tm-hud-badge">v${getCurrentVersion()}</span>
                 </div>
                 <div class="tm-hud-actions">
-                    <button type="button" class="tm-hud-btn tm-hud-btn-copy" id="tm-hud-copy-btn">📋 复制日志 (0)</button>
-                    <button type="button" class="tm-hud-btn" id="tm-hud-share-btn" title="调起 iOS 系统原生拷贝菜单">📲 系统拷贝</button>
-                    <button type="button" class="tm-hud-btn" id="tm-hud-clear-btn">清空</button>
-                    <button type="button" class="tm-hud-btn" id="tm-hud-toggle-btn">折叠</button>
+                    <button type="button" class="tm-hud-btn tm-hud-btn-copy" id="tm-hud-copy-btn">${_f('hudCopyLogsBtn', { n: 0 })}</button>
+                    <button type="button" class="tm-hud-btn" id="tm-hud-share-btn" title="${__('hudSystemCopy')}">${__('hudSystemCopy')}</button>
+                    <button type="button" class="tm-hud-btn" id="tm-hud-clear-btn">${__('clearAll')}</button>
+                    <button type="button" class="tm-hud-btn" id="tm-hud-toggle-btn">${__('hudCollapse')}</button>
                 </div>
             </div>
             <div class="tm-hud-body" id="tm-hud-live-metrics">
@@ -230,7 +231,7 @@ export class ViewportDebugHUD {
             <div class="tm-hud-export-wrap" id="tm-hud-export-wrap" style="display: none;">
                 <div class="tm-hud-export-header">
                     <span>📋 导出的纯文本日志 (长按直接点系统“拷贝”):</span>
-                    <button type="button" class="tm-hud-btn" id="tm-hud-select-btn">全选文本</button>
+                    <button type="button" class="tm-hud-btn" id="tm-hud-select-btn">${__('hudSelectAll')}</button>
                 </div>
                 <textarea class="tm-hud-export-area" id="tm-hud-export-text"></textarea>
             </div>
@@ -451,17 +452,17 @@ export class ViewportDebugHUD {
         if (this._container) {
             const copyBtn = this._container.querySelector('#tm-hud-copy-btn');
             if (copyBtn) {
-                copyBtn.textContent = `📋 复制日志 (${this._logs.length})`;
+                copyBtn.textContent = _f('hudCopyLogsBtn', { n: this._logs.length });
             }
 
             const previewEl = this._container.querySelector('#tm-hud-logs-list');
             if (previewEl) {
                 const recentText = this._logs.slice(0, 3).map(l => {
                     const c = l.snapshot.activeInput?.clearance;
-                    const cStr = c !== null && c !== undefined ? ` (安全距:${c}px)` : '';
+                    const cStr = c !== null && c !== undefined ? ` (gap:${c}px)` : '';
                     return `[${l.time}] ${l.event}: ${l.details}${cStr}`;
                 }).join('<br>');
-                previewEl.innerHTML = recentText || '暂无日志';
+                previewEl.innerHTML = recentText || __('hudNoLogs');
             }
         }
     }
@@ -707,7 +708,7 @@ export class ViewportDebugHUD {
         this._container.classList.toggle('tm-hud-collapsed', this._isCollapsed);
         const toggleBtn = this._container.querySelector('#tm-hud-toggle-btn');
         if (toggleBtn) {
-            toggleBtn.textContent = this._isCollapsed ? '展开' : '折叠';
+            toggleBtn.textContent = this._isCollapsed ? __('hudExpand') : __('hudCollapse');
         }
     }
 
@@ -716,8 +717,8 @@ export class ViewportDebugHUD {
      */
     static clearLogs() {
         this._logs = [];
-        this.recordEvent('LOG_CLEARED', '已清空历史日志');
-        Toast('探针日志已清空', 1200, 'info');
+        this.recordEvent('LOG_CLEARED', 'Logs cleared');
+        Toast(__('hudLogsCleared'), 1200, 'info');
         const exportWrap = this._container?.querySelector('#tm-hud-export-wrap');
         if (exportWrap) exportWrap.style.display = 'none';
     }
@@ -794,7 +795,7 @@ export class ViewportDebugHUD {
                     title: 'Miss Player Debug Report',
                     text: md
                 });
-                Toast('✅ 已调起系统原生面板，点击“拷贝”即可！', 2500, 'success');
+                Toast(__('hudIosSheetOk'), 2500, 'success');
                 return true;
             } catch (err) {
                 // 用户主动关闭或取消分享，不报 error
@@ -803,7 +804,7 @@ export class ViewportDebugHUD {
         }
 
         // 降级为手动长按
-        Toast('⚠️ 请直接长按下方已全选的文本框并点“拷贝”', 3000, 'warning');
+        Toast(__('hudIosLongPress'), 3000, 'warning');
         return false;
     }
 
@@ -863,17 +864,17 @@ export class ViewportDebugHUD {
 
         if (copyBtn) {
             copyBtn.classList.add('is-copied');
-            copyBtn.textContent = '✅ 已生成/拷贝！';
+            copyBtn.textContent = __('hudCopiedBtn');
             setTimeout(() => {
                 copyBtn.classList.remove('is-copied');
-                copyBtn.textContent = `📋 复制日志 (${this._logs.length})`;
+                copyBtn.textContent = _f('hudCopyLogsBtn', { n: this._logs.length });
             }, 3000);
         }
 
         if (copied) {
-            Toast('✅ 日志已复制到剪贴板！', 2200, 'success');
+            Toast(__('hudCopiedToast'), 2200, 'success');
         } else {
-            Toast('⚠️ 系统拦截了静默写入，请直接长按下方文本框并点“拷贝”', 3500, 'warning');
+            Toast(__('hudClipboardBlocked'), 3500, 'warning');
         }
 
         console.log('[ViewportDebugHUD] Report:\n', md);

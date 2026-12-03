@@ -1,7 +1,7 @@
 import { getRandomCapsuleColor } from './tagTaxonomy.js';
 import { formatTimeWithHours, getValue, setValue, Toast, playTapSound, isImeConfirmEnter } from '../../utils/index.js';
 import { getVideoCodeFromUrl, cleanAvCode } from '../../utils/videoCode.js';
-import { __ } from '../../constants/i18n.js';
+import { __, _f } from '../../constants/i18n.js';
 import { LOOP_INTERVAL } from '../../constants/icons.js';
 import { telemetry } from '../../telemetry/index.js';
 import { MarkerBottomSheet } from './MarkerBottomSheet.js';
@@ -159,7 +159,7 @@ export class LoopManager {
                         this.draftTab.startTime = this.targetVideo.currentTime;
                         this.draftTab.color = this._allocateDraftColor();
                         this.renderTabs();
-                        Toast(`已打点当前时间: ${formatTimeWithHours(this.targetVideo.currentTime)}`, 'info');
+                        Toast(_f('loopMarkedCurrent', { time: formatTimeWithHours(this.targetVideo.currentTime) }), 'info');
                         if (window.navigator && window.navigator.vibrate) {
                             window.navigator.vibrate(5);
                         }
@@ -579,7 +579,7 @@ export class LoopManager {
             this.draftTab.startTime = this.targetVideo.currentTime;
             this.draftTab.color = this._allocateDraftColor();
             this.renderTabs();
-            Toast(`已标记 A 点: ${formatTimeWithHours(this.draftTab.startTime)}`, 'info');
+            Toast(_f('loopMarkedA', { time: formatTimeWithHours(this.draftTab.startTime) }), 'info');
             if (window.navigator.vibrate) window.navigator.vibrate(10);
         });
 
@@ -588,7 +588,7 @@ export class LoopManager {
             this.draftTab.endTime = this.targetVideo.currentTime;
             this.draftTab.color = this._allocateDraftColor();
             this.renderTabs();
-            Toast(`已标记 B 点: ${formatTimeWithHours(this.draftTab.endTime)}`, 'info');
+            Toast(_f('loopMarkedB', { time: formatTimeWithHours(this.draftTab.endTime) }), 'info');
             if (window.navigator.vibrate) window.navigator.vibrate(10);
         });
 
@@ -603,19 +603,19 @@ export class LoopManager {
         const saveBtn = document.createElement('button');
         saveBtn.className = 'tm-draft-action save';
         saveBtn.innerHTML = SVG_CHECK;
-        saveBtn.title = '保存标签';
+        saveBtn.title = __('loopSaveBtnTitle');
         saveBtn.addEventListener('click', (e) => {
             e.stopPropagation();
 
             if (this.draftTab.startTime === null && this.draftTab.endTime === null) {
-                Toast('请至少设置一个时间点', 2000, 'error');
+                Toast(__('loopNeedPointErr'), 2000, 'error');
                 return;
             }
 
             // Normalise the draft tab configuration
             if (this.draftTab.startTime !== null && this.draftTab.endTime !== null) {
                 if (this.draftTab.endTime <= this.draftTab.startTime) {
-                    Toast('结束点 (B) 必须大于开始点 (A)', 2000, 'error');
+                    Toast(__('loopEndBeforeStartErr'), 2000, 'error');
                     return;
                 }
                 this.draftTab.type = 'interval';
@@ -640,7 +640,7 @@ export class LoopManager {
             e.stopPropagation();
             this._resetDraftTab();
             this.renderTabs();
-            Toast('已取消打点草稿', 'info');
+            Toast(__('loopDraftCancelled'), 'info');
         });
         pill.appendChild(cancelBtn);
 
@@ -686,7 +686,7 @@ export class LoopManager {
         const editCommentBtn = document.createElement('button');
         editCommentBtn.className = 'tm-draft-action edit-comment';
         editCommentBtn.innerHTML = SVG_EDIT;
-        editCommentBtn.title = '编辑备注';
+        editCommentBtn.title = __('loopEditNoteTitle');
         editCommentBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             this._showCommentDialog(copy);
@@ -697,18 +697,18 @@ export class LoopManager {
         const saveBtn = document.createElement('button');
         saveBtn.className = 'tm-draft-action save';
         saveBtn.innerHTML = SVG_CHECK;
-        saveBtn.title = '保存修改';
+        saveBtn.title = __('loopSaveEditTitle');
         saveBtn.addEventListener('click', (e) => {
             e.stopPropagation();
 
             if (copy.startTime === null && copy.endTime === null) {
-                Toast('请至少设置一个时间点', 2000, 'error');
+                Toast(__('loopNeedPointErr'), 2000, 'error');
                 return;
             }
 
             if (copy.startTime !== null && copy.endTime !== null) {
                 if (copy.endTime <= copy.startTime) {
-                    Toast('结束点 (B) 必须大于开始点 (A)', 2000, 'error');
+                    Toast(__('loopEndBeforeStartErr'), 2000, 'error');
                     return;
                 }
                 copy.type = 'interval';
@@ -735,7 +735,7 @@ export class LoopManager {
         const deleteBtn = document.createElement('button');
         deleteBtn.className = 'tm-draft-action cancel';
         deleteBtn.innerHTML = SVG_CROSS;
-        deleteBtn.title = '删除标签';
+        deleteBtn.title = __('loopDeleteTitle');
         deleteBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             if (tab && tab.id) {
@@ -1411,7 +1411,7 @@ export class LoopManager {
                 this._sortTabs();
                 this.renderTabs();
                 this._maybeAutoTagNewTab(newTab);
-                Toast('已保存片段标记', 1500, 'success');
+                Toast(__('loopSavedToast'), 1500, 'success');
                 if (this.tabScrollContainer) {
                     setTimeout(() => {
                         const selector = '[data-tab-id="' + newTab.id + '"]';
@@ -1495,7 +1495,7 @@ export class LoopManager {
         this.updateLoopMarkers();
         this.renderProgressMarkers();
         this.controlManager?.updatePlayPauseButton();
-        Toast('已退出循环播放', 'info');
+        Toast(__('loopExitedToast'), 'info');
     }
 
     /**
@@ -2269,7 +2269,7 @@ export class LoopManager {
                 window.history.replaceState(null, '', cleanUrl);
             }
 
-            Toast(`已识别到外部分享高光片段 (${data.t.length} 条)，可在评论区一键导入`, 4000, 'info');
+            Toast(_f('loopExternalDetectedToast', { n: data.t.length }), 4000, 'info');
         } catch (e) {
             console.warn('[DeepLinking] 解析胶囊参数异常:', e);
         }

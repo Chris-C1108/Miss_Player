@@ -15,7 +15,7 @@ import { formatMetadataForLlm } from './AvMetadataService.js';
 import { AiDebugLogger } from './AiDebugLogger.js';
 import { scoreSubtitleQuality, computeTrackContentFingerprint } from '../player/subtitles/SubtitleQualityScorer.js';
 import { classifyComment } from '../player/comments/CommentDataPipeline.js';
-import { I18n, __ } from '../constants/i18n.js';
+import { I18n, __, _f } from '../constants/i18n.js';
 
 export const AI_PROMPT_VERSION = 'v4.4';
 
@@ -798,7 +798,7 @@ export async function summarizeCommentsWithLlm({ avcode, comments, commentSource
     const startedAt = Date.now();
     const built = buildCommentsDigest(comments, metadata, videoDuration);
     if (!built) {
-        return { ok: false, refused: false, error: '暂无可用于提炼的评论内容' };
+        return { ok: false, refused: false, error: __('aiErrNoComments') };
     }
 
     const { digest, metaText, contentHash, envSig } = built;
@@ -881,7 +881,7 @@ export async function summarizeCommentsWithLlm({ avcode, comments, commentSource
                 inputContext,
                 llmResponse: { responseModel: res?.model || '', usage: res?.usage || null, rawContent: res?.content || '' }
             });
-            return { ok: false, refused: false, error: '模型返回格式不符合简报要求' };
+            return { ok: false, refused: false, error: __('aiErrBadBriefFormat') };
         }
 
         const commentTsList = Array.isArray(built.commentTsList) ? built.commentTsList : [];
@@ -906,9 +906,9 @@ export async function summarizeCommentsWithLlm({ avcode, comments, commentSource
 
         const generatedAt = Date.now();
         const brief = {
-            highlights: sanitizeAiCopyTone(parsed.highlights || '') || '暂无明显看点',
-            warnings: sanitizeAiCopyTone(parsed.warnings || '') || '暂无明显雷点',
-            consensus: sanitizeAiCopyTone(parsed.consensus || '') || '暂无明显口碑共识',
+            highlights: sanitizeAiCopyTone(parsed.highlights || '') || __('aiFallbackNoHighlights'),
+            warnings: sanitizeAiCopyTone(parsed.warnings || '') || __('aiFallbackNoWarnings'),
+            consensus: sanitizeAiCopyTone(parsed.consensus || '') || __('aiFallbackNoConsensus'),
             timestamps,
             basis: {
                 hasMetadata: Boolean(metaText),
@@ -949,7 +949,7 @@ export async function summarizeCommentsWithLlm({ avcode, comments, commentSource
         };
     } catch (err) {
         const isRefused = Boolean(err?.refused || err?.message === 'LLM_REFUSED');
-        const safeErr = isRefused ? '模型安全策略拒绝解析' : LlmService.redactSecrets(err?.message || '评论简报生成失败');
+        const safeErr = isRefused ? __('aiErrRefused') : LlmService.redactSecrets(err?.message || __('aiErrBriefFailed'));
         AiDebugLogger.recordAiExecution(avcode, {
             taskType: 'comment_brief',
             promptVersion: AI_PROMPT_VERSION,
@@ -1043,7 +1043,7 @@ export async function autoTagMarkerWithLlm({ avcode, startTime, cues, title = ''
                 inputContext,
                 llmResponse: { responseModel: res?.model || '', usage: res?.usage || null, rawContent: res?.content || '' }
             });
-            return { ok: false, refused: false, error: '模型返回格式不符合打标要求', tags: [], comment: '' };
+            return { ok: false, refused: false, error: __('aiErrBadTagFormat'), tags: [], comment: '' };
         }
 
         const rawTags = Array.isArray(parsed.tags) ? parsed.tags : [];
@@ -1082,7 +1082,7 @@ export async function autoTagMarkerWithLlm({ avcode, startTime, cues, title = ''
         };
     } catch (err) {
         const isRefused = Boolean(err?.refused || err?.message === 'LLM_REFUSED');
-        const safeErr = isRefused ? '模型安全策略拒绝解析' : LlmService.redactSecrets(err?.message || '自动打标失败');
+        const safeErr = isRefused ? __('aiErrRefused') : LlmService.redactSecrets(err?.message || __('aiErrAutoTagFailed'));
         AiDebugLogger.recordAiExecution(avcode, {
             taskType: 'auto_tag',
             promptVersion: AI_PROMPT_VERSION,
@@ -1300,8 +1300,8 @@ export async function buildHighlightGraphWithLlm({
 
     if (!ctxValue.worthHighlightGraph) {
         const skipReason = ctxValue.cueCount > 0 && !ctxValue.isSubTrustworthy
-            ? `字幕未通过质检 (SQI ${ctxValue.subSqi}) 且暂无时间点评论，已跳过时间轴定位以避免幻觉`
-            : '暂无高可信字幕或带时间点评论，已跳过时间轴定位';
+            ? _f('aiErrBadSubLowSignal', { sqi: ctxValue.subSqi })
+            : __('aiErrLowSignal');
         AiDebugLogger.recordAiExecution(safeCode, {
             taskType: 'highlight_graph',
             promptVersion: AI_PROMPT_VERSION,
@@ -1331,7 +1331,7 @@ export async function buildHighlightGraphWithLlm({
         ? selectCompressedEntries(effectiveAltCues, { maxChars: 2000, indexed: true, linePrefix: 'A' }).text
         : '';
     if (!built.compressedSub && built.topComments.length === 0) {
-        return { ok: false, skipped: true, refused: false, error: '暂无可用于导览分析的评论或字幕数据' };
+        return { ok: false, skipped: true, refused: false, error: __('aiErrNoFusionData') };
     }
     const inputContext = {
         hasMetadata: Boolean(built.metaText),
@@ -1469,7 +1469,7 @@ export async function buildHighlightGraphWithLlm({
                 inputContext,
                 llmResponse: { responseModel: res?.model || '', usage: res?.usage || null, rawContent: res?.content || '' }
             });
-            return { ok: false, refused: false, error: '模型返回的高能图谱格式异常' };
+            return { ok: false, refused: false, error: __('aiErrBadGraphFormat') };
         }
 
         const clampSec = (val) => {
@@ -1545,7 +1545,7 @@ export async function buildHighlightGraphWithLlm({
             } else if (matchedCommentInterval) {
                 endSeconds = endSecRaw;
             }
-            const tag = normalizeInlineText(item?.tag || '').replace(/\*\*/g, '').slice(0, 6).replace(/[/|、]+$/, '') || '高能';
+            const tag = normalizeInlineText(item?.tag || '').replace(/\*\*/g, '').slice(0, 6).replace(/[/|、]+$/, '') || __('aiFallbackHighlightTag');
             let reason = sanitizeAiCopyTone(trimSentence(item?.reason || '', 42));
             if (/(?:舔阴|舔陰|舔穴|阴户|小穴|阴蒂|陰戶|陰蒂)/.test(tag + reason) && /(?:男方|男生|男性|男子)(?:的)?(?:阴部|阴户|小穴|阴蒂|私处|下体)/.test(reason)) {
                 const toMale = { '女方': '男方', '女生': '男生', '女性': '男性', '女子': '男子', '她': '他' };
@@ -1680,21 +1680,21 @@ export async function buildHighlightGraphWithLlm({
             if (hitsDroppedZone) {
                 normalizedWarnings = skipZones.length > 0
                     ? `${skipZones.map((z) => `${formatMmSs(z.seconds)}-${formatMmSs(z.endSeconds)} ${z.reason}`).join('；')}`
-                    : '暂无明显雷点';
+                    : __('aiFallbackNoWarnings');
             }
         }
         const rawConsensus = sanitizeAiCopyTone(rawBrief.consensus || '');
         const consensus = (built.topComments.length === 0 && (!rawConsensus || /^(?:无|暂无)$/i.test(rawConsensus) || /纯口交无插入前情|肛交\/双穴/.test(rawConsensus)))
             ? aiLang.noCommentConsensus
-            : (rawConsensus || '可配合进度条推荐节点快速跳转');
+            : (rawConsensus || __('aiFallbackFollowProgress'));
         const generatedAt = Date.now();
         const graph = {
             highlights,
             skipZones,
             commentInsights,
             brief: {
-                highlights: sanitizeAiCopyTone(humanizeRawSecondsInBrief(rawBrief.highlights || '')) || '已汇总可用评论与字幕参考要点',
-                warnings: normalizedWarnings || '暂无明显雷点',
+                highlights: sanitizeAiCopyTone(humanizeRawSecondsInBrief(rawBrief.highlights || '')) || __('aiFallbackHighlightSummary'),
+                warnings: normalizedWarnings || __('aiFallbackNoWarnings'),
                 consensus,
                 timestamps: highlights.map((h) => ({ seconds: h.seconds, endSeconds: h.endSeconds ?? null, tag: h.tag, note: `${h.tag}${h.reason ? ' · ' + h.reason : ''}` }))
             },
@@ -1741,7 +1741,7 @@ export async function buildHighlightGraphWithLlm({
         return { ok: true, fromCache: false, cachedAt: generatedAt, graph };
     } catch (err) {
         const isRefused = Boolean(err?.refused || err?.message === 'LLM_REFUSED');
-        const safeErr = isRefused ? '模型安全策略拒绝解析' : LlmService.redactSecrets(err?.message || '高能融合分析失败');
+        const safeErr = isRefused ? __('aiErrRefused') : LlmService.redactSecrets(err?.message || __('aiErrBriefFailed'));
         AiDebugLogger.recordAiExecution(safeCode, {
             taskType: 'highlight_graph',
             promptVersion: AI_PROMPT_VERSION,
@@ -1959,7 +1959,7 @@ export async function evaluateSubtitleCandidatesWithLlm({
             if (isMismatch) tier = 'low';
 
             const reason = sanitizeAiCopyTone(trimSentence(row?.reason || '', 24)) || (
-                tier === 'high' ? '译文自然流畅' : (isMismatch ? '内容疑与本片不符' : '可用字幕')
+                tier === 'high' ? __('subtitleAiHighReasonDefault') : (isMismatch ? __('subtitleAiMismatchReasonDefault') : __('subtitleAiOkReasonDefault'))
             );
             const aiQuality = {
                 verified: true,
@@ -1968,7 +1968,7 @@ export async function evaluateSubtitleCandidatesWithLlm({
                 isNatural: Boolean(row?.isNatural ?? (tier === 'high')),
                 isMismatch,
                 mismatchEvidence: isMismatch ? mismatchEvidence : '',
-                label: tier === 'high' ? highLabel : (isMismatch ? mismatchLabel : (tier === 'low' ? 'AI偏弱' : 'AI可用')),
+                label: tier === 'high' ? highLabel : (isMismatch ? mismatchLabel : (tier === 'low' ? (__('subtitleAiWeakBadge') || 'AI偏弱') : (__('subtitleAiOkBadge') || 'AI可用'))),
                 reason,
                 model: res?.model || LlmService.getConfig().model || '',
                 evaluatedAt: now

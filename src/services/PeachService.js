@@ -14,6 +14,7 @@ import { getValue, setValue } from '../utils/storage.js';
 import { SyncManager } from '../sync/SyncManager.js';
 import { WebDavClient } from '../sync/WebDavClient.js';
 import { cleanAvCode } from '../utils/videoCode.js';
+import { __, _f } from '../constants/i18n.js';
 
 export const PEACH_KEY_BASE = 'mp_peach_base';
 export const PEACH_KEY_ORIGINS = 'mp_peach_origins';
@@ -392,7 +393,7 @@ export class PeachService {
         const config = this.getConfig();
         let base = customBase || config.gatewayBase || config.remoteScraper || '';
         if (!base) {
-            return { ok: false, error: '未配置流网关地址' };
+            return { ok: false, error: __('peachErrNoGateway') };
         }
 
         base = base.replace(/\/api\/resolve\/?.*$/, '').replace(/\/+$/, '');
@@ -419,7 +420,7 @@ export class PeachService {
                 return {
                     ok: true,
                     elapsed,
-                    message: `流网关运行正常！HLS 清单就绪 (耗时: ${elapsed}ms)`
+                    message: _f('peachGwRunningMs', { ms: elapsed })
                 };
             }
 
@@ -427,22 +428,22 @@ export class PeachService {
                 return {
                     ok: true,
                     elapsed,
-                    message: `网关服务在线 (Health OK)，测试样本已响应`
+                    message: __('peachGwHealthy')
                 };
             }
 
             return {
                 ok: false,
-                error: `连接异常 (HTTP ${pRes.status}): 请检查地址与 Token`
+                error: _f('peachGwErrHttp', { status: pRes.status })
             };
         } catch (err) {
             if (healthOk) {
                 return {
                     ok: true,
-                    message: `网关服务在线，但测试样本暂未返回清单: ${err.message}`
+                    message: _f('peachGwHealthyNoSample', { msg: err.message })
                 };
             }
-            return { ok: false, error: `网络连接失败: ${err.message}` };
+            return { ok: false, error: _f('peachNetErrorMsg', { msg: err.message }) };
         }
     }
 
@@ -471,7 +472,7 @@ export class PeachService {
         const config = this.getConfig();
         const candidateOrigins = Array.from(new Set([config.base, ...config.origins])).filter(Boolean);
         if (candidateOrigins.length === 0) {
-            throw new Error('Peach 候选地址池为空');
+            throw new Error(__('peachOriginsEmpty'));
         }
 
         const relativePath = path.startsWith('/') ? path : '/' + path;
@@ -504,11 +505,11 @@ export class PeachService {
                 });
 
                 if (res.status === 401 || res.status === 403) {
-                    throw new Error('Peach 专用令牌无效或权限不足 (401/403)');
+                    throw new Error(__('peachTokenUnauthorized'));
                 }
 
                 if (res.status >= 500) {
-                    throw new Error(`Peach 服务端内部异常 (HTTP ${res.status})`);
+                    throw new Error(_f('peachServerErrHttp', { status: res.status }));
                 }
 
                 // 若非首选地址成功响应，说明网络拓扑已切换，自动将该地址提升为当前活跃地址
@@ -532,7 +533,7 @@ export class PeachService {
             }
         }
 
-        throw lastError || new Error('所有 Peach 候选通道均不可达');
+        throw lastError || new Error(__('peachAllUnreachable'));
     }
 
     /**
@@ -556,7 +557,7 @@ export class PeachService {
             this.getConfig().base;
 
         if (!targetOrigin) {
-            return { ok: false, status: 'error', message: '未指定有效的 Peach 服务端地址' };
+            return { ok: false, status: 'error', message: __('peachErrNoUrl') };
         }
 
         const configUrl = `${targetOrigin}/api/configuration/jav-browser`;
@@ -576,7 +577,7 @@ export class PeachService {
                 return {
                     ok: false,
                     status: 'error',
-                    message: `Peach 鉴权受阻 (HTTP ${getRes.status}): 请在当前浏览器中登录 Peach Web`
+                    message: _f('peachAuthBlocked', { status: getRes.status })
                 };
             }
 
@@ -584,7 +585,7 @@ export class PeachService {
                 return {
                     ok: false,
                     status: 'error',
-                    message: `获取 Peach 设置失败 (HTTP ${getRes.status})`
+                    message: _f('peachSettingsErrHttp', { status: getRes.status })
                 };
             }
 
@@ -592,7 +593,7 @@ export class PeachService {
             try {
                 initialData = JSON.parse(getRes.html);
             } catch (_) {
-                return { ok: false, status: 'error', message: 'Peach 返回设置数据格式异常' };
+                return { ok: false, status: 'error', message: __('peachErrBadResponse') };
             }
 
             // 2. 智能协商最佳下载渠道 (优先满足 configured && target 的可用渠道)
@@ -612,7 +613,7 @@ export class PeachService {
                 return {
                     ok: false,
                     status: 'strm_only',
-                    message: 'Peach 媒体库未配置网盘账号，STRM 虚拟入库已就绪（配置网盘后可自动启用在库感知）'
+                    message: __('peachNoCloudReady')
                 };
             }
 
@@ -646,7 +647,7 @@ export class PeachService {
                             status: 'full',
                             token: postData.token,
                             provider: readyProvider,
-                            message: 'Peach 专用令牌自动签发成功！全功能已就绪'
+                            message: __('peachTokenIssuedReady')
                         };
                     }
                 } catch (_) {}
@@ -660,13 +661,13 @@ export class PeachService {
             return {
                 ok: false,
                 status: 'strm_only',
-                message: '已连接 Peach 服务端（STRM 虚拟入库就绪，专用令牌暂未签发）'
+                message: __('peachConnectedNoToken')
             };
         } catch (err) {
             return {
                 ok: false,
                 status: 'error',
-                message: `自动签发请求失败: ${err.message}`
+                message: _f('peachTokenIssueFail', { msg: err.message })
             };
         }
     }
@@ -678,7 +679,7 @@ export class PeachService {
         const config = this.getConfig();
         const candidateOrigins = Array.from(new Set([config.base, ...config.origins])).filter(Boolean);
         if (candidateOrigins.length === 0) {
-            return { ok: false, status: 'error', message: '请先填写 Peach 服务端地址' };
+            return { ok: false, status: 'error', message: __('peachNeedAddress') };
         }
 
         // 1. 首先探测通用健康检查端点 /healthz (所有 Peach 实例均支持，无任何鉴权门槛)
@@ -697,7 +698,7 @@ export class PeachService {
         }
 
         if (!healthOk) {
-            return { ok: false, status: 'error', message: '无法连接到 Peach 服务端，请检查 IP、端口或网络连通性' };
+            return { ok: false, status: 'error', message: __('peachUnreachable') };
         }
 
         // 2. 若配置了专用令牌，进一步校验番号状态查询能力 (全功能鉴权)
@@ -705,13 +706,13 @@ export class PeachService {
             try {
                 const data = await this.request('/api/jav-browser?code=TEST-001', { timeout: 5000 });
                 if (data && (data.ok === true || typeof data.state === 'string' || data.detail)) {
-                    return { ok: true, status: 'full', message: `连接成功 (全功能就绪: ${activeUrl})`, activeUrl };
+                    return { ok: true, status: 'full', message: _f('peachConnectedFullUrl', { url: activeUrl }), activeUrl };
                 }
             } catch (err) {
                 return {
                     ok: true,
                     status: 'strm_only',
-                    message: `Peach 服务端在线 (STRM 就绪，专用令牌未生效: ${err.message})`,
+                    message: _f('peachOnlineTokenWarn', { msg: err.message }),
                     activeUrl
                 };
             }
@@ -720,7 +721,7 @@ export class PeachService {
         return {
             ok: true,
             status: 'strm_only',
-            message: `连接成功！Peach 服务端在线就绪 (仅 STRM 模式: ${activeUrl})`,
+            message: _f('peachOnlineStrmUrl', { url: activeUrl }),
             activeUrl
         };
     }

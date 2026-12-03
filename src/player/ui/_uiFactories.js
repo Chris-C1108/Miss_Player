@@ -1,4 +1,5 @@
 import { LAYOUT_LEFT, LAYOUT_RIGHT, COMMENTS_SHOW, COMMENTS_HIDE, ICON_PEACH } from '../../constants/icons.js';
+import { __ } from '../../constants/i18n.js';
 
 /**
  * _uiFactories.js — UIManager 的纯 DOM 构建工厂函数集合
@@ -88,14 +89,14 @@ export function createPeachIngestButtonElement() {
     peachBtn.className = 'tm-peach-ingest-button tm-control-button-base';
     peachBtn.innerHTML = `
         ${ICON_PEACH}
-        <span class="tm-peach-badge is-hidden" title="已在库">
+        <span class="tm-peach-badge is-hidden" title="${__('uiPeachInLibraryBadge')}">
             <svg width="8" height="8" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="2 6 5 9 10 3"></polyline>
             </svg>
         </span>
     `;
-    peachBtn.title = '加入 Peach 馆藏 (STRM)';
-    peachBtn.setAttribute('aria-label', '加入 Peach 馆藏');
+    peachBtn.title = __('uiPeachAddTitle');
+    peachBtn.setAttribute('aria-label', __('uiPeachAddAria'));
     return peachBtn;
 }
 
@@ -129,13 +130,13 @@ export function createSidebarControlButtons(sidebarPosition, isSidebarHidden) {
     sidebarPosBtn.className = 'tm-sidebar-pos-button tm-control-button-base';
     sidebarPosBtn.style.display = 'none'; // 默认隐藏，由 UIManager.updateSidebarButtonsVisibility 按屏幕方向与宽度接管
     sidebarPosBtn.innerHTML = sidebarPosition === 'right' ? LAYOUT_LEFT : LAYOUT_RIGHT;
-    sidebarPosBtn.title = sidebarPosition === 'right' ? '切换侧边栏到左侧' : '切换侧边栏到右侧';
+    sidebarPosBtn.title = sidebarPosition === 'right' ? __('uiSidebarLeft') : __('uiSidebarRight');
 
     const sidebarToggleBtn = document.createElement('button');
     sidebarToggleBtn.className = 'tm-sidebar-toggle-button tm-control-button-base';
     sidebarToggleBtn.style.display = 'flex';
     sidebarToggleBtn.innerHTML = isSidebarHidden ? COMMENTS_SHOW : COMMENTS_HIDE;
-    sidebarToggleBtn.title = isSidebarHidden ? '显示评论区' : '隐藏评论区';
+    sidebarToggleBtn.title = isSidebarHidden ? __('uiSidebarShow') : __('uiSidebarHide');
 
     return { sidebarPosBtn, sidebarToggleBtn };
 }
@@ -158,7 +159,7 @@ export function createSettingsPanelElement() {
     const panel = document.createElement('div');
     panel.className = 'mp-s2-panel';
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', '设置');
+    panel.setAttribute('aria-label', __('uiSettingsAria'));
     return panel;
 }
 

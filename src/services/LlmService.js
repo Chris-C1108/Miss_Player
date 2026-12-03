@@ -14,6 +14,7 @@ import { getValue, setValue } from '../utils/storage.js';
 import { idbGet, idbSet, idbDelete, idbGetAll, STORES } from '../utils/indexedDB.js';
 import { WebDavClient } from '../sync/WebDavClient.js';
 import { SyncManager } from '../sync/SyncManager.js';
+import { __ } from '../constants/i18n.js';
 
 export const LLM_KEY_ENABLED = 'mp_llm_enabled';
 export const LLM_KEY_BASE_URL = 'mp_llm_base_url';
@@ -38,6 +39,7 @@ export const AI_PROVIDER_PRESETS = [
     {
         id: 'agnes-cn',
         label: 'Agnes 中国站',
+        labelKey: 'llmPresetAgnesCn',
         baseUrl: 'https://api.agnes-ai.cn/v1',
         basePlaceholder: 'https://api.agnes-ai.cn/v1',
         modelPlaceholder: 'agnes-3.0-flash',
@@ -46,6 +48,7 @@ export const AI_PROVIDER_PRESETS = [
     {
         id: 'agnes-global',
         label: 'Agnes 国际站',
+        labelKey: 'llmPresetAgnesIntl',
         baseUrl: 'https://apihub.agnes-ai.com/v1',
         basePlaceholder: 'https://apihub.agnes-ai.com/v1',
         modelPlaceholder: 'agnes-3.0-flash',
@@ -62,12 +65,17 @@ export const AI_PROVIDER_PRESETS = [
     {
         id: 'openai-compat',
         label: 'OpenAI 兼容',
+        labelKey: 'llmPresetOpenAi',
         baseUrl: '',
         basePlaceholder: 'https://api.openai.com/v1',
         modelPlaceholder: 'gpt-4o-mini',
         consoleUrl: ''
     }
 ];
+
+export function getAiProviderLabel(preset) {
+    return (preset?.labelKey && __(preset.labelKey)) || preset?.label || '';
+}
 
 export function detectProviderPresetId(baseUrl) {
     const clean = String(baseUrl || '').toLowerCase();
@@ -860,7 +868,7 @@ export class LlmService {
     /** 从 /models 获取可用模型列表 */
     static async fetchModels(overrideConfig = null) {
         const cfg = this._resolveTargetConfig(overrideConfig);
-        if (!cfg.baseUrl) return { ok: false, message: '请填写有效的接口地址', models: [] };
+        if (!cfg.baseUrl) return { ok: false, message: __('llmNeedBaseUrl'), models: [] };
         const endpoint = this.resolveModelsEndpoint(cfg.baseUrl);
         const keys = cfg.apiKeys?.length > 0 ? cfg.apiKeys : [''];
         let sawAuthFail = false;
@@ -878,32 +886,32 @@ export class LlmService {
                     const parsed = JSON.parse(res.html || '{}');
                     const list = Array.isArray(parsed?.data) ? parsed.data : (Array.isArray(parsed?.models) ? parsed.models : null);
                     if (list) {
-                        return { ok: true, message: '接口连通正常', models: list.map((x) => (typeof x === 'string' ? x : (x?.id || x?.name || ''))).filter(Boolean) };
+                        return { ok: true, message: __('llmModelsConnected'), models: list.map((x) => (typeof x === 'string' ? x : (x?.id || x?.name || ''))).filter(Boolean) };
                     }
                     return { ok: false, message: '', models: [], unsupported: true };
                 }
                 if (res.status === 404 || res.status === 405 || res.status === 501) {
                     return { ok: false, message: '', models: [], unsupported: true };
                 }
-                return { ok: false, message: this.redactSecrets(`服务端响应异常 (HTTP ${res.status})`), models: [] };
+                return { ok: false, message: this.redactSecrets(`${__('llmConnectFailed')} (HTTP ${res.status})`), models: [] };
             } catch (_) {
-                return { ok: false, message: '无法连接服务端', models: [] };
+                return { ok: false, message: __('llmConnectFailed'), models: [] };
             }
         }
         return sawAuthFail
-            ? { ok: false, message: '密钥鉴权失败', models: [], authFailed: true }
-            : { ok: false, message: '无法连接服务端', models: [] };
+            ? { ok: false, message: __('llmAuthFailed'), models: [], authFailed: true }
+            : { ok: false, message: __('llmConnectFailed'), models: [] };
     }
 
     /** 测试 AI 接口与模型连通性 */
     static async testConnection(overrideConfig = null) {
         const cfg = this._resolveTargetConfig(overrideConfig);
-        if (!cfg.baseUrl) return { ok: false, message: '请填写有效的接口地址', models: [] };
-        if (!cfg.model) return { ok: false, message: '请先填写模型名称', models: [] };
+        if (!cfg.baseUrl) return { ok: false, message: __('llmNeedBaseUrl'), models: [] };
+        if (!cfg.model) return { ok: false, message: __('llmNeedModel'), models: [] };
 
         const modelsRes = await this.fetchModels(cfg);
         if (modelsRes.ok) return { ok: true, message: modelsRes.message, models: modelsRes.models };
-        if (!modelsRes.unsupported) return { ok: false, message: modelsRes.message || '无法连接服务端', models: [] };
+        if (!modelsRes.unsupported) return { ok: false, message: modelsRes.message || __('llmConnectFailed'), models: [] };
 
         const endpoint = this.resolveChatEndpoint(cfg.baseUrl);
         const keys = cfg.apiKeys?.length > 0 ? cfg.apiKeys : [''];
@@ -921,14 +929,14 @@ export class LlmService {
                 if (res.status === 401 || res.status === 403) { sawAuthFail = true; continue; }
                 if (res.status >= 200 && res.status < 300) {
                     const parsed = JSON.parse(res.html || '{}');
-                    if (Array.isArray(parsed?.choices)) return { ok: true, message: '对话接口连通正常', models: [] };
+                    if (Array.isArray(parsed?.choices)) return { ok: true, message: __('llmChatConnected'), models: [] };
                 }
-                return { ok: false, message: this.redactSecrets(`对话接口异常 (HTTP ${res.status})`), models: [] };
+                return { ok: false, message: this.redactSecrets(`${__('llmConnectFailed')} (HTTP ${res.status})`), models: [] };
             } catch (_) {
-                return { ok: false, message: '无法连接服务端', models: [] };
+                return { ok: false, message: __('llmConnectFailed'), models: [] };
             }
         }
-        return { ok: false, message: sawAuthFail ? '密钥鉴权失败' : '无法连接服务端', models: [] };
+        return { ok: false, message: sawAuthFail ? __('llmAuthFailed') : __('llmConnectFailed'), models: [] };
     }
 }
 

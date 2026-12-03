@@ -2,7 +2,7 @@ import { getVideoDurationSeconds } from '../../utils/dom.js';
 import { SupabaseService } from '../../services/SupabaseService.js';
 import { SyncManager } from '../../sync/index.js';
 import { WebDavClient } from '../../sync/WebDavClient.js';
-import { __ } from '../../constants/i18n.js';
+import { __, _f } from '../../constants/i18n.js';
 import { CLOSE_LINE, SEND, KEYBOARD, ICON_COPY, ICON_EXTERNAL_LINK, ICON_COMMENT_WRITE, ICON_PLUS, ICON_SPARKLES, ICON_REFRESH } from '../../constants/icons.js';
 import { Toast, isMobile, getValue } from '../../utils/index.js';
 import { LlmService } from '../../services/LlmService.js';
@@ -717,7 +717,7 @@ export class CommentPanel {
                         imp.capsules.forEach(c => {
                             lm.addTabFromTime(c.endTime ? [c.startTime, c.endTime] : c.startTime, c.comment);
                         });
-                        Toast(`已将 ${imp.capsules.length} 条外部分享高光导入时间轴`, 2000, "success");
+                        Toast(_f('commentExternalImported', { n: imp.capsules.length }), 2000, "success");
                     }
                     window.__mp_imported_capsules = null;
                     this.renderCommentsList();
@@ -736,7 +736,7 @@ export class CommentPanel {
                         comment.timestamps.forEach(ts => {
                             lm.addTabFromTime(ts.seconds, comment.rawText ? comment.rawText.slice(0, 30) : (comment.text || "").slice(0, 30));
                         });
-                        Toast(`已转存 ${comment.timestamps.length} 个高光片段至片段列表`, 2000, "success");
+                        Toast(_f('commentTimestampsSaved', { n: comment.timestamps.length }), 2000, "success");
                     }
                     const shadow = this.playerCore?.uiManager?.shadowRoot || document.querySelector('miss-player-root')?.shadowRoot;
                     const container = shadow?.querySelector('.tm-player-container');
@@ -1030,7 +1030,7 @@ export class CommentPanel {
 
         // 4. 已收藏状态点击反馈
         if (isFavorited) {
-            Toast('该时间已在片段列表中 (误差 ≤ 5s)', 1500, 'info');
+            Toast(__('commentTimeInListToast'), 1500, 'info');
             return;
         }
 
@@ -1055,14 +1055,14 @@ export class CommentPanel {
             link.classList.add('is-favorited');
             const starBtn = link.querySelector('.jc-time-star-btn');
             if (starBtn) {
-                starBtn.title = '此时间已在片段列表中 (误差 ≤ 5s)';
+                starBtn.title = __('commentTimeInListTitle');
             }
         }
 
         const isRange = Array.isArray(secs) && secs.length >= 2;
         const toastMsg = isRange
-            ? `已收藏区间 ${formatSeconds(secs[0])} ~ ${formatSeconds(secs[1])} 并跳转播放`
-            : `已收藏时间点 ${formatSeconds(targetSecs)} 并跳转播放`;
+            ? _f('commentSavedRangeToast', { start: formatSeconds(secs[0]), end: formatSeconds(secs[1]) })
+            : _f('commentSavedPointToast', { time: formatSeconds(targetSecs) });
         Toast(toastMsg, 2000, 'success');
     }
 
@@ -1928,26 +1928,26 @@ export class CommentPanel {
                 <div class="tm-comment-drawer-pill" title="收起"></div>
                 <div class="tm-comment-tag-select-modal">
                     <div class="tm-tag-select-header">
-                        <span class="tm-tag-select-title">附带高光片段</span>
+                        <span class="tm-tag-select-title">${__('commentAttachHighlights')}</span>
                         <div class="tm-tag-select-btn-group">
-                            <button type="button" class="tm-tag-select-all-btn">全选</button>
-                            <button type="button" class="tm-tag-deselect-all-btn">清空</button>
-                            <button type="button" class="tm-tag-select-close-btn" title="收起片段列表">${CLOSE_LINE}</button>
+                            <button type="button" class="tm-tag-select-all-btn">${__('selectAll')}</button>
+                            <button type="button" class="tm-tag-deselect-all-btn">${__('clearAll')}</button>
+                            <button type="button" class="tm-tag-select-close-btn" title="${__('commentHideClipsTitle')}">${CLOSE_LINE}</button>
                         </div>
                     </div>
                     <div class="tm-tag-select-list"></div>
                 </div>
                 <div class="tm-comment-submit-bar">
-                    <button type="button" class="tm-comment-add-tag-btn" title="附带高光片段">
+                    <button type="button" class="tm-comment-add-tag-btn" title="${__('commentAttachHighlights')}">
                         ${ICON_PLUS}
                         <span class="tm-add-tag-badge is-hidden">0</span>
                     </button>
-                    <input type="text" class="tm-comment-text-input" placeholder="写下你的评论..." />
+                    <input type="text" class="tm-comment-text-input" placeholder="${__('commentInputPlaceholder')}" />
                     <button type="button" class="tm-comment-send-btn">${__('send')}</button>
                 </div>
             </div>
-            <button class="tm-comment-fab-btn" title="发表评论">${ICON_COMMENT_WRITE}</button>
-            <button class="tm-show-controls-float-btn" title="显示控制面板">${KEYBOARD}</button>
+            <button class="tm-comment-fab-btn" title="${__('commentPublishTitle')}">${ICON_COMMENT_WRITE}</button>
+            <button class="tm-show-controls-float-btn" title="${__('commentShowControlsTitle')}">${KEYBOARD}</button>
         `;
 
         this.commentsList = this.commentsPanel.querySelector('.tm-comments-list');
@@ -2591,7 +2591,7 @@ export class CommentPanel {
         } else {
             logger.warn('[CommentPanel] 无法从当前URL解析到视频番号。');
             if (this.commentsList) {
-                this.commentsList.innerHTML = `<div class="tm-comment-error">无法解析视频番号，暂不支持展示评论。</div>`;
+                this.commentsList.innerHTML = `<div class="tm-comment-error">${__('commentNoCodeError')}</div>`;
             }
         }
 
@@ -3150,9 +3150,9 @@ export class CommentPanel {
                     const siteName = isJavlibSection ? 'JAVLibrary' : 'Jable.tv';
 
                     if (logger.copyLogs(filterKeywords)) {
-                        Toast(`${siteName} 调试日志已复制到剪贴板，请发送给开发者分析！`, 3000, 'success');
+                        Toast(_f('commentLogCopied', { site: siteName }), 3000, 'success');
                     } else {
-                        Toast('复制日志失败，请手动打开控制台查看。', 3000, 'error');
+                        Toast(__('commentLogCopyFailed'), 3000, 'error');
                     }
                 });
             });
@@ -3341,9 +3341,9 @@ export class CommentPanel {
         this.renderCommentsList();
 
         if (this.isHighlightFilterActive) {
-            Toast('已开启高能时间戳过滤', 1600, 'info');
+            Toast(__('commentFilterOnToast'), 1600, 'info');
         } else {
-            Toast('已恢复全量评论', 1400, 'info');
+            Toast(__('commentFilterOffToast'), 1400, 'info');
         }
     }
 
@@ -3770,7 +3770,7 @@ export class CommentPanel {
         const beforeCount = this._collectAiEligibleComments().length;
 
         if (!silent && (waitedInitialComments || anySiteHasMore || waitedSubSearch || subMgr?._autoPickPromise || subMgr?.waitUntilReady)) {
-            Toast('正在等待全量评论与优选字幕就绪…', 2200, 'info');
+            Toast(__('aiWaitContexts'), 2200, 'info');
         }
 
         const drainPromise = (waitedInitialComments || anySiteHasMore)
@@ -3861,7 +3861,7 @@ export class CommentPanel {
     async generateAiBrief({ forceRefresh = false, silent = false } = {}) {
         if (this._aiBriefLoading) return;
         if (!LlmService.isFeatureEnabled('featureCommentBrief')) {
-            if (!silent) Toast('请先在设置中启用 AI 服务与选片导览', 2400, 'info');
+            if (!silent) Toast(__('aiBriefNeedEnabled'), 2400, 'info');
             return;
         }
         const targetCode = this.videoCode || '';
@@ -3878,7 +3878,7 @@ export class CommentPanel {
             const comments = this._collectAiEligibleComments();
             const ctx = this._collectHighlightFusionContext();
             if (!comments.length && !ctx.cues.length) {
-                this._aiBriefError = '暂无可供分析的有效评论或字幕内容';
+                this._aiBriefError = __('aiErrNoFusionData');
                 if (!silent) Toast(this._aiBriefError, 2000, 'info');
                 return;
             }
@@ -3914,22 +3914,22 @@ export class CommentPanel {
                         fromCache: Boolean(fusionRes.fromCache),
                         cachedAt: fusionRes.cachedAt || 0
                     });
-                    if (forceRefresh && !silent) Toast('已重新生成 AI 导览（缓存 7 天）', 2000, 'success');
+                    if (forceRefresh && !silent) Toast(__('aiBriefRegenerated'), 2000, 'success');
                     return;
                 }
                 if (fusionRes?.skipped && !comments.length) {
-                    this._aiBriefError = fusionRes.error || '可用定位线索不足，已跳过 AI 分析以避免幻觉';
+                    this._aiBriefError = fusionRes.error || __('aiErrLowSignal');
                     return;
                 }
                 if (fusionRes?.refused) {
-                    this._aiBriefError = fusionRes.error || '模型拒绝解析';
+                    this._aiBriefError = fusionRes.error || __('aiErrRefused');
                     if (!silent) Toast(this._aiBriefError, 2400, 'info');
                     return;
                 }
             }
 
             if (!comments.length) {
-                this._aiBriefError = '当前无评论且融合分析未返回结果';
+                this._aiBriefError = __('aiNoBriefFromCommentsAndFusion');
                 return;
             }
             const dur = this.targetVideo ? getVideoDurationSeconds(this.targetVideo) : 0;
@@ -3942,7 +3942,7 @@ export class CommentPanel {
                 forceRefresh
             });
             if (!res || !res.ok || !res.brief) {
-                this._aiBriefError = res?.error || '生成评论简报失败';
+                this._aiBriefError = res?.error || __('aiErrBriefFailed');
                 if (!silent) Toast(this._aiBriefError, 2400, 'info');
                 return;
             }
@@ -3951,9 +3951,9 @@ export class CommentPanel {
                 fromCache: Boolean(res.fromCache),
                 cachedAt: res.cachedAt || 0
             });
-            if (forceRefresh && !silent) Toast('已重新生成 AI 导览（缓存 7 天）', 2000, 'success');
+            if (forceRefresh && !silent) Toast(__('aiBriefRegenerated'), 2000, 'success');
         } catch (err) {
-            this._aiBriefError = LlmService.redactSecrets(err?.message || '生成评论简报失败');
+            this._aiBriefError = LlmService.redactSecrets(err?.message || __('aiErrBriefFailed'));
             if (!silent) Toast(this._aiBriefError, 2400, 'error');
         } finally {
             this._aiBriefLoading = false;
@@ -4044,8 +4044,8 @@ export class CommentPanel {
         };
         const anyCommentsMore = this.getEnabledCommentSources().some((s) => Boolean(this.sites[s.key]?.hasMore || this.sites[s.key]?.loading || this.sites[s.key]?.status === 'loading'));
         statusBar.append(
-            makePill(anyCommentsMore ? `评论 ${commentsCount} (抓取中)` : `评论 ${commentsCount}`, commentsCount > 0),
-            makePill(cueCount > 0 ? `字幕 ${cueCount} 句` : (subInFlight ? '字幕加载中' : '无字幕'), cueCount > 0)
+            makePill(anyCommentsMore ? _f('aiStatusCommentsFetching', { n: commentsCount }) : _f('aiStatusComments', { n: commentsCount }), commentsCount > 0),
+            makePill(cueCount > 0 ? _f('aiStatusSubtitles', { n: cueCount }) : (subInFlight ? __('aiStatusSubLoading') : __('aiStatusNoSubtitles')), cueCount > 0)
         );
 
         if (this._aiBriefLoading) {
@@ -4065,11 +4065,11 @@ export class CommentPanel {
             emptyCard.className = 'mp-ai-brief-card mp-ai-screen-empty';
             const desc = document.createElement('div');
             desc.className = 'mp-ai-screen-empty-desc';
-            desc.textContent = this._aiBriefError || '结合跨站评论与字幕内容，整理看点避坑、开场跳过建议及参考跳转时间点。';
+            desc.textContent = this._aiBriefError || __('aiBriefEmptyDesc');
             const genBtn = document.createElement('button');
             genBtn.type = 'button';
             genBtn.className = 'mp-ai-brief-generate-btn';
-            genBtn.textContent = this._aiBriefError ? '重新生成导览' : '生成 AI 导览';
+            genBtn.textContent = this._aiBriefError ? __('aiBriefRegenerate') : __('aiBriefGenerate');
             genBtn.addEventListener('click', () => this.generateAiBrief({ forceRefresh: Boolean(this._aiBriefError) }));
             emptyCard.append(desc, genBtn);
             bodyEl.replaceChildren(statusBar, emptyCard);
@@ -4085,7 +4085,7 @@ export class CommentPanel {
 
         const title = document.createElement('span');
         title.className = 'mp-ai-brief-title';
-        title.textContent = 'AI 选片导览';
+        title.textContent = __('aiBriefTitle');
 
         const headActions = document.createElement('div');
         headActions.className = 'mp-ai-brief-head-actions';
@@ -4106,20 +4106,20 @@ export class CommentPanel {
             importBtn.type = 'button';
             importBtn.className = 'mp-ai-brief-playlist-btn';
             importBtn.textContent = `${__('commentAiImportAll') || '一键导入'} (${tsItems.length})`;
-            importBtn.title = '一键将 AI 提示时间点写入高光时刻胶囊清单';
+            importBtn.title = __('aiBriefImportAllTitle');
             importBtn.addEventListener('click', () => {
                 const lm = this.getLoopManager();
                 if (typeof lm?.importAllAiTimestampsToCapsules === 'function') {
                     const res = lm.importAllAiTimestampsToCapsules(tsItems);
                     this._syncAiBriefImportStates();
                     Toast(
-                        res.added > 0 ? `已导入 ${res.added} 个高光至胶囊清单` : '全部时间点已在高光清单中',
+                        res.added > 0 ? _f('aiBriefImportAllAdded', { n: res.added }) : __('aiBriefImportAllDup'),
                         2200,
                         res.added > 0 ? 'success' : 'info'
                     );
                 } else {
                     const count = lm?.loadAiVirtualPlaylist?.(tsItems) || 0;
-                    Toast(count > 0 ? `已载入 ${count} 个 AI 推荐点至快览列表` : '推荐时间点已在高光列表中', 2200, 'success');
+                    Toast(count > 0 ? _f('aiBriefLoadPlaylist', { n: count }) : __('aiBriefPlaylistDup'), 2200, 'success');
                 }
             });
             headActions.appendChild(importBtn);
@@ -4129,7 +4129,7 @@ export class CommentPanel {
         refreshBtn.type = 'button';
         refreshBtn.className = 'mp-ai-brief-refresh';
         refreshBtn.innerHTML = `${ICON_REFRESH}<span>${__('commentAiRegenerate') || '重新生成'}</span>`;
-        refreshBtn.title = '忽略 7 天缓存重新生成';
+        refreshBtn.title = __('aiBriefRefreshTitle');
         refreshBtn.setAttribute('aria-label', __('commentAiRegenerate') || '重新生成');
         refreshBtn.addEventListener('click', () => {
             this.generateAiBrief({ forceRefresh: true, silent: false });
@@ -4141,7 +4141,7 @@ export class CommentPanel {
         if (subtitlePendingUpgrade) {
             const notice = document.createElement('div');
             notice.className = 'mp-ai-brief-notice';
-            notice.textContent = '字幕仍在加载，已先基于评论生成；字幕就绪后将自动补全剧情';
+            notice.textContent = __('aiBriefSubLoadingUpgrade');
             children.push(notice);
         }
 
@@ -4233,7 +4233,7 @@ export class CommentPanel {
                     addBtn.className = 'mp-ai-brief-ts-import-btn';
                     addBtn.dataset.secs = String(item.seconds);
                     addBtn.textContent = __('commentAiImportOne') || '+ 导入';
-                    addBtn.title = '导入到我的高光时刻胶囊清单';
+                    addBtn.title = __('aiBriefImportOneTitle');
                     addBtn.addEventListener('click', (e) => {
                         e.stopPropagation();
                         const lm = this.getLoopManager();
@@ -4242,15 +4242,15 @@ export class CommentPanel {
                             this._syncAiBriefImportStates();
                             Toast(
                                 res.ok
-                                    ? `已导入 ${formatSeconds(item.seconds)} 至高光清单`
-                                    : (res.duplicate ? '该时间点已在高光清单中' : '导入失败'),
+                                    ? _f('aiBriefImportOneAdded', { t: formatSeconds(item.seconds) })
+                                    : (res.duplicate ? __('aiBriefImportOneDup') : __('aiBriefImportFailed')),
                                 2000,
                                 res.ok ? 'success' : 'info'
                             );
                         } else if (typeof lm?.addTabFromTime === 'function') {
                             lm.addTabFromTime(item.seconds, cleanNote || rawTag);
                             this._syncAiBriefImportStates();
-                            Toast(`已导入 ${formatSeconds(item.seconds)} 至高光清单`, 2000, 'success');
+                            Toast(_f('aiBriefImportOneAdded', { t: formatSeconds(item.seconds) }), 2000, 'success');
                         }
                     });
                     wrap.appendChild(addBtn);
@@ -4314,12 +4314,12 @@ export class CommentPanel {
             if (isFavorited) {
                 link.classList.add('is-favorited');
                 if (starBtn) {
-                    starBtn.title = '此时间已在片段列表中 (误差 ≤ 5s)';
+                    starBtn.title = __('commentTimeInListTitle');
                 }
             } else {
                 link.classList.remove('is-favorited');
                 if (starBtn) {
-                    starBtn.title = '收藏为高光片段并跳转播放';
+                    starBtn.title = __('commentStarTimeTitle');
                 }
             }
         });
@@ -4553,7 +4553,7 @@ export class CommentPanel {
                 const loginButton = document.querySelector('button[x-on\\:click*="login"]') || document.querySelector('a[href*="login"]');
                 if (loginButton) {
                     loginButton.click();
-                    Toast('请在页面登录窗口中完成登录', 3000, 'info');
+                    Toast(__('commentNeedLoginPopup'), 3000, 'info');
                 } else {
                     if (typeof GM_openInTab === 'function') {
                         GM_openInTab(`https://${SITE_DOMAINS.MISSAV.primary}/cn/login`, { active: true, insert: true, setParent: true });
@@ -4564,7 +4564,7 @@ export class CommentPanel {
             } else if (isSiteDomain('JABLE')) {
                 window.location.href = '/login/';
             } else {
-                Toast('未检测到当前站点的登录入口', 2000, 'error');
+                Toast(__('commentNoLoginEntry'), 2000, 'error');
             }
         } catch (e) {
             console.error('[CommentPanel] Login redirect error:', e);

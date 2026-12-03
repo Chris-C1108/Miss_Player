@@ -19,7 +19,7 @@ import {
     GITHUB_COMMITS_URL
 } from '../../../../services/SleazyForkService.js';
 import { Toast } from '../../../../utils/index.js';
-import { __ } from '../../../../constants/i18n.js';
+import { __, _f } from '../../../../constants/i18n.js';
 import {
     ICON_FLASK,
     ICON_TERMINAL,
@@ -234,7 +234,7 @@ export class S2AdvancedSection {
 
                 const cacheLabel = document.createElement('div');
                 cacheLabel.className = 'mp-s2-field-label';
-                cacheLabel.textContent = '本机临时缓存管理';
+                cacheLabel.textContent = __('s2CacheGroupLabel');
                 actionForm.appendChild(cacheLabel);
 
                 const cacheGrid = document.createElement('div');
@@ -242,7 +242,7 @@ export class S2AdvancedSection {
 
                 const statusLine = document.createElement('div');
                 statusLine.className = 'mp-s2-meta-line';
-                statusLine.textContent = '仅清理本机临时缓存，不删除 A-B 标记、观看热度、账号配置与 WebDAV 云端数据';
+                statusLine.textContent = __('s2CachePrivacyNote');
 
                 const clearCommentsCache = async () => {
                     await CommentCacheManager.clearAll();
@@ -254,40 +254,40 @@ export class S2AdvancedSection {
                 const clearItems = [
                     {
                         id: 'comments',
-                        label: '清空评论缓存',
-                        confirmText: '确认清空评论缓存?',
+                        label: __('s2CacheClearComments'),
+                        confirmText: __('confirmClearComments'),
                         run: async () => {
                             await clearCommentsCache();
-                            return '已清空本地评论缓存';
+                            return __('clearedCommentsToast');
                         }
                     },
                     {
                         id: 'subtitles',
-                        label: '清空字幕缓存',
-                        confirmText: '确认清空字幕缓存?',
+                        label: __('s2CacheClearSubtitles'),
+                        confirmText: __('confirmClearSubtitles'),
                         run: async () => {
                             const res = await SubtitleRepository.clearLocal({
                                 subtitleManager: this.sm?.controlManager?.subtitleManager
                             });
-                            return `已清理 ${res.clearedCount} 部字幕缓存`;
+                            return _f('clearedSubtitlesMsg', { n: res.clearedCount });
                         }
                     },
                     {
                         id: 'ai',
-                        label: '清空 AI 缓存',
-                        confirmText: '确认清空 AI 缓存?',
+                        label: __('s2CacheClearAi'),
+                        confirmText: __('confirmClearAi'),
                         run: async () => {
                             const res = await LlmCache.clearAll();
-                            return `已清空 ${res.clearedLocal} 项 AI 缓存（已更新失效纪元）`;
+                            return _f('clearedAiMsg', { n: res.clearedLocal });
                         }
                     },
                     {
                         id: 'metadata',
-                        label: '清空元数据缓存',
-                        confirmText: '确认清空元数据缓存?',
+                        label: __('s2CacheClearMeta'),
+                        confirmText: __('confirmClearMeta'),
                         run: async () => {
                             const res = await AvMetadataService.clearLocalCache();
-                            return `已清理 ${res.clearedCount} 部影片元数据缓存`;
+                            return _f('clearedMetaMsg', { n: res.clearedCount });
                         }
                     }
                 ];
@@ -324,12 +324,12 @@ export class S2AdvancedSection {
                 clearAllBtn.type = 'button';
                 clearAllBtn.className = 'mp-s2-btn mp-s2-btn--danger';
                 clearAllBtn.dataset.cacheType = 'all';
-                const normalAllHtml = `${ICON_TRASH} <span>一键清理全部本地缓存</span>`;
+                const normalAllHtml = `${ICON_TRASH} <span>${__('s2CacheClearAllBtn')}</span>`;
                 clearAllBtn.innerHTML = normalAllHtml;
 
                 bindTwoStepConfirm(clearAllBtn, {
                     normalHtml: normalAllHtml,
-                    confirmText: '确认清理全部 4 类临时缓存?',
+                    confirmText: __('confirmClearAllCaches'),
                     onConfirm: async () => {
                         clearAllBtn.disabled = true;
                         try {
@@ -339,9 +339,13 @@ export class S2AdvancedSection {
                                 LlmCache.clearAll(),
                                 AvMetadataService.clearLocalCache()
                             ]);
-                            const summary = `已清理全部缓存：字幕 ${subRes.clearedCount} 部 · AI ${aiRes.clearedLocal} 项 · 元数据 ${metaRes.clearedCount} 部 · 评论已重置`;
+                            const summary = _f('s2CacheClearedSummary', {
+                                sub: subRes.clearedCount,
+                                ai: aiRes.clearedLocal,
+                                meta: metaRes.clearedCount
+                            });
                             statusLine.textContent = summary;
-                            Toast('已清理全部本地临时缓存', 2200, 'success');
+                            Toast(__('s2CacheClearedAll'), 2200, 'success');
                         } finally {
                             clearAllBtn.disabled = false;
                             clearAllBtn.innerHTML = normalAllHtml;

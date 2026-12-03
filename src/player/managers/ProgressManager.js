@@ -1,4 +1,5 @@
 import { formatTime, Toast } from '../../utils/index.js';
+import { __, _f } from '../../constants/i18n.js';
 
 /**
  * 进度管理器类 - 负责进度条、时间显示与网络缓冲等待条纹状态机
@@ -145,7 +146,7 @@ export class ProgressManager {
         this._isBufferingActive = isBuffering;
         if (isBuffering) {
             this.progressBarElement.classList.add('is-buffering');
-            Toast('正在缓冲视频...', 'info');
+            Toast(__('progressBuffering'), 'info');
         } else {
             this.progressBarElement.classList.remove('is-buffering');
         }
@@ -484,7 +485,7 @@ export class ProgressManager {
         
         const marker = this.playerCore?.heatmapManager?.getAiMarkerAtTime?.(time);
         const markerNote = marker
-            ? (marker.type === 'skip' ? ` · 避坑: ${marker.label}` : ` · ★ ${marker.label}`)
+            ? (marker.type === 'skip' ? ` · ${_f('progressSkipPrefix', { label: marker.label })}` : ` · ★ ${marker.label}`)
             : '';
 
         // 更新指示器内容

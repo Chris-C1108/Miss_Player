@@ -2,7 +2,7 @@ import { SEMANTIC_TAG_TAXONOMY } from './tagTaxonomy.js';
 import { copyToClipboard, Toast, createModal, isImeConfirmEnter } from '../../utils/index.js';
 import { formatTimeWithHours } from '../../utils/index.js';
 import { SyncManager } from '../../sync/index.js';
-import { __ } from '../../constants/i18n.js';
+import { __, _f } from '../../constants/i18n.js';
 import { LOOP_INTERVAL, CLOSE_LINE, ICON_TAG, ICON_TRASH, ICON_SHARE_LINK, ICON_UNDO, ICON_SPARKLES } from '../../constants/icons.js';
 import { UIManager } from '../ui/UIManager.js';
 import { SURFACE_TYPES, bindKeepFocusAction, bindActionWithoutBlurShift } from '../state/UISurfaceMachine.js';
@@ -233,7 +233,7 @@ export class MarkerBottomSheet {
         const selectAllCheckbox = document.createElement('input');
         selectAllCheckbox.type = 'checkbox';
         selectAllCheckbox.className = 'tm-sheet-select-all tm-tag-checkbox';
-        selectAllCheckbox.title = '全选 / 取消全选';
+        selectAllCheckbox.title = __('markerSelectAllTitle');
         this._selectAllCheckbox = selectAllCheckbox;
 
         selectAllCheckbox.addEventListener('change', (e) => {
@@ -292,7 +292,7 @@ export class MarkerBottomSheet {
 
         bindActionWithoutBlurShift(shareBtn, () => {
             if (this.tabs.length === 0) {
-                Toast('暂无可分享的高光片段', 1400, 'info');
+                Toast(__('markerNoShareToast'), 1400, 'info');
                 return;
             }
             const selected = this._selectedTabIds.size > 0
@@ -340,7 +340,7 @@ export class MarkerBottomSheet {
     _syncShareBtnLabel() {
         if (!this._shareBtn) return;
         const selectedCount = this.tabs.filter(t => this._selectedTabIds.has(t.id)).length;
-        const label = selectedCount > 0 ? `分享 (${selectedCount})` : '分享';
+        const label = selectedCount > 0 ? _f('markerShareBtnCount', { n: selectedCount }) : __('markerShareBtn');
         this._shareBtn.innerHTML = `${ICON_SHARE_LINK}<span>${label}</span>`;
         this._shareBtn.classList.toggle('is-disabled', this.tabs.length === 0);
         if (this._selectAllCheckbox) {
@@ -368,7 +368,7 @@ export class MarkerBottomSheet {
         if (this.tabs.length === 0) {
             const empty = document.createElement('div');
             empty.className = 'tm-bottom-sheet-empty';
-            empty.textContent = '暂无高光片段，点击进度条右上方 + 即可打点';
+            empty.textContent = __('markerEmptyHint');
             this._sheetList.appendChild(empty);
             return;
         }
@@ -418,7 +418,7 @@ export class MarkerBottomSheet {
                 pill.className = 'tm-sheet-time-pill';
                 pill.style.setProperty('--tab-color', color);
                 pill.textContent = formatTimeWithHours(tab.startTime);
-                pill.title = '跳转到此时间';
+                pill.title = __('markerJumpPillTitle');
                 pill.addEventListener('click', () => {
                     this.loopManager._handleTabClick(tab);
                 });
@@ -431,7 +431,7 @@ export class MarkerBottomSheet {
                 const startSpan = document.createElement('span');
                 startSpan.className = 'tm-time-part start';
                 startSpan.textContent = formatTimeWithHours(tab.startTime);
-                startSpan.title = '跳转到起点并开始循环';
+                startSpan.title = __('markerJumpStartTitle');
                 startSpan.addEventListener('click', (e) => {
                     e.stopPropagation();
                     this.loopManager._handleTabClick(tab);
@@ -444,7 +444,7 @@ export class MarkerBottomSheet {
                 const endSpan = document.createElement('span');
                 endSpan.className = 'tm-time-part end';
                 endSpan.textContent = formatTimeWithHours(tab.endTime);
-                endSpan.title = '跳转到终点';
+                endSpan.title = __('markerJumpEndTitle');
                 endSpan.addEventListener('click', (e) => {
                     e.stopPropagation();
                     if (this.targetVideo) {
@@ -479,7 +479,7 @@ export class MarkerBottomSheet {
             const input = document.createElement('input');
             input.type = 'text';
             input.className = 'tm-sheet-item-comment-input';
-            input.placeholder = '添加备注...';
+            input.placeholder = __('markerNotePlaceholder');
             input.value = tab.comment || '';
 
             const stopKeyProp = (e) => {
@@ -537,13 +537,13 @@ export class MarkerBottomSheet {
                 aiTagBtn.type = 'button';
                 aiTagBtn.className = 'mp-sheet-ai-tag-btn';
                 aiTagBtn.innerHTML = ICON_SPARKLES;
-                aiTagBtn.title = 'AI 智能填标';
+                aiTagBtn.title = __('markerAiTagTitle');
                 bindKeepFocusAction(aiTagBtn, async () => {
                     if (aiTagBtn.disabled) return;
                     const subMgr = this.loopManager?.controlManager?.subtitleManager;
                     const cues = subMgr?.cues || [];
                     if (!cues.length) {
-                        Toast('请先加载字幕后使用 AI 打标', 2000, 'info');
+                        Toast(__('markerNeedSubForAi'), 2000, 'info');
                         return;
                     }
                     aiTagBtn.disabled = true;
@@ -566,15 +566,15 @@ export class MarkerBottomSheet {
                                 this.loopManager._saveTabs();
                                 this.loopManager.renderTabs();
                                 flashSaved();
-                                Toast('已写入 AI 标签', 1800, 'success');
+                                Toast(__('markerAiTagged'), 1800, 'success');
                             } else {
-                                Toast('当前片段已有完整标签', 1800, 'info');
+                                Toast(__('markerAlreadyCompleteTags'), 1800, 'info');
                             }
                         } else {
-                            Toast(res?.error || '未识别到匹配标签', 2200, 'info');
+                            Toast(res?.error || __('markerNoMatchingTags'), 2200, 'info');
                         }
                     } catch (err) {
-                        Toast(LlmService.redactSecrets(err?.message || 'AI 打标失败'), 2200, 'error');
+                        Toast(LlmService.redactSecrets(err?.message || __('markerAiTagFailed')), 2200, 'error');
                     } finally {
                         aiTagBtn.disabled = false;
                         aiTagBtn.classList.remove('is-loading');
@@ -588,7 +588,7 @@ export class MarkerBottomSheet {
             tagToggleBtn.type = 'button';
             tagToggleBtn.className = 'mp-sheet-tag-toggle-btn';
             tagToggleBtn.innerHTML = ICON_TAG;
-            tagToggleBtn.title = '快捷语义标签';
+            tagToggleBtn.title = __('markerQuickTagTitle');
 
             inputRow.appendChild(input);
             inputRow.appendChild(tagToggleBtn);
@@ -598,7 +598,7 @@ export class MarkerBottomSheet {
             deleteBtn.type = 'button';
             deleteBtn.className = 'tm-sheet-delete-btn';
             deleteBtn.innerHTML = ICON_TRASH;
-            deleteBtn.title = '删除片段';
+            deleteBtn.title = __('markerDeleteTitle');
             bindActionWithoutBlurShift(deleteBtn, () => {
                 const removedIndex = this.loopManager.tabs.findIndex(t => t.id === tab.id);
                 this._deletedHistory.push({ tab: { ...tab }, index: removedIndex, expireAt: Date.now() + 60000 });
@@ -723,7 +723,7 @@ export class MarkerBottomSheet {
                 if (this._undoTimer) clearInterval(this._undoTimer);
             } else {
                 this._undoBtn.classList.add('is-active');
-                this._undoBtn.innerHTML = `${ICON_UNDO}<span>撤销 ${remaining}s</span>`;
+                this._undoBtn.innerHTML = `${ICON_UNDO}<span>${_f('markerUndoSec', { sec: remaining })}</span>`;
             }
         };
         updateText();
@@ -751,37 +751,37 @@ export class MarkerBottomSheet {
         const encoded = encodeURIComponent(btoa(unescape(encodeURIComponent(jsonStr))));
         const deepLinkUrl = `${currentUrl}#mp_capsules=${encoded}`;
 
-        let mdText = `### 🎬 ${videoCode} 精彩高光片段分享\n\n`;
-        if (posterUrl) mdText += `![封面](${posterUrl})\n\n`;
-        mdText += `> 推荐播放倍速: **${currentSpeed}x**\n\n`;
+        let mdText = `${_f('markerMdTitle', { code: videoCode })}\n\n`;
+        if (posterUrl) mdText += `![${__('markerMdCover')}](${posterUrl})\n\n`;
+        mdText += `${_f('markerMdSpeed', { speed: currentSpeed })}\n\n`;
         selectedTabs.forEach((tab, i) => {
             const timeStr = (tab.type === 'interval')
                 ? `[${formatTimeWithHours(tab.startTime)} ~ ${formatTimeWithHours(tab.endTime)}]`
                 : `[${formatTimeWithHours(tab.startTime)}]`;
-            mdText += `${i + 1}. **${timeStr}** ${tab.comment || '精彩片段'}\n`;
+            mdText += `${i + 1}. **${timeStr}** ${tab.comment || __('markerDefaultClipComment')}\n`;
         });
-        mdText += `\n👉 [在 Miss Player 中一键导入播放](${deepLinkUrl})\n`;
-        mdText += `*由 Miss Player 单手播放器生成*\n`;
+        mdText += `\n[${__('markerMdImportLink')}](${deepLinkUrl})\n`;
+        mdText += `${__('markerMdFooter')}\n`;
 
         const { modal, close } = createModal(`
-            <div class="tm-custom-modal-title">高光片段分享 (共 ${selectedTabs.length} 条)</div>
-            <div class="mp-sheet-share-desc">已生成包含分享链接的片段文本，支持一键载入</div>
+            <div class="tm-custom-modal-title">${_f('markerShareModalTitle', { n: selectedTabs.length })}</div>
+            <div class="mp-sheet-share-desc">${__('markerShareModalDesc')}</div>
             <div class="tm-modal-buttons mp-sheet-share-actions">
-                <button class="tm-custom-modal-copy-url-btn mp-sheet-share-btn-copy-url">复制分享链接 (推荐)</button>
-                <button class="tm-custom-modal-copy-md-btn mp-sheet-share-btn-copy-md">复制 Markdown 图文排版</button>
-                <button class="tm-custom-modal-close-btn mp-sheet-share-btn-close">关闭</button>
+                <button class="tm-custom-modal-copy-url-btn mp-sheet-share-btn-copy-url">${__('markerCopyDeepLinkBtn')}</button>
+                <button class="tm-custom-modal-copy-md-btn mp-sheet-share-btn-copy-md">${__('markerCopyMarkdownBtn')}</button>
+                <button class="tm-custom-modal-close-btn mp-sheet-share-btn-close">${__('cancel')}</button>
             </div>
         `);
 
         modal.querySelector('.tm-custom-modal-copy-url-btn').addEventListener('click', () => {
             copyToClipboard(deepLinkUrl);
-            Toast('深链分享链接已复制！打开自动载入', 2000, 'success');
+            Toast(__('markerDeepLinkCopied'), 2000, 'success');
             close();
         });
 
         modal.querySelector('.tm-custom-modal-copy-md-btn').addEventListener('click', () => {
             copyToClipboard(mdText);
-            Toast('Markdown 图文排版已复制！', 2000, 'success');
+            Toast(__('markerMarkdownCopied'), 2000, 'success');
             close();
         });
 

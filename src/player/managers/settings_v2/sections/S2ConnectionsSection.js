@@ -16,7 +16,7 @@ import {
     PEACH_WEBDAV_MODE_STANDALONE
 } from '../../../../services/PeachService.js';
 import { Toast } from '../../../../utils/index.js';
-import { __ } from '../../../../constants/i18n.js';
+import { __, _f } from '../../../../constants/i18n.js';
 import {
     ICON_CLOUD_SYNC,
     ICON_CLOUD_UPLOAD,
@@ -51,10 +51,10 @@ export class S2ConnectionsSection {
     }
 
     _formatSyncTime(ts) {
-        if (!ts) return '尚未同步';
+        if (!ts) return __('s2ConnNotSyncedYet');
         const diffSec = Math.floor((Date.now() - ts) / 1000);
-        if (diffSec < 60) return '刚刚';
-        if (diffSec < 3600) return `${Math.floor(diffSec / 60)} 分钟前`;
+        if (diffSec < 60) return __('s2ConnJustNow');
+        if (diffSec < 3600) return _f('s2ConnMinsAgo', { n: Math.floor(diffSec / 60) });
         const d = new Date(ts);
         return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
     }
@@ -133,7 +133,7 @@ export class S2ConnectionsSection {
                 eyeBtn.type = 'button';
                 eyeBtn.className = 'mp-s2-icon-btn';
                 eyeBtn.innerHTML = ICON_EYE;
-                eyeBtn.title = '显示或隐藏密码';
+                eyeBtn.title = __('s2ConnShowPassTitle');
 
                 const passField = createField({
                     label: __('webdavPassword') || '密码 / 应用专用密码',
@@ -182,11 +182,11 @@ export class S2ConnectionsSection {
                 metaLine.className = 'mp-s2-meta-line';
 
                 const deviceSpan = document.createElement('span');
-                deviceSpan.textContent = `设备: ${getDeviceName()} (${getOrCreateClientId().slice(-6)})`;
+                deviceSpan.textContent = `${__('s2ConnDevicePrefix')}: ${getDeviceName()} (${getOrCreateClientId().slice(-6)})`;
 
                 const timeSpan = document.createElement('span');
                 const refreshTime = () => {
-                    timeSpan.textContent = `上次: ${this._formatSyncTime(SyncManager.getLastSyncTime())}`;
+                    timeSpan.textContent = `${__('s2ConnLastSyncPrefix')}: ${this._formatSyncTime(SyncManager.getLastSyncTime())}`;
                 };
                 refreshTime();
 
@@ -236,23 +236,23 @@ export class S2ConnectionsSection {
                     e.stopPropagation();
                     const cfg = persistInputs();
                     if (!WebDavClient.hasValidEndpoint(cfg)) {
-                        showStatusBox('请输入 WebDAV 服务器地址', 'err');
+                        showStatusBox(__('s2ConnNeedDavUrl'), 'err');
                         return;
                     }
                     setBusy(true);
-                    showStatusBox('正在检测 WebDAV 连通性…', 'running');
+                    showStatusBox(__('s2ConnTestingDav'), 'running');
                     try {
                         const res = await SyncManager.testConnection(cfg);
                         if (res && res.success) {
-                            showStatusBox(res.message || '连接成功', 'ok');
-                            setStatus('连接正常', 'ok');
+                            showStatusBox(res.message || __('s2ConnOk'), 'ok');
+                            setStatus(__('s2ConnOnlineBadge'), 'ok');
                         } else {
-                            showStatusBox(res?.message || '连接失败', 'err');
-                            setStatus('连接异常', 'err');
+                            showStatusBox(res?.message || __('s2ConnConnectFailed'), 'err');
+                            setStatus(__('s2ConnErrorBadge'), 'err');
                         }
                     } catch (err) {
-                        showStatusBox(err.message || '连接失败', 'err');
-                        setStatus('连接异常', 'err');
+                        showStatusBox(err.message || __('s2ConnConnectFailed'), 'err');
+                        setStatus(__('s2ConnErrorBadge'), 'err');
                     } finally {
                         setBusy(false);
                     }
@@ -262,23 +262,23 @@ export class S2ConnectionsSection {
                     e.stopPropagation();
                     const cfg = persistInputs();
                     if (!WebDavClient.hasValidEndpoint(cfg)) {
-                        showStatusBox('请输入 WebDAV 服务器地址', 'err');
+                        showStatusBox(__('s2ConnNeedDavUrl'), 'err');
                         return;
                     }
                     setBusy(true);
-                    showStatusBox('正在执行双端增量合并…', 'running');
+                    showStatusBox(__('s2ConnMerging'), 'running');
                     try {
                         const res = await SyncManager.executeSync({
                             mode: 'merge',
                             config: cfg,
                             playerState: this.sm.playerCore?.options?.playerState
                         });
-                        showStatusBox(res.message || '合并同步成功', 'ok');
+                        showStatusBox(res.message || __('s2ConnSyncSuccess'), 'ok');
                         refreshTime();
                         this.sm.syncState();
-                        Toast(res.message || '合并同步成功', 2200, 'success');
+                        Toast(res.message || __('s2ConnSyncSuccess'), 2200, 'success');
                     } catch (err) {
-                        showStatusBox(err.message || '同步失败', 'err');
+                        showStatusBox(err.message || __('s2ConnSyncFailed'), 'err');
                     } finally {
                         setBusy(false);
                     }
@@ -286,25 +286,25 @@ export class S2ConnectionsSection {
 
                 bindTwoStepConfirm(uploadBtn, {
                     normalHtml: uploadNormalHtml,
-                    confirmText: '确认上传覆盖?',
+                    confirmText: __('s2ConnConfirmUpload'),
                     onConfirm: async () => {
                         const cfg = persistInputs();
                         if (!WebDavClient.hasValidEndpoint(cfg)) {
-                            showStatusBox('请输入 WebDAV 服务器地址', 'err');
+                            showStatusBox(__('s2ConnNeedDavUrl'), 'err');
                             return;
                         }
                         setBusy(true);
-                        showStatusBox('正在上传本地配置覆盖云端…', 'running');
+                        showStatusBox(__('s2ConnUploading'), 'running');
                         try {
                             const res = await SyncManager.executeSync({
                                 mode: 'upload',
                                 config: cfg,
                                 playerState: this.sm.playerCore?.options?.playerState
                             });
-                            showStatusBox(res.message || '已成功覆盖云端备份', 'ok');
+                            showStatusBox(res.message || __('s2ConnUploadedOk'), 'ok');
                             refreshTime();
                         } catch (err) {
-                            showStatusBox(err.message || '上传失败', 'err');
+                            showStatusBox(err.message || __('s2ConnUploadFailed'), 'err');
                         } finally {
                             setBusy(false);
                         }
@@ -313,26 +313,26 @@ export class S2ConnectionsSection {
 
                 bindTwoStepConfirm(downloadBtn, {
                     normalHtml: downloadNormalHtml,
-                    confirmText: '确认拉取覆盖?',
+                    confirmText: __('s2ConnConfirmDownload'),
                     onConfirm: async () => {
                         const cfg = persistInputs();
                         if (!WebDavClient.hasValidEndpoint(cfg)) {
-                            showStatusBox('请输入 WebDAV 服务器地址', 'err');
+                            showStatusBox(__('s2ConnNeedDavUrl'), 'err');
                             return;
                         }
                         setBusy(true);
-                        showStatusBox('正在从云端恢复并覆盖本地…', 'running');
+                        showStatusBox(__('s2ConnDownloading'), 'running');
                         try {
                             const res = await SyncManager.executeSync({
                                 mode: 'download',
                                 config: cfg,
                                 playerState: this.sm.playerCore?.options?.playerState
                             });
-                            showStatusBox(res.message || '已恢复云端备份', 'ok');
+                            showStatusBox(res.message || __('s2ConnDownloadedOk'), 'ok');
                             refreshTime();
                             this.sm.syncState();
                         } catch (err) {
-                            showStatusBox(err.message || '拉取失败', 'err');
+                            showStatusBox(err.message || __('s2ConnDownloadFailed'), 'err');
                         } finally {
                             setBusy(false);
                         }
@@ -362,10 +362,10 @@ export class S2ConnectionsSection {
     _openPeachWeb(targetUrl) {
         const clean = PeachService.sanitizeBaseUrl(targetUrl);
         if (!clean) {
-            Toast('请先填写或选择有效的 Peach 服务地址', 2000, 'warning');
+            Toast(__('s2ConnNeedPeachUrl'), 2000, 'warning');
             return;
         }
-        Toast('正在前往 Peach Web，进入后将自动签发并配对', 2000, 'info');
+        Toast(__('s2ConnOpeningPeach'), 2000, 'info');
         if (typeof GM_openInTab === 'function') {
             GM_openInTab(clean, { active: true, insert: true });
         } else if (typeof GM !== 'undefined' && GM && typeof GM.openInTab === 'function') {
@@ -379,26 +379,26 @@ export class S2ConnectionsSection {
         const config = PeachService.getConfig();
         const isExpanded = this.sm ? this.sm.isSectionExpanded('s2_peach', false) : false;
 
-        const initialText = config.enabled ? (PeachService.hasDedicatedToken() ? '已配置' : '待配对') : '未启用';
+        const initialText = config.enabled ? (PeachService.hasDedicatedToken() ? __('s2Configured') : __('s2ConnPeachPendingPair')) : __('s2StatusNotEnabled');
         const initialTone = config.enabled ? (PeachService.hasDedicatedToken() ? 'ok' : 'warn') : 'muted';
 
         const scheduleStatusCheck = (setPillStatus) => {
             if (this._peachCheckTimer) clearTimeout(this._peachCheckTimer);
-            setPillStatus('测试中…', 'info');
+            setPillStatus(__('s2AiTestingBadge'), 'info');
             this._peachCheckTimer = setTimeout(async () => {
                 const res = await PeachService.testConnection();
                 if (res && res.ok) {
-                    setPillStatus(res.status === 'full' ? '全功能已连' : '仅入库', 'ok');
+                    setPillStatus(res.status === 'full' ? __('s2ConnPeachFullBadge') : __('s2ConnPeachIngestBadge'), 'ok');
                 } else {
                     const latest = PeachService.getConfig();
-                    setPillStatus(latest.enabled ? '未连通' : '未启用', latest.enabled ? 'err' : 'muted');
+                    setPillStatus(latest.enabled ? __('s2AiDisconnectedBadge') : __('s2StatusNotEnabled'), latest.enabled ? 'err' : 'muted');
                 }
             }, 350);
         };
 
         this.peachAccordion = createAccordionCard({
             iconSvg: ICON_PEACH,
-            title: 'Peach 入库',
+            title: __('s2ConnPeachTitle'),
             statusText: initialText,
             statusTone: initialTone,
             expanded: isExpanded,
@@ -418,8 +418,8 @@ export class S2ConnectionsSection {
 
                 // 1. 主启用开关（不再依赖 betaMode）
                 const enableRow = createToggleRow({
-                    title: '启用 Peach 入库',
-                    subtext: '顶栏显示一键入库胶囊，通过 WebDAV 写入 .strm',
+                    title: __('s2ConnPeachEnableTitle'),
+                    subtext: __('s2ConnPeachEnableSub'),
                     checked: Boolean(config.enabled),
                     onChange: (checked) => {
                         PeachService.saveConfig({ enabled: checked });
@@ -427,7 +427,7 @@ export class S2ConnectionsSection {
                         if (checked) {
                             scheduleStatusCheck(setStatus);
                         } else {
-                            setStatus('未启用', 'muted');
+                            setStatus(__('s2StatusNotEnabled'), 'muted');
                         }
                     }
                 });
@@ -440,7 +440,7 @@ export class S2ConnectionsSection {
                 const clearBaseBtn = document.createElement('button');
                 clearBaseBtn.type = 'button';
                 clearBaseBtn.className = `mp-s2-btn mp-s2-btn--danger mp-s2-btn--sm ${config.base ? '' : 'is-hidden'}`.trim();
-                clearBaseBtn.textContent = '删除';
+                clearBaseBtn.textContent = __('s2ConnDeleteBtn');
 
                 const tokenStatusRow = document.createElement('div');
                 tokenStatusRow.className = 'mp-s2-meta-line';
@@ -449,7 +449,7 @@ export class S2ConnectionsSection {
                 originsWrap.className = 'mp-s2-chips';
 
                 const baseField = createField({
-                    label: 'Peach 服务地址 (支持直接粘贴配对 JSON)',
+                    label: __('s2ConnPeachUrlLabel'),
                     value: config.base || '',
                     placeholder: 'http://192.168.1.x:8000',
                     trailingEl: clearBaseBtn,
@@ -465,11 +465,11 @@ export class S2ConnectionsSection {
                     if (!curBase) return;
 
                     const hasToken = PeachService.hasDedicatedToken();
-                    const pill = createPill(hasToken ? '专用令牌已绑定' : '未获取专用令牌', hasToken ? 'ok' : 'warn');
+                    const pill = createPill(hasToken ? __('s2ConnTokenBound') : __('s2ConnTokenMissing'), hasToken ? 'ok' : 'warn');
                     const actionBtn = document.createElement('button');
                     actionBtn.type = 'button';
                     actionBtn.className = 'mp-s2-btn';
-                    actionBtn.textContent = hasToken ? '重新获取' : '打开 Peach 配对';
+                    actionBtn.textContent = hasToken ? __('s2ConnPeachRefreshToken') : __('s2ConnPeachOpenPair');
 
                     actionBtn.addEventListener('click', async (e) => {
                         e.stopPropagation();
@@ -478,7 +478,7 @@ export class S2ConnectionsSection {
                             actionBtn.disabled = true;
                             const res = await PeachService.acquireDedicatedToken(target);
                             actionBtn.disabled = false;
-                            Toast(res?.ok ? '令牌已刷新' : (res?.message || '获取失败'), 1800, res?.ok ? 'success' : 'warning');
+                            Toast(res?.ok ? __('s2ConnTokenRefreshed') : (res?.message || __('s2ConnFetchFailed')), 1800, res?.ok ? 'success' : 'warning');
                             renderTokenRow();
                             scheduleStatusCheck(setStatus);
                         } else {
@@ -550,7 +550,7 @@ export class S2ConnectionsSection {
                                 });
                                 baseField.input.value = newBase;
                                 enableRow.setChecked(true, false);
-                                Toast('已导入 Peach 配对信息', 1800, 'success');
+                                Toast(__('s2ConnPeachImported'), 1800, 'success');
                             }
                         } catch (_) {}
                     } else {
@@ -576,12 +576,12 @@ export class S2ConnectionsSection {
                     refreshPeachButtons();
                     renderOriginChips();
                     renderTokenRow();
-                    setStatus('未启用', 'muted');
+                    setStatus(__('s2StatusNotEnabled'), 'muted');
                 });
 
                 // 3. 流网关配置
                 const gwBaseField = createField({
-                    label: '流网关地址',
+                    label: __('s2ConnGatewayUrl'),
                     value: config.gatewayBase || '',
                     placeholder: 'http://host.docker.internal:8765',
                     onChange: (val) => {
@@ -591,7 +591,7 @@ export class S2ConnectionsSection {
                 });
 
                 const gwTokenField = createField({
-                    label: '网关播放 Token',
+                    label: __('s2ConnGatewayToken'),
                     value: config.gatewayToken || 'dev',
                     placeholder: 'dev',
                     onChange: (val) => {
@@ -616,11 +616,11 @@ export class S2ConnectionsSection {
                         const norm = base.endsWith('/') ? base : `${base}/`;
                         const note = document.createElement('div');
                         note.className = 'mp-s2-status-box';
-                        note.textContent = `模式 A：复用主同步网盘，写入 ${norm}peach-media/`;
+                        note.textContent = _f('s2ConnModeANote', { dir: `${norm}peach-media/` });
                         subpanelHost.appendChild(note);
                     } else if (mode === PEACH_WEBDAV_MODE_SYNC_CUSTOM && hasSync) {
                         const dirField = createField({
-                            label: '自定义存放子目录 (模式 B)',
+                            label: __('s2ConnModeBLabel'),
                             value: config.webdavCustomDir || config.strmDir || '/Media/STRM/',
                             placeholder: '/Media/STRM/',
                             onChange: (val) => PeachService.saveConfig({ webdavCustomDir: val.trim() })
@@ -628,28 +628,28 @@ export class S2ConnectionsSection {
                         subpanelHost.appendChild(dirField.element);
                     } else {
                         const sUrl = createField({
-                            label: '独立 WebDAV 主地址 (模式 C)',
+                            label: __('s2ConnStandaloneUrl'),
                             value: config.webdavStandaloneUrl || '',
                             placeholder: 'https://dav.example.com/dav/'
                         });
                         const sLan = createField({
-                            label: '独立备用 / 局域网地址 (选填)',
+                            label: __('s2ConnStandaloneLanUrl'),
                             value: config.webdavStandaloneLanUrl || '',
                             placeholder: 'http://192.168.1.x:8080'
                         });
                         const sUser = createField({
-                            label: '用户名',
+                            label: __('s2ConnUsername'),
                             value: config.webdavStandaloneUser || '',
-                            placeholder: '用户名'
+                            placeholder: __('s2ConnUsername')
                         });
                         const sPass = createField({
-                            label: '密码',
+                            label: __('s2ConnPassword'),
                             type: 'password',
                             value: config.webdavStandalonePass || '',
                             placeholder: '••••••••'
                         });
                         const sDir = createField({
-                            label: '存放子目录',
+                            label: __('s2ConnSubdir'),
                             value: config.webdavStandaloneDir || '/Media/STRM/',
                             placeholder: '/Media/STRM/'
                         });
@@ -673,16 +673,16 @@ export class S2ConnectionsSection {
                 modeWrap.className = 'mp-s2-field';
                 const modeLbl = document.createElement('label');
                 modeLbl.className = 'mp-s2-field-label';
-                modeLbl.textContent = 'STRM 写入方式';
+                modeLbl.textContent = __('s2ConnStrmMode');
                 modeWrap.appendChild(modeLbl);
 
                 if (hasSync) {
                     const seg = createSegmentedControl({
                         fullWidth: true,
                         options: [
-                            { label: '复用默认', value: PEACH_WEBDAV_MODE_SYNC_DEFAULT },
-                            { label: '自定义目录', value: PEACH_WEBDAV_MODE_SYNC_CUSTOM },
-                            { label: '独立网盘', value: PEACH_WEBDAV_MODE_STANDALONE }
+                            { label: __('s2ConnModeReuse'), value: PEACH_WEBDAV_MODE_SYNC_DEFAULT },
+                            { label: __('s2ConnModeCustom'), value: PEACH_WEBDAV_MODE_SYNC_CUSTOM },
+                            { label: __('s2ConnModeStandalone'), value: PEACH_WEBDAV_MODE_STANDALONE }
                         ],
                         value: activeMode,
                         onChange: (val) => {
@@ -704,19 +704,19 @@ export class S2ConnectionsSection {
                 const testPeachBtn = document.createElement('button');
                 testPeachBtn.type = 'button';
                 testPeachBtn.className = 'mp-s2-btn mp-s2-btn--primary';
-                testPeachBtn.innerHTML = `${ICON_SERVER} <span>测试 Peach 与网关连通性</span>`;
+                testPeachBtn.innerHTML = `${ICON_SERVER} <span>${__('s2ConnTestPeachBtn')}</span>`;
                 testPeachBtn.addEventListener('click', async (e) => {
                     e.stopPropagation();
                     testPeachBtn.disabled = true;
-                    setStatus('测试中…', 'info');
+                    setStatus(__('s2AiTestingBadge'), 'info');
                     const res = await PeachService.testConnection();
                     testPeachBtn.disabled = false;
                     if (res && res.ok) {
-                        setStatus(res.status === 'full' ? '全功能已连' : '仅入库', 'ok');
-                        Toast(res.message || 'Peach 连通正常', 2000, 'success');
+                        setStatus(res.status === 'full' ? __('s2ConnPeachFullBadge') : __('s2ConnPeachIngestBadge'), 'ok');
+                        Toast(res.message || __('s2ConnPeachOk'), 2000, 'success');
                     } else {
-                        setStatus('未连通', 'err');
-                        Toast(res?.message || '连接失败', 2500, 'warning');
+                        setStatus(__('s2AiDisconnectedBadge'), 'err');
+                        Toast(res?.message || __('s2ConnConnectFailed'), 2500, 'warning');
                     }
                 });
                 actionRow.appendChild(testPeachBtn);

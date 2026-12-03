@@ -3,7 +3,7 @@
  * 职责：负责评论内番号点击复制、四方 CDN 预览视频安全加载与 Shadow DOM 事件边界隔离
  */
 
-import { __ } from '../../constants/i18n.js';
+import { __, _f } from '../../constants/i18n.js';
 import { Toast, copyToClipboard } from '../../utils/index.js';
 import { SURFACE_TYPES, UISurfaceMachine } from '../state/UISurfaceMachine.js';
 import { esc } from './CommentDataPipeline.js';
@@ -50,7 +50,7 @@ export class CommentCodePreview {
     copyCode(code) {
         if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(code).then(() => {
-                Toast(`番号已复制: ${code}`, 2000, 'success');
+                Toast(_f('codeCopiedToast', { code }), 2000, 'success');
             }).catch(err => {
                 console.error('Failed to copy code:', err);
                 this._fallbackCopyText(code);
@@ -62,8 +62,8 @@ export class CommentCodePreview {
 
     _fallbackCopyText(text) {
         copyToClipboard(text).then(success => {
-            if (success) Toast(`番号已复制: ${text}`, 2000, 'success');
-            else Toast(`复制失败，请手动复制: ${text}`, 3000, 'warning');
+            if (success) Toast(_f('codeCopiedToast', { code: text }), 2000, 'success');
+            else Toast(_f('codeCopyFailedToast', { code: text }), 3000, 'warning');
         });
     }
 

@@ -90,6 +90,7 @@ const { buildAiConnectionAccordion } = await import('../src/player/managers/sett
 const { S2AdvancedSection } = await import('../src/player/managers/settings_v2/sections/S2AdvancedSection.js');
 const { AvMetadataService } = await import('../src/services/AvMetadataService.js');
 const { ICON_EYE, ICON_EYE_OFF } = await import('../src/constants/icons.js');
+const { I18n } = await import('../src/constants/i18n.js');
 
 function resetState() {
     storageMap.clear();
@@ -355,59 +356,70 @@ describe('Phase 3: Secret Redaction, Refusal Detection, JSON Parsing & Connectio
             model: 'deepseek/deepseek-chat'
         });
 
-        // 1. /models 200
-        mockGmResponder = (opts) => {
-            assert.equal(opts.method, 'GET');
-            assert.equal(opts.url, 'https://openrouter.ai/api/v1/models');
-            opts.onload({
-                status: 200,
-                responseText: JSON.stringify({ data: [{ id: 'deepseek/deepseek-chat' }, { id: 'qwen/qwen-2.5' }] }),
-                finalUrl: opts.url
-            });
-        };
-        const okRes = await LlmService.testConnection();
-        assert.equal(okRes.ok, true);
-        assert.equal(okRes.message, '接口连通正常');
-        assert.deepEqual(okRes.models, ['deepseek/deepseek-chat', 'qwen/qwen-2.5']);
-
-        // 2. /models 404 -> POST /chat/completions fallback
-        mockGmResponder = (opts) => {
-            if (opts.method === 'GET') {
-                opts.onload({ status: 404, responseText: 'Not Found', finalUrl: opts.url });
-            } else {
-                const parsedBody = JSON.parse(opts.data);
-                assert.equal(parsedBody.max_tokens, 8);
+        // 1. /models 200 (verify both zh-CN and en localization)
+        I18n.setGlobalLang('zh-CN');
+        try {
+            mockGmResponder = (opts) => {
+                assert.equal(opts.method, 'GET');
+                assert.equal(opts.url, 'https://openrouter.ai/api/v1/models');
                 opts.onload({
                     status: 200,
-                    responseText: JSON.stringify({ choices: [{ message: { content: 'pong' } }] }),
+                    responseText: JSON.stringify({ data: [{ id: 'deepseek/deepseek-chat' }, { id: 'qwen/qwen-2.5' }] }),
                     finalUrl: opts.url
                 });
-            }
-        };
-        const fallbackRes = await LlmService.testConnection();
-        assert.equal(fallbackRes.ok, true);
-        assert.equal(fallbackRes.message, '对话接口连通正常');
+            };
+            const okRes = await LlmService.testConnection();
+            assert.equal(okRes.ok, true);
+            assert.equal(okRes.message, '接口连通正常');
+            assert.deepEqual(okRes.models, ['deepseek/deepseek-chat', 'qwen/qwen-2.5']);
 
-        // 3. 401 -> auth error
-        mockGmResponder = (opts) => {
-            opts.onload({ status: 401, responseText: 'Unauthorized', finalUrl: opts.url });
-        };
-        const authFail = await LlmService.testConnection();
-        assert.equal(authFail.ok, false);
-        assert.equal(authFail.message, '密钥鉴权失败');
+            // 2. /models 404 -> POST /chat/completions fallback
+            mockGmResponder = (opts) => {
+                if (opts.method === 'GET') {
+                    opts.onload({ status: 404, responseText: 'Not Found', finalUrl: opts.url });
+                } else {
+                    const parsedBody = JSON.parse(opts.data);
+                    assert.equal(parsedBody.max_tokens, 8);
+                    opts.onload({
+                        status: 200,
+                        responseText: JSON.stringify({ choices: [{ message: { content: 'pong' } }] }),
+                        finalUrl: opts.url
+                    });
+                }
+            };
+            const fallbackRes = await LlmService.testConnection();
+            assert.equal(fallbackRes.ok, true);
+            assert.equal(fallbackRes.message, '对话接口连通正常');
 
-        // 4. network error -> unreachable (and overrideConfig does not mutate saved state)
-        mockGmResponder = (opts) => {
-            opts.onerror({ statusText: 'ECONNREFUSED' });
-        };
-        const netFail = await LlmService.testConnection({
-            baseUrl: 'http://192.168.2.250:11434/v1',
-            model: 'qwen2.5:7b',
-            apiKey: ''
-        });
-        assert.equal(netFail.ok, false);
-        assert.equal(netFail.message, '无法连接服务端');
-        assert.equal(LlmService.getConfig().baseUrl, 'https://openrouter.ai/api/v1');
+            // 3. 401 -> auth error (zh-CN + en)
+            mockGmResponder = (opts) => {
+                opts.onload({ status: 401, responseText: 'Unauthorized', finalUrl: opts.url });
+            };
+            const authFail = await LlmService.testConnection();
+            assert.equal(authFail.ok, false);
+            assert.equal(authFail.message, '密钥鉴权失败');
+
+            I18n.setGlobalLang('en');
+            const authFailEn = await LlmService.testConnection();
+            assert.equal(authFailEn.ok, false);
+            assert.equal(authFailEn.message, 'Authentication failed');
+
+            // 4. network error -> unreachable (and overrideConfig does not mutate saved state)
+            I18n.setGlobalLang('zh-CN');
+            mockGmResponder = (opts) => {
+                opts.onerror({ statusText: 'ECONNREFUSED' });
+            };
+            const netFail = await LlmService.testConnection({
+                baseUrl: 'http://192.168.2.250:11434/v1',
+                model: 'qwen2.5:7b',
+                apiKey: ''
+            });
+            assert.equal(netFail.ok, false);
+            assert.equal(netFail.message, '无法连接服务端');
+            assert.equal(LlmService.getConfig().baseUrl, 'https://openrouter.ai/api/v1');
+        } finally {
+            I18n.setGlobalLang('auto');
+        }
     });
 
     it('rotates multiple API keys round-robin per provider and fails over on 429/401', async () => {
@@ -763,6 +775,7 @@ describe('Phase 3: S2AiSectionBuilder UI & Compliance Guards', () => {
         };
 
         try {
+            I18n.setGlobalLang('zh-CN');
             let changeCount = 0;
             const sm = {
                 expanded: {},
@@ -926,6 +939,7 @@ describe('Phase 3: S2AiSectionBuilder UI & Compliance Guards', () => {
             assert.equal(toastLog.at(-1)?.msg, '密钥鉴权失败');
             assert.equal(toastLog.at(-1)?.type, 'error');
         } finally {
+            I18n.setGlobalLang('auto');
             globalThis.document = prevDocument;
             globalThis.window.__missPlayerUIManager = prevUiManager;
         }

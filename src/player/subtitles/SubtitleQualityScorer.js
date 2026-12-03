@@ -9,6 +9,7 @@
  */
 
 import { convertChineseText } from './SubtitleChineseConverter.js';
+import { __ } from '../../constants/i18n.js';
 
 const WHISPER_HALLUCINATION_RE = /谢谢观看|感谢(?:您|大家)?的?(?:观看|收看|收听|支持)|请订阅|欢迎订阅|请点赞|优优独播|WhisperJAV|字幕由/i;
 
@@ -54,27 +55,27 @@ function resolveGradeAndLabel(sqi, cueCount, reasons) {
     if (reasons.includes('corrupted_or_empty') || sqi < 30) {
         return {
             grade: 'broken',
-            label: reasons.includes('truncated') ? '残缺' : '异常'
+            label: reasons.includes('truncated') ? __('subtitleQualityLowTruncated') : __('subtitleQualityBad')
         };
     }
     if ((reasons.includes('truncated') || reasons.includes('low_coverage')) && sqi < 55) {
-        return { grade: 'low', label: '残缺' };
+        return { grade: 'low', label: __('subtitleQualityLowTruncated') };
     }
     if (sqi < 55) {
         return {
             grade: 'low',
-            label: reasons.includes('sanitized_mt') ? '机翻' : '异常'
+            label: reasons.includes('sanitized_mt') ? __('subtitleQualityMt') : __('subtitleQualityBad')
         };
     }
     if (sqi < 75) {
         return {
             grade: 'medium',
-            label: reasons.includes('sanitized_mt') ? '机翻' : ''
+            label: reasons.includes('sanitized_mt') ? __('subtitleQualityMt') : ''
         };
     }
     return {
         grade: 'high',
-        label: cueCount >= 40 ? '优质' : ''
+        label: cueCount >= 40 ? __('subtitleQualityHigh') : ''
     };
 }
 
@@ -102,7 +103,7 @@ export function scoreSubtitleQuality(cues, { videoDurationSec = 0, langInfo = nu
         return {
             sqi: 5,
             grade: 'broken',
-            label: '异常',
+            label: __('subtitleQualityBad'),
             reasons: ['corrupted_or_empty'],
             metrics: {
                 cueCount,

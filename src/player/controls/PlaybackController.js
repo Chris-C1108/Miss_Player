@@ -1,6 +1,7 @@
 
 import { Toast } from '../../utils/index.js';
 import { PLAY, PAUSE, PLAY_CENTER } from '../../constants/icons.js';
+import { __, _f } from '../../constants/i18n.js';
 import { telemetry } from '../../telemetry/index.js';
 import { getValue, setValue } from '../../utils/index.js';
 import { VideoStateSwitcher } from './VideoStateSwitcher.js';
@@ -125,7 +126,7 @@ export class PlaybackController {
                         }
                     }
                     this.updatePlayPauseButton();
-                    Toast('已取消单片段循环锁定', 1800, 'info');
+                    Toast(__('playbackSingleLoopCleared'), 1800, 'info');
                 }
             }
         });
@@ -151,13 +152,13 @@ export class PlaybackController {
                 this._userPauseIntent = true;
                 if (this.playerCore) this.playerCore.userPauseIntent = true;
                 this.targetVideo.pause();
-                Toast('视频已暂停', 'info');
+                Toast(__('playbackPaused'), 'info');
             } else {
                 // 用户确认开播
                 this._userPauseIntent = false;
                 if (this.playerCore) this.playerCore.userPauseIntent = false;
                 this.targetVideo.play().catch(() => {});
-                Toast('继续播放', 'info');
+                Toast(__('playbackResumed'), 'info');
             }
             this.updatePlayPauseButton();
             telemetry.track('play_toggle', { is_playing: !this._userPauseIntent });
@@ -168,7 +169,7 @@ export class PlaybackController {
         const loopManager = this.controlManager?.loopManager;
         const tabs = loopManager?.tabs || [];
         if (tabs.length === 0) {
-            Toast('当前视频暂无高光片段，请先在时间轴添加', 2000, 'info');
+            Toast(__('playbackNoHighlights'), 2000, 'info');
             if (isCurrentlyPlaying) {
                 this._userPauseIntent = true;
                 if (this.playerCore) this.playerCore.userPauseIntent = true;
@@ -246,7 +247,7 @@ export class PlaybackController {
                     this.playerCore.videoState.playbackRate = 1.0;
                 }
                 this.syncPlaybackRateSlider(1.0);
-                Toast('播放倍速已恢复: 1.0x', 'info');
+                Toast(__('playbackSpeedReset'), 'info');
                 if (window.navigator && window.navigator.vibrate) {
                     window.navigator.vibrate(5);
                 }
@@ -274,7 +275,7 @@ export class PlaybackController {
                 this.playerCore.videoState.playbackRate = nextSpeed;
             }
             this.syncPlaybackRateSlider(nextSpeed);
-            Toast(`播放倍速: ${nextSpeed}x`, 'info');
+            Toast(_f('playbackSpeedSet', { speed: nextSpeed }), 'info');
             telemetry.recordFeatureAction('speed_change');
             
             if (window.navigator && window.navigator.vibrate) {

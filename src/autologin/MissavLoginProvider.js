@@ -4,7 +4,7 @@
 import { BaseLoginProvider } from './BaseLoginProvider.js';
 import { getSiteDomains } from '../constants/domains.js';
 import { Toast } from '../utils/index.js';
-import { __ } from '../constants/i18n.js';
+import { __, _f } from '../constants/i18n.js';
 
 /**
  * 获取 Cookie
@@ -84,7 +84,7 @@ export class MissavLoginProvider extends BaseLoginProvider {
                     statusText: response.statusText,
                     responseText: errorText
                 });
-                if (!silent) Toast(`登录失败: ${errorText}`, 2000, 'error');
+                if (!silent) Toast(_f('authMissavLoginFail', { msg: errorText }), 2000, 'error');
                 throw new Error(__('login_networkFailed') || '网络请求失败');
             }
 
@@ -100,7 +100,7 @@ export class MissavLoginProvider extends BaseLoginProvider {
 
             return true;
         } catch (error) {
-            if (!silent) Toast(`错误发生: ${error.message}`, 2000, 'error');
+            if (!silent) Toast(_f('authMissavError', { msg: error.message }), 2000, 'error');
             return false;
         }
     }
@@ -122,7 +122,7 @@ export class MissavLoginProvider extends BaseLoginProvider {
                             document.querySelector('a[href*="login"]');
         if (loginButton) {
             loginButton.click();
-            Toast('请在页面登录窗口中完成登录', 3000, 'info');
+            Toast(__('authCompleteInPopup'), 3000, 'info');
         } else {
             const redirectUrl = `${activeDomain}/cn/login`;
             if (typeof GM_openInTab === 'function') {

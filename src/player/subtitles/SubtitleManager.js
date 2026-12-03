@@ -2421,7 +2421,7 @@ export class SubtitleManager {
         }
         Toast(
             item.aiQuality?.tier === 'high'
-                ? 'AI已甄选并加载高质量字幕'
+                ? text('subtitleAiAutoLoadedToast', 'AI已甄选并加载高质量字幕')
                 : (converted
                     ? text('subtitleAutoSavedConverted', '已自动加载并完成繁简转换')
                     : text('subtitleAutoSaved', '已自动加载并收藏偏好字幕')),

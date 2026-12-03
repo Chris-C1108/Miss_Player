@@ -271,7 +271,7 @@ assert.ok(
 assert.ok(
     commentComposerJs.includes('this.sendBtn = sendBtn;') &&
     commentComposerJs.includes('updateTagButtonBadge()') &&
-    commentComposerJs.includes('登录后即可直接发表评论与高光片段'),
+    commentComposerJs.includes("__('commentLoginPromptDesc')"),
     'CommentComposer 必须缓存 sendBtn 引用、同步高光角标并支持一键直达登录弹窗与自动续发'
 );
 assert.ok(
