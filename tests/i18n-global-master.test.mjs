@@ -17,7 +17,7 @@ globalThis.GM_xmlhttpRequest = () => ({ abort() {} });
 
 const { I18n, __, _f } = await import('../src/constants/i18n.js');
 const { LlmService, getAiProviderLabel, AI_PROVIDER_PRESETS } = await import('../src/services/LlmService.js');
-const { summarizeCommentsWithLlm, buildHighlightGraphWithLlm, buildVersionedTaskHash } = await import('../src/services/LlmTasks.js');
+const { summarizeCommentsWithLlm, autoTagMarkerWithLlm, buildHighlightGraphWithLlm, evaluateSubtitleCandidatesWithLlm, buildVersionedTaskHash } = await import('../src/services/LlmTasks.js');
 const { scoreSubtitleQuality } = await import('../src/player/subtitles/SubtitleQualityScorer.js');
 
 const SUPPORTED_LOCALES = ['en', 'zh-CN', 'zh-TW', 'ja', 'vi'];
@@ -160,6 +160,116 @@ describe('I18n Global Language Master & 5-Locale Audit', () => {
             const hashJa = buildVersionedTaskHash('highlight_graph', 'payload');
             assert.notEqual(hashEn, hashJa, 'Switching global language must isolate AI cache keys');
         } finally {
+            I18n.setGlobalLang('auto');
+            storageMap.clear();
+        }
+    });
+
+    it('enforces explicit target-language constraints & localized JSON schema examples across all 4 AI task prompts and avoids mid-word EN/VI slicing', async () => {
+        const prevGm = globalThis.GM_xmlhttpRequest;
+        const sampleCues = Array.from({ length: 45 }, (_, i) => ({
+            start: i * 40,
+            end: i * 40 + 3,
+            text: i < 12 ? `日常对话 ${i}` : `快要高潮了 别停下来 ${i}`
+        }));
+
+        try {
+            LlmService.saveConfig({
+                enabled: true,
+                baseUrl: 'https://api.example.com/v1',
+                model: 'gemini-2.5-flash',
+                apiKeys: ['sk-prompt-lang']
+            });
+
+            const captures = [];
+            globalThis.GM_xmlhttpRequest = (opts) => {
+                const payload = JSON.parse(opts.data || '{}');
+                const sys = payload.messages?.[0]?.content || '';
+                const usr = payload.messages?.[1]?.content || '';
+                captures.push({ sys, usr });
+
+                let content = '{}';
+                if (sys.includes('扫雷助手')) {
+                    content = JSON.stringify({
+                        highlights: '**Strong chemistry** and great pacing throughout.',
+                        warnings: 'No major caveats',
+                        consensus: 'Worth watching for fans of oral scenes.',
+                        timestamps: [{ seconds: 320, note: 'Extended deepthroat opening starts cleanly' }]
+                    });
+                } else if (sys.includes('ALL_SEMANTIC_TAGS')) {
+                    content = JSON.stringify({
+                        tags: ['#全程高能'],
+                        comment: 'Intense climax dialogue right after slower buildup'
+                    });
+                } else if (sys.includes('skipZones')) {
+                    content = JSON.stringify({
+                        skipZones: [{ seconds: 0, endSeconds: 480, kind: 'dialogue', reason: 'Intro office conversation before first intimate contact' }],
+                        highlights: [{ seconds: 500, endSeconds: null, subLine: 13, endSubLine: null, confidence: 'high', tag: 'Cowgirl', reason: 'Energetic riding scene praised by viewers', sources: ['sub', 'comment'], score: 90 }],
+                        commentTags: [{ idx: 0, sentiment: 'hype', inferredSeconds: 500, note: 'Great pacing' }],
+                        brief: { highlights: 'Great chemistry', warnings: '8-minute slow office intro', consensus: 'Recommended' }
+                    });
+                } else {
+                    content = JSON.stringify({
+                        results: [{ idx: 0, tier: 'high', score: 91, isNatural: true, isMismatch: false, mismatchEvidence: '', reason: 'Natural conversational dialogue throughout' }]
+                    });
+                }
+                opts.onload?.({ status: 200, responseText: JSON.stringify({ choices: [{ message: { content } }] }), finalUrl: opts.url });
+                return { abort() {} };
+            };
+
+            I18n.setGlobalLang('en');
+            const briefEn = await summarizeCommentsWithLlm({
+                avcode: 'LANG-101',
+                comments: [{ id: 'c1', text: '05:20 amazing pacing', resolvedTs: [{ seconds: 320 }] }],
+                videoDuration: 3600,
+                forceRefresh: true
+            });
+            const tagEn = await autoTagMarkerWithLlm({ avcode: 'LANG-101', startTime: 500, cues: sampleCues });
+            const graphEn = await buildHighlightGraphWithLlm({
+                avcode: 'LANG-101',
+                cues: sampleCues,
+                comments: [{ id: 'c2', text: '08:20 great scene', resolvedTs: [{ seconds: 500 }] }],
+                videoDuration: 3600,
+                forceRefresh: true
+            });
+            const subEn = await evaluateSubtitleCandidatesWithLlm({
+                avcode: 'LANG-101',
+                candidates: [{ id: 'sub-1', lang: 'en', cues: sampleCues }],
+                forceRefresh: true
+            });
+
+            assert.equal(captures.length, 4);
+            for (const { sys, usr } of captures) {
+                assert.match(sys, /STRICT OUTPUT LANGUAGE/i, 'EN system prompt must include native English output directive');
+                assert.match(usr, /MUST be in English/i, 'EN user prompt must include final English reminder');
+                assert.equal(sys.includes('暂无明显雷点'), false, 'EN schema example must not leak Simplified Chinese placeholders');
+                assert.equal(sys.includes('16字内短评'), false, 'EN schema example must not leak Chinese char-count hint');
+                assert.equal(sys.includes('18字内客观短句'), false, 'EN graph example must not leak Chinese char-count hint');
+            }
+
+            assert.equal(briefEn.ok, true);
+            assert.equal(briefEn.brief.timestamps[0].note, 'Extended deepthroat opening starts cleanly');
+            assert.equal(tagEn.ok, true);
+            assert.equal(tagEn.comment, 'Intense climax dialogue right after slower buildup');
+            assert.equal(graphEn.ok, true);
+            assert.equal(graphEn.graph.highlights[0].tag, 'Cowgirl');
+            assert.equal(graphEn.graph.highlights[0].reason, 'Energetic riding scene praised by viewers');
+            assert.equal(subEn.ok, true);
+            assert.equal(subEn.resultsMap.get('sub-1')?.reason, 'Natural conversational dialogue throughout');
+
+            captures.length = 0;
+            I18n.setGlobalLang('ja');
+            await summarizeCommentsWithLlm({ avcode: 'LANG-102', comments: [{ id: 'c1', text: '05:20 good', resolvedTs: [{ seconds: 320 }] }], forceRefresh: true });
+            assert.match(captures[0].sys, /厳格な出力言語ルール/, 'JA system prompt must include native Japanese rule');
+            assert.equal(captures[0].sys.includes('暂无明显雷点'), false);
+
+            captures.length = 0;
+            I18n.setGlobalLang('vi');
+            await summarizeCommentsWithLlm({ avcode: 'LANG-103', comments: [{ id: 'c1', text: '05:20 hay', resolvedTs: [{ seconds: 320 }] }], forceRefresh: true });
+            assert.match(captures[0].sys, /QUY TẮC NGÔN NGỮ BẮT BUỘC/, 'VI system prompt must include native Vietnamese rule');
+            assert.equal(captures[0].sys.includes('暂无明显雷点'), false);
+        } finally {
+            globalThis.GM_xmlhttpRequest = prevGm;
             I18n.setGlobalLang('auto');
             storageMap.clear();
         }

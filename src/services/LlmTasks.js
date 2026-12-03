@@ -17,7 +17,87 @@ import { scoreSubtitleQuality, computeTrackContentFingerprint } from '../player/
 import { classifyComment } from '../player/comments/CommentDataPipeline.js';
 import { I18n, __, _f } from '../constants/i18n.js';
 
-export const AI_PROMPT_VERSION = 'v4.4';
+export const AI_PROMPT_VERSION = 'v4.5';
+
+const AI_OUTPUT_LANG_PROFILES = {
+    en: {
+        nativeDirective: (fields) =>
+            `STRICT OUTPUT LANGUAGE (CRITICAL): Write ALL natural-language text values (${fields}) STRICTLY in natural, idiomatic English ONLY. Do NOT copy source Japanese/Chinese words, titles, or prompt Chinese text into your JSON values. Keep JSON keys in English exactly as shown.`,
+        userReminder: 'FINAL REMINDER: Output strictly valid JSON only; every human-readable text value MUST be in English.',
+        briefExample: '{ "highlights": "1-sentence core appeal", "warnings": "1-sentence caveats (or \'No major caveats\' if none)", "consensus": "1-sentence viewer verdict", "timestamps": [{ "seconds": 123, "note": "concise note (<=6 words)" }] }',
+        autoTagExample: '{ "tags": ["#ExactTagFromList"], "comment": "concise English remark (<=8 words)" }',
+        autoTagFieldRule: 'Keep `tags` verbatim from ALL_SEMANTIC_TAGS above, and write `comment` strictly in English (<=8 words).',
+        graphLengthRule: 'tag = concise 1-3 word English label (no slashes), reason <= 14 words, skipZones.reason <= 12 words, commentTags.note <= 8 words',
+        graphExampleSub: '{ "skipZones": [{ "seconds": 0, "endSeconds": 420, "kind": "dialogue", "reason": "Intro office dialogue" }], "highlights": [{ "seconds": 430, "endSeconds": null, "subLine": 12, "endSubLine: null, "confidence": "high", "tag": "Blowjob", "reason": "Intense oral scene starts", "sources": ["comment","sub"], "score": 92 }], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": 430, "note": "Praised chemistry" }], "brief": { "highlights": "1-sentence key appeal", "warnings": "1-sentence caveats & pacing", "consensus": "1-sentence overall verdict" } }',
+        graphExampleNoSub: '{ "skipZones": [], "highlights": [{ "seconds": 720, "endSeconds": null, "confidence": "high", "tag": "Climax", "reason": "Timestamped viewer pick", "sources": ["comment"], "score": 92 }], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": null, "note": "Short praise" }], "brief": { "highlights": "1-sentence key appeal", "warnings": "1-sentence caveats", "consensus": "1-sentence overall verdict" } }',
+        subExample: '{ "results": [{ "idx": 0, "tier": "high|medium|low", "score": 88, "isNatural": true, "isMismatch": false, "mismatchEvidence": "", "reason": "Natural colloquial translation (<=10 words)" }] }',
+        limits: { tsNote: 44, autoTagComment: 52, highlightTag: 22, highlightReason: 88, skipReason: 72, commentNote: 44, subReason: 60, subMismatch: 76 }
+    },
+    'zh-TW': {
+        nativeDirective: (fields) =>
+            `嚴格輸出語言約束：所有面向用戶的文字欄位（${fields}）必須全程使用道地「繁體中文（台灣正體用字）」輸出，嚴禁出現簡體字或直接照抄日文／英文原句。JSON 鍵名維持英文。`,
+        userReminder: '最終提醒：僅輸出合法 JSON，所有面向用戶的文字欄位必須全程使用「繁體中文」。',
+        briefExample: '{ "highlights": "真實賣點／狀態一句話", "warnings": "勸退雷點一句話（無則寫暫無明顯雷點）", "consensus": "值不值得看口碑結論一句話", "timestamps": [{ "seconds": 123, "note": "10字內說明" }] }',
+        autoTagExample: '{ "tags": ["#標籤1"], "comment": "14字內繁體短評" }',
+        autoTagFieldRule: 'tags 必須從上方允許列表原樣選用；comment 必須嚴格使用「繁體中文」輸出（14字以內）。',
+        graphLengthRule: 'tag 用 2-4 字繁體中文無斜線，reason<=18字完整短句，skipZones.reason<=16字，commentTags.note<=12字',
+        graphExampleSub: '{ "skipZones": [{ "seconds": 0, "endSeconds": 420, "kind": "dialogue", "reason": "16字內片頭鋪墊" }], "highlights": [{ "seconds": 430, "endSeconds": null, "subLine": 12, "endSubLine": null, "confidence": "high", "tag": "標籤", "reason": "18字內客觀短句", "sources": ["comment","sub"], "score": 92 }], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": 430, "note": "12字內短評" }], "brief": { "highlights": "看點總結一句話", "warnings": "注意事項與開場鋪墊一句話", "consensus": "口碑評價一句話" } }',
+        graphExampleNoSub: '{ "skipZones": [], "highlights": [{ "seconds": 720, "endSeconds": null, "confidence": "high", "tag": "標籤", "reason": "18字內客觀短句", "sources": ["comment"], "score": 92 }], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": null, "note": "12字內短評" }], "brief": { "highlights": "看點總結一句話", "warnings": "注意事項一句話", "consensus": "口碑評價一句話" } }',
+        subExample: '{ "results": [{ "idx": 0, "tier": "high|medium|low", "score": 88, "isNatural": true, "isMismatch": false, "mismatchEvidence": "", "reason": "16字內繁體短評" }] }',
+        limits: { tsNote: 18, autoTagComment: 22, highlightTag: 6, highlightReason: 42, skipReason: 32, commentNote: 18, subReason: 24, subMismatch: 32 }
+    },
+    ja: {
+        nativeDirective: (fields) =>
+            `厳格な出力言語ルール（最重要）：JSONのキー名は英語のまま維持し、すべての説明テキスト値（${fields}）は必ず自然で読みやすい「日本語」のみで出力してください。字幕やコメント・プロンプト指示が中国語や英語であっても、出力文面は絶対に中国語を混ぜず日本語に統一すること。`,
+        userReminder: '最終確認：有効なJSONのみを返し、すべての説明テキスト値は必ず「日本語」で記述してください。',
+        briefExample: '{ "highlights": "見どころの1文要約", "warnings": "注意点1文（なければ「特に大きな欠点なし」）", "consensus": "総合評価1文", "timestamps": [{ "seconds": 123, "note": "簡潔な補足" }] }',
+        autoTagExample: '{ "tags": ["#リストから選択"], "comment": "15文字以内の日本語コメント" }',
+        autoTagFieldRule: 'tags は上記リストのタグ文字列をそのまま選び、comment は必ず「日本語」で15文字以内の短評を出力すること。',
+        graphLengthRule: 'tag は2〜8文字の日本語タグ（スラッシュ不可）、reason は25文字以内、skipZones.reason は20文字以内、commentTags.note は16文字以内',
+        graphExampleSub: '{ "skipZones": [{ "seconds": 0, "endSeconds": 420, "kind": "dialogue", "reason": "序盤の会話パート" }], "highlights": [{ "seconds": 430, "endSeconds": null, "subLine": 12, "endSubLine": null, "confidence": "high", "tag": "フェラ", "reason": "濃厚な絡みが始まる場面", "sources": ["comment","sub"], "score": 92 }], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": 430, "note": "高評価シーン" }], "brief": { "highlights": "見どころ1文", "warnings": "注意点と導入の長さ1文", "consensus": "視聴者の総合評価1文" } }',
+        graphExampleNoSub: '{ "skipZones": [], "highlights": [{ "seconds": 720, "endSeconds": null, "confidence": "high", "tag": "見せ場", "reason": "コメント推薦タイムスタンプ", "sources": ["comment"], "score": 92 }], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": null, "note": "短い要約" }], "brief": { "highlights": "見どころ1文", "warnings": "注意点1文", "consensus": "視聴者の総合評価1文" } }',
+        subExample: '{ "results": [{ "idx": 0, "tier": "high|medium|low", "score": 88, "isNatural": true, "isMismatch": false, "mismatchEvidence": "", "reason": "自然で違和感のない会話訳" }] }',
+        limits: { tsNote: 26, autoTagComment: 30, highlightTag: 10, highlightReason: 56, skipReason: 44, commentNote: 26, subReason: 36, subMismatch: 46 }
+    },
+    vi: {
+        nativeDirective: (fields) =>
+            `QUY TẮC NGÔN NGỮ BẮT BUỘC: Giữ nguyên tên khóa JSON bằng tiếng Anh, nhưng TẤT CẢ giá trị văn bản (${fields}) BẮT BUỘC phải viết hoàn toàn bằng tiếng Việt tự nhiên. Không lặp lại tiếng Trung hay tiếng Nhật từ tiêu đề, phụ đề hoặc hướng dẫn.`,
+        userReminder: 'NHẮC LẠI: Chỉ trả về JSON hợp lệ, mọi nội dung mô tả BẮT BUỘC phải viết bằng tiếng Việt.',
+        briefExample: '{ "highlights": "Điểm nổi bật chính (1 câu)", "warnings": "Điểm cần lưu ý (hoặc \'Không có điểm trừ rõ rệt\')", "consensus": "Đánh giá chung (1 câu)", "timestamps": [{ "seconds": 123, "note": "ghi chú ngắn" }] }',
+        autoTagExample: '{ "tags": ["#ChọnTừDanhSách"], "comment": "nhận xét ngắn bằng tiếng Việt (<=8 từ)" }',
+        autoTagFieldRule: 'Giữ nguyên `tags` từ danh sách cho sẵn, còn `comment` BẮT BUỘC viết bằng tiếng Việt (<=8 từ).',
+        graphLengthRule: 'tag = nhãn tiếng Việt ngắn 1-3 từ (không gạch chéo), reason <= 14 từ, skipZones.reason <= 12 từ, commentTags.note <= 8 từ',
+        graphExampleSub: '{ "skipZones": [{ "seconds": 0, "endSeconds": 420, "kind": "dialogue", "reason": "Mở đầu hội thoại" }], "highlights": [{ "seconds": 430, "endSeconds": null, "subLine": 12, "endSubLine": null, "confidence": "high", "tag": "Oral", "reason": "Bắt đầu cảnh tương tác chính", "sources": ["comment","sub"], "score": 92 }], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": 430, "note": "Khen diễn xuất" }], "brief": { "highlights": "Tóm tắt điểm hay (1 câu)", "warnings": "Lưu ý & mở đầu (1 câu)", "consensus": "Đánh giá tổng quan (1 câu)" } }',
+        graphExampleNoSub: '{ "skipZones": [], "highlights": [{ "seconds": 720, "endSeconds": null, "confidence": "high", "tag": "Cao trào", "reason": "Mốc được bình luận khen", "sources": ["comment"], "score": 92 }], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": null, "note": "Ghi chú ngắn" }], "brief": { "highlights": "Tóm tắt điểm hay (1 câu)", "warnings": "Lưu ý (1 câu)", "consensus": "Đánh giá tổng quan (1 câu)" } }',
+        subExample: '{ "results": [{ "idx": 0, "tier": "high|medium|low", "score": 88, "isNatural": true, "isMismatch": false, "mismatchEvidence": "", "reason": "Dịch tự nhiên, mạch lạc (<=10 từ)" }] }',
+        limits: { tsNote: 44, autoTagComment: 52, highlightTag: 22, highlightReason: 88, skipReason: 72, commentNote: 44, subReason: 60, subMismatch: 76 }
+    },
+    'zh-CN': {
+        nativeDirective: (fields) =>
+            `严格输出语言约束：所有面向用户的文字字段（${fields}）必须全程使用自然地道的「简体中文」输出，严禁直接照抄外文对白或繁体片段。JSON 键名保持英文。`,
+        userReminder: '最终提醒：仅返回合法 JSON，所有文字字段必须全程使用「简体中文」。',
+        briefExample: '{ "highlights": "真实卖点/状态1句话", "warnings": "劝退雷点1句话(无则写暂无明显雷点)", "consensus": "值不值得看口碑结论1句话", "timestamps": [{ "seconds": 123, "note": "10字内说明" }] }',
+        autoTagExample: '{ "tags": ["#标签1"], "comment": "14字内短评" }',
+        autoTagFieldRule: 'tags 必须从上方允许列表原样选用；comment 必须严格使用「简体中文」输出（14字以内）。',
+        graphLengthRule: 'tag用2-4字无斜杠，reason<=18字完整短句，skipZones.reason<=16字，commentTags.note<=12字',
+        graphExampleSub: '{ "skipZones": [{ "seconds": 0, "endSeconds": 420, "kind": "dialogue", "reason": "16字内片头铺垫" }], "highlights": [{ "seconds": 430, "endSeconds": null, "subLine": 12, "endSubLine": null, "confidence": "high", "tag": "标签", "reason": "18字内客观短句", "sources": ["comment","sub"], "score": 92 }], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": 430, "note": "12字内短评" }], "brief": { "highlights": "看点总结1句话", "warnings": "注意事项与开场铺垫1句话", "consensus": "口碑评价1句话" } }',
+        graphExampleNoSub: '{ "skipZones": [], "highlights": [{ "seconds": 720, "endSeconds": null, "confidence": "high", "tag": "标签", "reason": "18字内客观短句", "sources": ["comment"], "score": 92 }], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": null, "note": "12字内短评" }], "brief": { "highlights": "看点总结1句话", "warnings": "注意事项1句话", "consensus": "口碑评价1句话" } }',
+        subExample: '{ "results": [{ "idx": 0, "tier": "high|medium|low", "score": 88, "isNatural": true, "isMismatch": false, "mismatchEvidence": "", "reason": "16字内短评" }] }',
+        limits: { tsNote: 18, autoTagComment: 20, highlightTag: 6, highlightReason: 42, skipReason: 32, commentNote: 18, subReason: 24, subMismatch: 32 }
+    }
+};
+
+function getPromptLangProfile(aiLang) {
+    return AI_OUTPUT_LANG_PROFILES[aiLang?.code] || AI_OUTPUT_LANG_PROFILES.en;
+}
+
+function pickScriptBudget(str, cjkLimit, latinLimit, langCode = 'en') {
+    if (langCode === 'zh-CN' || langCode === 'zh-TW') return cjkLimit;
+    if (/[\u4e00-\u9fff\u3040-\u30ff]/.test(String(str || ''))) {
+        return langCode === 'ja' ? Math.max(cjkLimit, Math.round(cjkLimit * 1.3)) : cjkLimit;
+    }
+    return latinLimit;
+}
 
 /**
  * 计算带 Prompt 版本、全局语言总控与当前模型 ID 的确定性缓存摘要，保证调优或切换模型/语言后旧缓存自动失效
@@ -837,26 +917,29 @@ export async function summarizeCommentsWithLlm({ avcode, comments, commentSource
     const safeCode = normalizeInlineText(avcode).toUpperCase();
 
     const aiLang = I18n.getAiLanguageSpec();
+    const langProfile = getPromptLangProfile(aiLang);
     const messages = [
         {
             role: 'system',
             content: [
                 '你是直接客观的 JAV 选片扫雷助手，结合作品元数据与观众真实短评，帮用户快速判断值不值得看：提炼看点、注意事项（男优/颜值落差/打码/前戏过长/避坑点）、口碑共识与评论提及的时间点。',
-                `必须严格使用「${aiLang.promptName}」输出所有文字字段。`,
+                `必须严格全程使用「${aiLang.promptName}」输出所有文字字段。`,
+                langProfile.nativeDirective('highlights, warnings, consensus, timestamps[].note'),
                 '评论中 `[含时间点] [t=XXXs(...)]` 已由本地解析器精确换算为视频整数秒（倒数时间亦已校准），输出 `timestamps` 时请直接采用该 `t` 值；严禁自行心算时间格式或编造未提及的时间点。',
                 '语气与措辞规范：使用客观克制、平实的观影笔记口吻，禁止使用“铁证”“实锤”“绝对”“百分百”等过度肯定或夸张修辞；在 highlights（看点）、consensus（共识）与正面推荐 note 中，可用 **关键词** 精准加粗 1-2 处对选片最有帮助的正向亮点（如玩法优势、颜值演技或强烈推荐结论），warnings 与负面槽点不要加粗。',
                 '仅返回严格合法的 JSON，不要输出额外解释或 Markdown 围栏：',
-                '{ "highlights": "真实卖点/状态1句话", "warnings": "劝退雷点1句话(无则写暂无明显雷点)", "consensus": "值不值得看口碑结论1句话", "timestamps": [{ "seconds": 123, "note": "10字内说明" }] }'
+                langProfile.briefExample
             ].join('\n')
         },
         {
             role: 'user',
             content: [
-                safeCode ? `作品编号: ${safeCode}` : '',
+                safeCode ? `Work Code: ${safeCode}` : '',
                 metaText,
-                durationNum > 0 ? `影片时长: ${Math.round(durationNum)} 秒 (${formatMmSs(durationNum)})` : '',
-                '观众评论样本:',
-                digest
+                durationNum > 0 ? `Duration: ${Math.round(durationNum)}s (${formatMmSs(durationNum)})` : '',
+                'Viewer comments sample:',
+                digest,
+                langProfile.userReminder
             ].filter(Boolean).join('\n')
         }
     ];
@@ -896,7 +979,8 @@ export async function summarizeCommentsWithLlm({ avcode, comments, commentSource
                 if (commentTsList.length === 0 || !commentTsList.some((cts) => Math.abs(cts - seconds) <= 25)) {
                     return null;
                 }
-                const note = sanitizeAiCopyTone(ts?.note || ts?.label || ts?.desc || '').slice(0, 16);
+                const rawTsNote = sanitizeAiCopyTone(ts?.note || ts?.label || ts?.desc || '');
+                const note = trimSentence(rawTsNote, pickScriptBudget(rawTsNote, 16, langProfile.limits.tsNote, aiLang.code));
                 if (!note) return null;
                 return { seconds, note };
             })
@@ -1004,23 +1088,27 @@ export async function autoTagMarkerWithLlm({ avcode, startTime, cues, title = ''
     };
 
     const aiLang = I18n.getAiLanguageSpec();
+    const langProfile = getPromptLangProfile(aiLang);
     const messages = [
         {
             role: 'system',
             content: [
-                `你是影片片段标签标注助手。请根据作品元数据及给定时间点前后的字幕语境，从下方允许标签列表中选择最贴切的 1 到 2 个标签，并附带一句 14 字以内短评（comment 请使用「${aiLang.promptName}」输出）。`,
-                `允许标签列表（必须原样选用，禁止自造标签）：${ALL_SEMANTIC_TAGS.join(' ')}`,
-                '仅返回严格合法的 JSON：{ "tags": ["#标签1"], "comment": "14字内短评" }'
+                `你是影片片段标签标注助手。请根据作品元数据及给定时间点前后的字幕语境，从下方允许标签列表中选择最贴切的 1 到 2 个标签，并附带一句简短点评。`,
+                langProfile.nativeDirective('comment'),
+                `允许标签列表（tags 必须原样选用，禁止自造标签）：${ALL_SEMANTIC_TAGS.join(' ')}`,
+                langProfile.autoTagFieldRule,
+                `仅返回严格合法的 JSON：${langProfile.autoTagExample}`
             ].join('\n')
         },
         {
             role: 'user',
             content: [
-                safeCode ? `作品编号: ${safeCode}` : '',
-                metaText || (safeTitle ? `作品标题: ${safeTitle}` : ''),
-                `目标时间点: ${formatMmSs(targetStart)} (${Math.round(targetStart)}s)`,
-                `局部字幕语境 [${formatMmSs(winStart)} - ${formatMmSs(winEnd)}]:`,
-                windowText || '(该时间窗暂无字幕对话)'
+                safeCode ? `Work Code: ${safeCode}` : '',
+                metaText || (safeTitle ? `Title: ${safeTitle}` : ''),
+                `Target Timestamp: ${formatMmSs(targetStart)} (${Math.round(targetStart)}s)`,
+                `Subtitle Context [${formatMmSs(winStart)} - ${formatMmSs(winEnd)}]:`,
+                windowText || '(No dialogue in this window)',
+                langProfile.userReminder
             ].filter(Boolean).join('\n')
         }
     ];
@@ -1058,7 +1146,8 @@ export async function autoTagMarkerWithLlm({ avcode, startTime, cues, title = ''
             }
         }
 
-        const comment = normalizeInlineText(parsed.comment || '').slice(0, 20);
+        const rawComment = normalizeInlineText(parsed.comment || '');
+        const comment = trimSentence(rawComment, pickScriptBudget(rawComment, 20, langProfile.limits.autoTagComment, aiLang.code));
         AiDebugLogger.recordAiExecution(avcode, {
             taskType: 'auto_tag',
             model: res?.model,
@@ -1403,16 +1492,15 @@ export async function buildHighlightGraphWithLlm({
         ].join('\n');
 
     const aiLang = I18n.getAiLanguageSpec();
-    const schemaJsonExample = hasSub
-        ? '{ "skipZones": [{ "seconds": 0, "endSeconds": 420, "kind": "dialogue", "reason": "16字内片头铺垫" }], "highlights": [{ "seconds": 430, "endSeconds": null, "subLine": 12, "endSubLine": null, "confidence": "high", "tag": "标签", "reason": "18字内客观短句", "sources": ["comment","sub"], "score": 92 }], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": 430, "note": "12字内短评" }], "brief": { "highlights": "看点总结1句话", "warnings": "注意事项与开场铺垫1句话", "consensus": "口碑评价1句话" } }'
-        : '{ "skipZones": [], "highlights": [{ "seconds": 720, "endSeconds": null, "confidence": "high", "tag": "标签", "reason": "18字内客观短句", "sources": ["comment"], "score": 92 }], "commentTags": [{ "idx": 0, "sentiment": "hype", "inferredSeconds": null, "note": "12字内短评" }], "brief": { "highlights": "看点总结1句话", "warnings": "注意事项1句话", "consensus": "口碑评价1句话" } }';
+    const langProfile = getPromptLangProfile(aiLang);
+    const schemaJsonExample = hasSub ? langProfile.graphExampleSub : langProfile.graphExampleNoSub;
 
     const messages = [
         {
             role: 'system',
             content: [
                 '<role>你是客观务实的 AV 选片导览助手：结合观众评论与字幕信息，梳理看点与避坑提示、定位片头纯剧情跳过位置，并提取可参考的跳转时间点，宁缺毋滥。</role>',
-                `<language>必须全程使用「${aiLang.promptName}」输出所有文字字段。</language>`,
+                `<language>必须严格全程使用「${aiLang.promptName}」输出所有自然语言字段。\n${langProfile.nativeDirective('skipZones[].reason, highlights[].tag, highlights[].reason, commentTags[].note, brief.highlights, brief.warnings, brief.consensus')}</language>`,
                 '<rubric>',
                 effectiveVibes.length > 0
                     ? `偏好匹配：优先关注【${effectiveVibes.join('、')}】；仅 score>=75 且有明确依据时收录。`
@@ -1425,12 +1513,13 @@ export async function buildHighlightGraphWithLlm({
                 '</grounding>',
                 '<output_contract>',
                 '请严格按【先判断片头 skipZones → 再定位参考 highlights → 再标注 commentTags → 最后基于前三项客观总结 brief】的因果顺序输出合法 JSON（禁止 Markdown 围栏，禁止半截截断句子）：',
-                '1. highlights: 0-6条(tag用2-4字无斜杠，reason<=18字完整短句；endSeconds 默认 null，仅当评论显式给出起止时间范围或字幕有明确结束行号 endSubLine 时填写；绝禁把片头纯剧情铺垫放进 highlights);',
-                '2. skipZones: 0-1条且仅限片头(seconds<=60，kind="dialogue"，reason<=16字描述开场铺垫且不与highlights重叠；需直达持续亲密互动现场起点，无明显铺垫或无字幕时填 []);',
-                '3. commentTags: 最多8条(note<=12字，泛评 inferredSeconds 填 null);',
+                `1. highlights: 0-6条(${langProfile.graphLengthRule}；endSeconds 默认 null，仅当评论显式给出起止时间范围或字幕有明确结束行号 endSubLine 时填写；绝禁把片头纯剧情铺垫放进 highlights);`,
+                '2. skipZones: 0-1条且仅限片头(seconds<=60，kind="dialogue"，描述开场铺垫且不与highlights重叠；需直达持续亲密互动现场起点，无明显铺垫或无字幕时填 []);',
+                '3. commentTags: 最多8条(泛评 inferredSeconds 填 null);',
                 '4. brief: 简明观影参考，必须与上面 highlights/skipZones 一致；禁用原始秒数；warnings 只能写真实注意事项（男优/颜值/打码/开头铺垫时长等），严禁提及未在 skipZones 中出现的中段或片尾过场；',
                 '5. 语气与措辞规范：使用克制、客观、平实的笔记口吻描述参考线索，禁止使用“字幕铁证”“实锤”“绝对”“百分百”等过度肯定或夸张字眼；在 brief.highlights、brief.consensus 及正向节点 reason 中，可用 **关键词** 精准加粗 1-2 处对 JAV 观影最实用加分的正向亮点（如高能体位、颜值演技优势、强推结论），brief.warnings 负面吐槽与 skipZones.reason 不要加粗。',
                 schemaJsonExample,
+                langProfile.userReminder,
                 '</output_contract>'
             ].join('\n')
         },
@@ -1439,12 +1528,13 @@ export async function buildHighlightGraphWithLlm({
             content: [
                 safeCode ? `<work code="${safeCode}">` : '<work>',
                 built.metaText,
-                dur > 0 ? `总时长: ${Math.round(dur)}秒 (${formatMmSs(dur)})` : '',
+                dur > 0 ? `Duration: ${Math.round(dur)}s (${formatMmSs(dur)})` : '',
                 vibePromptText,
                 '</work>',
-                built.compressedSub ? `<subtitles>\n${built.compressedSub}\n</subtitles>` : '<subtitles>(暂无字幕)</subtitles>',
-                altCompressed ? `<alt_subtitles label="副字幕交叉参考" title="${normalizeInlineText(altTitle).slice(0, 40) || '备选轨'}">\n${altCompressed}\n</alt_subtitles>` : '',
-                built.commentLines.length > 0 ? `<comments>\n${built.commentLines.join('\n')}\n</comments>` : '<comments>(暂无评论)</comments>'
+                built.compressedSub ? `<subtitles>\n${built.compressedSub}\n</subtitles>` : '<subtitles>(none)</subtitles>',
+                altCompressed ? `<alt_subtitles label="副字幕交叉参考" title="${normalizeInlineText(altTitle).slice(0, 40) || 'alt'}">\n${altCompressed}\n</alt_subtitles>` : '',
+                built.commentLines.length > 0 ? `<comments>\n${built.commentLines.join('\n')}\n</comments>` : '<comments>(none)</comments>',
+                langProfile.userReminder
             ].filter(Boolean).join('\n\n')
         }
     ];
@@ -1545,8 +1635,11 @@ export async function buildHighlightGraphWithLlm({
             } else if (matchedCommentInterval) {
                 endSeconds = endSecRaw;
             }
-            const tag = normalizeInlineText(item?.tag || '').replace(/\*\*/g, '').slice(0, 6).replace(/[/|、]+$/, '') || __('aiFallbackHighlightTag');
-            let reason = sanitizeAiCopyTone(trimSentence(item?.reason || '', 42));
+            const rawCleanTag = normalizeInlineText(item?.tag || '').replace(/\*\*/g, '').replace(/[/|、]+$/, '');
+            const tagCap = pickScriptBudget(rawCleanTag, 6, langProfile.limits.highlightTag, aiLang.code);
+            const tag = (tagCap <= 10 ? rawCleanTag.slice(0, tagCap) : trimSentence(rawCleanTag, tagCap)) || __('aiFallbackHighlightTag');
+            const rawReason = String(item?.reason || '');
+            let reason = sanitizeAiCopyTone(trimSentence(rawReason, pickScriptBudget(rawReason, 42, langProfile.limits.highlightReason, aiLang.code)));
             if (/(?:舔阴|舔陰|舔穴|阴户|小穴|阴蒂|陰戶|陰蒂)/.test(tag + reason) && /(?:男方|男生|男性|男子)(?:的)?(?:阴部|阴户|小穴|阴蒂|私处|下体)/.test(reason)) {
                 const toMale = { '女方': '男方', '女生': '男生', '女性': '男性', '女子': '男子', '她': '他' };
                 const toFemale = { '男方': '女方', '男生': '女生', '男性': '女性', '男子': '女子' };
@@ -1582,7 +1675,8 @@ export async function buildHighlightGraphWithLlm({
             }
             const sec = rawStart <= 30 ? 0 : rawStart;
             if (dur > 0 && endRaw >= Math.floor(dur) - 60) continue;
-            const reason = sanitizeAiCopyTone(trimSentence(String(z?.reason || '').replace(/\*\*/g, ''), 32));
+            const rawSkipReason = String(z?.reason || '').replace(/\*\*/g, '');
+            const reason = sanitizeAiCopyTone(trimSentence(rawSkipReason, pickScriptBudget(rawSkipReason, 32, langProfile.limits.skipReason, aiLang.code)));
             if (!reason || /(?:字幕|L\d+|跳跃|推测|若无)/i.test(reason)) {
                 droppedActionSkipZones.push({ seconds: sec, endSeconds: endRaw });
                 continue;
@@ -1658,7 +1752,8 @@ export async function buildHighlightGraphWithLlm({
             } else if (!hasSub || (inferredSeconds !== null && inferredSeconds <= 5)) {
                 inferredSeconds = null;
             }
-            const note = trimSentence(ct?.note || '', 18);
+            const rawNote = String(ct?.note || '');
+            const note = trimSentence(rawNote, pickScriptBudget(rawNote, 18, langProfile.limits.commentNote, aiLang.code));
             commentInsights[target.id] = {
                 sentiment,
                 isCountdown: Boolean(target.resolvedTs?.some((ts) => ts.isCountdown)),
@@ -1684,7 +1779,7 @@ export async function buildHighlightGraphWithLlm({
             }
         }
         const rawConsensus = sanitizeAiCopyTone(rawBrief.consensus || '');
-        const consensus = (built.topComments.length === 0 && (!rawConsensus || /^(?:无|暂无)$/i.test(rawConsensus) || /纯口交无插入前情|肛交\/双穴/.test(rawConsensus)))
+        const consensus = (built.topComments.length === 0 && (!rawConsensus || /^(?:无|暂无|無|暫無|none|n\/a|nil|なし|ない|không có|chưa có)$/i.test(rawConsensus) || /纯口交无插入前情|肛交\/双穴/.test(rawConsensus)))
             ? aiLang.noCommentConsensus
             : (rawConsensus || __('aiFallbackFollowProgress'));
         const generatedAt = Date.now();
@@ -1835,6 +1930,7 @@ export async function evaluateSubtitleCandidatesWithLlm({
     const safeCode = normalizeInlineText(avcode).toUpperCase();
     const metaText = formatMetadataForLlm(metadata);
     const aiLang = I18n.getAiLanguageSpec();
+    const langProfile = getPromptLangProfile(aiLang);
     const uncached = [];
     let fromCacheCount = 0;
 
@@ -1897,20 +1993,22 @@ export async function evaluateSubtitleCandidatesWithLlm({
             role: 'system',
             content: [
                 '你是高精度字幕质量盲测鉴定助手，根据每条候选字幕前/中/后 3 组连续对话片段，横向盲测并选出译文最自然地道、语意最连贯的版本。',
-                `必须全程使用「${aiLang.promptName}」输出 reason 与 mismatchEvidence；tier 必须保留英文枚举 high/medium/low。`,
+                `必须严格全程使用「${aiLang.promptName}」输出 reason 与 mismatchEvidence；tier 必须保留英文枚举 high/medium/low。`,
+                langProfile.nativeDirective('results[].reason, results[].mismatchEvidence'),
                 '评判维度：1) 口语自然度与译文准确度（人工润色/自然口语 vs 生硬机翻/语序错乱）；2) 语义连贯度；3) high(>=80) 仅授予语言自然通顺且前后文衔接流畅的轨道。',
                 '关于 isMismatch 的严格约定：仅当采样中出现明确的跨题材/错片铁证（例如明显无关剧名、新闻播报、风马牛不相及的人名地名）时才填 true 且必须在 mismatchEvidence 写出原文依据；通用日常/情色对话或片面信息不足时一律填 false。',
                 '严格返回合法 JSON，不要 Markdown 围栏：',
-                '{ "results": [{ "idx": 0, "tier": "high|medium|low", "score": 88, "isNatural": true, "isMismatch": false, "mismatchEvidence": "", "reason": "16字内短评" }] }'
+                langProfile.subExample
             ].join('\n')
         },
         {
             role: 'user',
             content: [
-                safeCode ? `作品编号: ${safeCode}` : '',
+                safeCode ? `Work Code: ${safeCode}` : '',
                 metaText,
-                '候选字幕连续片段微采样:',
-                trackBlocks
+                'Subtitle candidate samples:',
+                trackBlocks,
+                langProfile.userReminder
             ].filter(Boolean).join('\n\n')
         }
     ];
@@ -1950,7 +2048,8 @@ export async function evaluateSubtitleCandidatesWithLlm({
             if (!target) continue;
 
             const rawScore = Math.max(0, Math.min(100, Math.round(Number(row?.score) || 60)));
-            const mismatchEvidence = trimSentence(row?.mismatchEvidence || '', 32);
+            const rawMismatch = String(row?.mismatchEvidence || '');
+            const mismatchEvidence = trimSentence(rawMismatch, pickScriptBudget(rawMismatch, 32, langProfile.limits.subMismatch, aiLang.code));
             const isMismatch = Boolean(row?.isMismatch && mismatchEvidence.length >= 4);
             const rawTier = String(row?.tier || '').trim().toLowerCase();
             let tier = (rawTier === 'high' || rawTier === 'medium' || rawTier === 'low')
@@ -1958,7 +2057,8 @@ export async function evaluateSubtitleCandidatesWithLlm({
                 : (rawScore >= 80 ? 'high' : (rawScore < 55 ? 'low' : 'medium'));
             if (isMismatch) tier = 'low';
 
-            const reason = sanitizeAiCopyTone(trimSentence(row?.reason || '', 24)) || (
+            const rawSubReason = String(row?.reason || '');
+            const reason = sanitizeAiCopyTone(trimSentence(rawSubReason, pickScriptBudget(rawSubReason, 24, langProfile.limits.subReason, aiLang.code))) || (
                 tier === 'high' ? __('subtitleAiHighReasonDefault') : (isMismatch ? __('subtitleAiMismatchReasonDefault') : __('subtitleAiOkReasonDefault'))
             );
             const aiQuality = {

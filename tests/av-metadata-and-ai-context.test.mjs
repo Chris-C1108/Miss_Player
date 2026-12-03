@@ -2950,7 +2950,7 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
     });
 
     it('v4.3 第一批调优：T0/L12 容错解析、isCountdown 修复、片头密度摘要、副字幕索引与连续微片段采样', async () => {
-        assert.equal(AI_PROMPT_VERSION, 'v4.4');
+        assert.equal(AI_PROMPT_VERSION, 'v4.5');
         assert.equal(parseFlexibleIndex('T0'), 0);
         assert.equal(parseFlexibleIndex('L12'), 12);
         assert.equal(parseFlexibleIndex(7), 7);
