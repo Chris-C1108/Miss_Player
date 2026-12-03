@@ -17,7 +17,7 @@ import { scoreSubtitleQuality, computeTrackContentFingerprint } from '../player/
 import { classifyComment } from '../player/comments/CommentDataPipeline.js';
 import { I18n, __ } from '../constants/i18n.js';
 
-export const AI_PROMPT_VERSION = 'v4.3';
+export const AI_PROMPT_VERSION = 'v4.4';
 
 /**
  * 计算带 Prompt 版本、全局语言总控与当前模型 ID 的确定性缓存摘要，保证调优或切换模型/语言后旧缓存自动失效
@@ -89,12 +89,23 @@ function normalizeInlineText(raw) {
         .trim();
 }
 
+function balanceMarkdownBold(text) {
+    const clean = String(text || '');
+    const count = (clean.match(/\*\*/g) || []).length;
+    if (count % 2 !== 0) {
+        const lastIdx = clean.lastIndexOf('**');
+        return `${clean.slice(0, lastIdx)}${clean.slice(lastIdx + 2)}`.trim();
+    }
+    return clean;
+}
+
 function trimSentence(raw, maxLen) {
     const clean = normalizeInlineText(raw);
-    if (clean.length <= maxLen) return clean;
+    if (clean.length <= maxLen) return balanceMarkdownBold(clean);
     const win = clean.slice(0, maxLen);
     const cut = Math.max(win.lastIndexOf('。'), win.lastIndexOf('，'), win.lastIndexOf('；'), win.lastIndexOf(','), win.lastIndexOf(' '));
-    return (cut >= Math.floor(maxLen * 0.55) ? win.slice(0, cut) : win).replace(/[，,；;、\s]+$/, '');
+    const trimmed = (cut >= Math.floor(maxLen * 0.55) ? win.slice(0, cut) : win).replace(/[，,；;、\s]+$/, '');
+    return balanceMarkdownBold(trimmed);
 }
 
 function humanizeRawSecondsInBrief(text) {
@@ -833,7 +844,7 @@ export async function summarizeCommentsWithLlm({ avcode, comments, commentSource
                 '你是直接客观的 JAV 选片扫雷助手，结合作品元数据与观众真实短评，帮用户快速判断值不值得看：提炼看点、注意事项（男优/颜值落差/打码/前戏过长/避坑点）、口碑共识与评论提及的时间点。',
                 `必须严格使用「${aiLang.promptName}」输出所有文字字段。`,
                 '评论中 `[含时间点] [t=XXXs(...)]` 已由本地解析器精确换算为视频整数秒（倒数时间亦已校准），输出 `timestamps` 时请直接采用该 `t` 值；严禁自行心算时间格式或编造未提及的时间点。',
-                '语气与措辞规范：使用客观克制、平实的观影笔记口吻，禁止使用“铁证”“实锤”“绝对”“百分百”等过度肯定或夸张修辞。',
+                '语气与措辞规范：使用客观克制、平实的观影笔记口吻，禁止使用“铁证”“实锤”“绝对”“百分百”等过度肯定或夸张修辞；在 highlights（看点）、consensus（共识）与正面推荐 note 中，可用 **关键词** 精准加粗 1-2 处对选片最有帮助的正向亮点（如玩法优势、颜值演技或强烈推荐结论），warnings 与负面槽点不要加粗。',
                 '仅返回严格合法的 JSON，不要输出额外解释或 Markdown 围栏：',
                 '{ "highlights": "真实卖点/状态1句话", "warnings": "劝退雷点1句话(无则写暂无明显雷点)", "consensus": "值不值得看口碑结论1句话", "timestamps": [{ "seconds": 123, "note": "10字内说明" }] }'
             ].join('\n')
@@ -1418,7 +1429,7 @@ export async function buildHighlightGraphWithLlm({
                 '2. skipZones: 0-1条且仅限片头(seconds<=60，kind="dialogue"，reason<=16字描述开场铺垫且不与highlights重叠；需直达持续亲密互动现场起点，无明显铺垫或无字幕时填 []);',
                 '3. commentTags: 最多8条(note<=12字，泛评 inferredSeconds 填 null);',
                 '4. brief: 简明观影参考，必须与上面 highlights/skipZones 一致；禁用原始秒数；warnings 只能写真实注意事项（男优/颜值/打码/开头铺垫时长等），严禁提及未在 skipZones 中出现的中段或片尾过场；',
-                '5. 语气与措辞规范：使用克制、客观、平实的笔记口吻描述参考线索，禁止使用“字幕铁证”“实锤”“绝对”“百分百”等过度肯定或夸张字眼。',
+                '5. 语气与措辞规范：使用克制、客观、平实的笔记口吻描述参考线索，禁止使用“字幕铁证”“实锤”“绝对”“百分百”等过度肯定或夸张字眼；在 brief.highlights、brief.consensus 及正向节点 reason 中，可用 **关键词** 精准加粗 1-2 处对 JAV 观影最实用加分的正向亮点（如高能体位、颜值演技优势、强推结论），brief.warnings 负面吐槽与 skipZones.reason 不要加粗。',
                 schemaJsonExample,
                 '</output_contract>'
             ].join('\n')
@@ -1534,7 +1545,7 @@ export async function buildHighlightGraphWithLlm({
             } else if (matchedCommentInterval) {
                 endSeconds = endSecRaw;
             }
-            const tag = normalizeInlineText(item?.tag || '').slice(0, 6).replace(/[/|、]+$/, '') || '高能';
+            const tag = normalizeInlineText(item?.tag || '').replace(/\*\*/g, '').slice(0, 6).replace(/[/|、]+$/, '') || '高能';
             let reason = sanitizeAiCopyTone(trimSentence(item?.reason || '', 42));
             if (/(?:舔阴|舔陰|舔穴|阴户|小穴|阴蒂|陰戶|陰蒂)/.test(tag + reason) && /(?:男方|男生|男性|男子)(?:的)?(?:阴部|阴户|小穴|阴蒂|私处|下体)/.test(reason)) {
                 const toMale = { '女方': '男方', '女生': '男生', '女性': '男性', '女子': '男子', '她': '他' };
@@ -1571,7 +1582,7 @@ export async function buildHighlightGraphWithLlm({
             }
             const sec = rawStart <= 30 ? 0 : rawStart;
             if (dur > 0 && endRaw >= Math.floor(dur) - 60) continue;
-            const reason = sanitizeAiCopyTone(trimSentence(z?.reason || '', 32));
+            const reason = sanitizeAiCopyTone(trimSentence(String(z?.reason || '').replace(/\*\*/g, ''), 32));
             if (!reason || /(?:字幕|L\d+|跳跃|推测|若无)/i.test(reason)) {
                 droppedActionSkipZones.push({ seconds: sec, endSeconds: endRaw });
                 continue;

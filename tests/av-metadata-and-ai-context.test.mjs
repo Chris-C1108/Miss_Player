@@ -2722,9 +2722,11 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
         assert.equal(filtered.length, 45, 'SPAM 广告与超短水贴「好/不错」均应被过滤，仅保留 45 条有效评论');
 
         const { CommentPanel } = await import('../src/player/controls/CommentPanel.js');
-        const mockPanel = new CommentPanel({});
-        mockPanel.sites.jable.comments = rawComments.slice(0, 30);
-        mockPanel.sites.javdb.comments = rawComments.slice(30);
+        const mockPanel = Object.create(CommentPanel.prototype);
+        mockPanel.sites = {
+            jable: { comments: rawComments.slice(0, 30) },
+            javdb: { comments: rawComments.slice(30) }
+        };
         const eligible = mockPanel._collectAiEligibleComments();
         assert.ok(!eligible.some((c) => c.id?.startsWith('spam-')), 'CommentPanel._collectAiEligibleComments 必须剔除 SPAM');
         assert.equal(eligible.length, 45);
@@ -2948,7 +2950,7 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
     });
 
     it('v4.3 第一批调优：T0/L12 容错解析、isCountdown 修复、片头密度摘要、副字幕索引与连续微片段采样', async () => {
-        assert.equal(AI_PROMPT_VERSION, 'v4.3');
+        assert.equal(AI_PROMPT_VERSION, 'v4.4');
         assert.equal(parseFlexibleIndex('T0'), 0);
         assert.equal(parseFlexibleIndex('L12'), 12);
         assert.equal(parseFlexibleIndex(7), 7);
@@ -3054,6 +3056,238 @@ describe('AiDebugLogger: Context Readiness, AI I/O Capture, Redaction & WebDAV D
             assert.equal(res.graph.commentInsights['cd-1']?.isCountdown, true, 'countdown 评论必须在 commentInsights 中如实标记 isCountdown=true');
         } finally {
             gmResponder = prevGm;
+        }
+    });
+
+    it('AI简报全量评论排空+优选字幕就绪门控、Section标签就绪提示与正向亮点加粗展示', async () => {
+        const { CommentPanel, parseAiPositiveHighlightSegments } = await import('../src/player/controls/CommentPanel.js');
+
+        // 1. Verify positive highlight parser + warning restraint + XSS safety
+        const posSegs = parseAiPositiveHighlightSegments('女主演技在线且**反差感拉满**，12:30 后黑丝深喉全程高能，值得收藏 <script>alert(1)</script>', { mode: 'positive' });
+        const boldTexts = posSegs.filter((s) => s.bold).map((s) => s.text);
+        assert.ok(boldTexts.includes('反差感拉满'), 'LLM 显式 **关键词** 应识别为加粗片段');
+        assert.ok(boldTexts.some((t) => t.includes('12:30')), '时间点应高亮加粗');
+        assert.ok(boldTexts.some((t) => t.includes('黑丝')) && boldTexts.some((t) => t.includes('演技在线')), `JAV 正向关键词应自动加粗，实际: ${JSON.stringify(boldTexts)}`);
+
+        const warnSegs = parseAiPositiveHighlightSegments('**前8分钟职场对话偏长**，男主颜值一般；暂无明显雷点', { mode: 'warning' });
+        const warnBoldTexts = warnSegs.filter((s) => s.bold).map((s) => s.text);
+        assert.ok(!warnBoldTexts.some((t) => t.includes('偏长') || t.includes('一般')), '避坑负面吐槽即使带 ** 也不得加粗高亮');
+        assert.ok(warnBoldTexts.includes('暂无明显雷点'), '“暂无明显雷点”类正向排雷结论可加粗');
+
+        // 2. Full comment drain (>3 pages) + subtitle readiness before generating brief + tab UI prompt
+        class MockNode {
+            constructor(tag = 'div') {
+                this.tagName = String(tag).toUpperCase();
+                this.className = '';
+                this.id = '';
+                this._text = '';
+                this._html = '';
+                this.dataset = {};
+                this.attributes = {};
+                this.children = [];
+                this.listeners = {};
+                this.classList = {
+                    add: (...cls) => {
+                        const s = new Set(this.className.split(/\s+/).filter(Boolean));
+                        cls.forEach((c) => s.add(c));
+                        this.className = Array.from(s).join(' ');
+                    },
+                    remove: (...cls) => {
+                        const s = new Set(this.className.split(/\s+/).filter(Boolean));
+                        cls.forEach((c) => s.delete(c));
+                        this.className = Array.from(s).join(' ');
+                    },
+                    toggle: (c, f) => {
+                        const next = f !== undefined ? Boolean(f) : !this.classList.contains(c);
+                        if (next) this.classList.add(c);
+                        else this.classList.remove(c);
+                        return next;
+                    },
+                    contains: (c) => this.className.split(/\s+/).filter(Boolean).includes(c)
+                };
+            }
+            get textContent() {
+                if (this._text) return this._text;
+                if (this.children.length > 0) return this.children.map((c) => c.textContent).join('');
+                return this._html.replace(/<[^>]+>/g, '');
+            }
+            set textContent(v) { this._text = String(v ?? ''); this.children = []; this._html = ''; }
+            get innerHTML() { return this._html; }
+            set innerHTML(v) { this._html = String(v ?? ''); this._text = ''; this.children = []; }
+            setAttribute(k, v) { this.attributes[k] = String(v); }
+            appendChild(c) { this.children.push(c); return c; }
+            append(...nodes) { nodes.forEach((n) => n && this.appendChild(n)); }
+            replaceChildren(...nodes) { this.children = []; this._text = ''; this._html = ''; this.append(...nodes); }
+            addEventListener(e, fn) { (this.listeners[e] ||= []).push(fn); }
+            querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+            querySelectorAll(sel) {
+                const cls = sel.startsWith('.') ? sel.slice(1) : '';
+                const id = sel.startsWith('#') ? sel.slice(1) : '';
+                const out = [];
+                const walk = (n) => {
+                    for (const ch of n.children || []) {
+                        if ((cls && ch.classList.contains(cls)) || (id && ch.id === id)) out.push(ch);
+                        walk(ch);
+                    }
+                };
+                walk(this);
+                return out;
+            }
+        }
+
+        const prevDoc = globalThis.document;
+        const prevUiMgr = globalThis.window.__missPlayerUIManager;
+        const prevDispatch = globalThis.window.dispatchEvent;
+        const prevIdle = globalThis.window.requestIdleCallback;
+        const prevRaf = globalThis.requestAnimationFrame;
+        globalThis.document = { createElement: (t) => new MockNode(t), body: new MockNode('body'), head: new MockNode('head') };
+        globalThis.window.__missPlayerUIManager = { showRollingToast: () => {} };
+        globalThis.window.dispatchEvent = () => true;
+        globalThis.window.requestIdleCallback = () => {};
+        globalThis.requestAnimationFrame = () => 0;
+        LlmService.saveConfig({
+            enabled: true,
+            apiKey: 'sk-full-flow-key',
+            baseUrl: 'https://api.openai.com/v1',
+            model: 'gpt-4o-mini',
+            featureCommentBrief: true,
+            featureHighlightFusion: true
+        });
+        const { I18n } = await import('../src/constants/i18n.js');
+        I18n.setGlobalLang('zh-CN');
+
+        try {
+            let subtitleReady = false;
+            const fakeSubMgr = {
+                cues: [],
+                _searchPromise: Promise.resolve(),
+                async waitUntilReady() {
+                    await new Promise((r) => setTimeout(r, 15));
+                    this._searchPromise = null;
+                    this.cues = [{ start: 600, end: 605, text: '抓胸强吻然后开始深喉口交互动' }];
+                    this.activeItem = { aiQuality: { verified: true, tier: 'high', score: 95, isMismatch: false } };
+                    subtitleReady = true;
+                    return { ready: true, cueCount: 1, timedOut: false, pending: false };
+                },
+                getSubtitleQuality: () => ({ sqi: 92, grade: 'high', usable: true })
+            };
+
+            const panel = Object.create(CommentPanel.prototype);
+            panel.controlManager = { subtitleManager: fakeSubMgr };
+            panel.targetVideo = { duration: 3600 };
+            panel.playerCore = {
+                controlManager: panel.controlManager,
+                targetVideo: panel.targetVideo,
+                options: { playerState: { settings: { enabledCommentSources: { jable: true, javdb: true, javlibrary: false } } } }
+            };
+            panel.sites = {};
+            panel._inFlightSitePagePromises = new Map();
+            panel._autoAiAttemptedCodes = new Set();
+            panel._aiBriefUnread = false;
+            panel._aiBriefLoading = false;
+            panel._aiBriefData = null;
+            panel._aiBriefError = '';
+            panel.videoCode = 'FULL-555';
+            panel.activeCommentSource = 'jable';
+            const tabStrip = new MockNode('div');
+            tabStrip.className = 'tm-comment-tab-strip';
+            panel.commentsPanel = {
+                querySelector: (s) => (s === '.tm-comment-tab-strip' ? tabStrip : null)
+            };
+            const aiSection = new MockNode('div');
+            aiSection.id = 'tm-comment-section-ai';
+            const aiBody = new MockNode('div');
+            aiBody.className = 'tm-comment-section-body mp-ai-screen-body';
+            aiSection.appendChild(aiBody);
+            panel.commentsList = {
+                children: [aiSection],
+                querySelector: (sel) => {
+                    if (sel === '#tm-comment-section-ai .tm-comment-section-body') return aiBody;
+                    if (sel === '.tm-comment-tab-strip') return tabStrip;
+                    return null;
+                },
+                querySelectorAll: () => []
+            };
+            panel.syncActiveSourceView = () => {};
+            panel.renderCommentsList = () => {};
+
+            panel.sites.jable = {
+                key: 'jable',
+                name: 'Jable',
+                status: 'loaded',
+                currentPage: 1,
+                hasMore: true,
+                collectedPages: new Set([1]),
+                comments: [{ id: 'j-1', text: '10:00 开干太刺激了，演技和黑丝都很顶' }],
+                filteredComments: [{ id: 'j-1', text: '10:00 开干太刺激了，演技和黑丝都很顶' }]
+            };
+            panel.sites.javdb = {
+                key: 'javdb',
+                name: 'JavDB',
+                status: 'loaded',
+                currentPage: 1,
+                hasMore: true,
+                collectedPages: new Set([1]),
+                comments: [{ id: 'd-1', text: '第1页口碑很好值得看' }],
+                filteredComments: [{ id: 'd-1', text: '第1页口碑很好值得看' }]
+            };
+
+            const fetchedPages = [];
+            panel.loadSiteComments = async (siteKey, page) => {
+                fetchedPages.push(`${siteKey}:${page}`);
+                const st = panel.sites[siteKey];
+                st.collectedPages.add(page);
+                st.currentPage = page;
+                st.comments.push({ id: `${siteKey[0]}-${page}`, text: `${siteKey} 第 ${page} 页评论：高潮迭起非常推荐` });
+                st.filteredComments = st.comments;
+                st.hasMore = siteKey === 'jable' ? page < 5 : page < 2; // 突破旧 3 页上限直至全部 5 页!
+            };
+
+            assert.equal(panel._areContextsSettledForAi(), false, '仍有 hasMore 分页时上下文不应视为就绪');
+            await panel._waitForContextsReady({ silent: true, drainTimeoutMs: 5000, subTimeoutMs: 5000 });
+            assert.equal(subtitleReady, true, '必须等待优选字幕就绪');
+            assert.deepEqual(
+                fetchedPages.filter((p) => p.startsWith('jable:')),
+                ['jable:2', 'jable:3', 'jable:4', 'jable:5'],
+                '必须突破旧 3 页限制，后台拉取全量 Jable 评论至 hasMore=false'
+            );
+            assert.ok(fetchedPages.includes('javdb:2'), 'JavDB 也必须排空剩余分页');
+            assert.equal(panel._areContextsSettledForAi(), true);
+
+            // Loading state -> ready unread prompt -> cleared after viewing AI tab
+            panel._aiBriefLoading = true;
+            panel.updateTabBar();
+            assert.ok(tabStrip.innerHTML.includes('is-ai-loading') && tabStrip.innerHTML.includes('>...</'), '生成中 AI 简报标签应显示 loading 提示');
+
+            panel._aiBriefLoading = false;
+            panel._renderAiBriefCard({
+                highlights: '**演技在线**且全程高能，10:00 后黑丝深喉值得收藏',
+                warnings: '前戏偏慢；暂无明显雷点',
+                consensus: '老司机一致好评，**非常推荐**',
+                timestamps: [{ seconds: 600, tag: '深喉', note: '10:00 黑丝深喉开始' }]
+            }, null, { fromCache: false });
+
+            assert.equal(panel._aiBriefUnread, true, '用户在其他标签页等待时，简报生成后必须置为未读提醒态');
+            assert.ok(tabStrip.innerHTML.includes('is-ai-unread') && tabStrip.innerHTML.includes('tm-ai-ready-badge') && tabStrip.innerHTML.includes('可查看 · 1'), 'section 标签 AI 简报必须显示「可查看」与状态圆点提示');
+
+            // Verify DOM positive highlight bolding on rendered AI card
+            const strongTags = aiBody.querySelectorAll('.mp-ai-positive-em').map((el) => el.textContent);
+            assert.ok(strongTags.includes('演技在线') && strongTags.includes('非常推荐'), `简报正向亮点必须包裹在 .mp-ai-positive-em 加粗渲染，实际: ${strongTags.join(',')}`);
+            assert.ok(!strongTags.some((t) => t.includes('前戏偏慢')), '负面避坑词不得加粗高亮');
+            assert.equal(aiBody.querySelectorAll('.mp-ai-brief-text')[0].textContent.includes('**'), false, '渲染后文本不应残留 ** 原始符号');
+
+            // Entering AI tab clears unread indicator
+            panel.setActiveSource('ai', { animate: false });
+            assert.equal(panel._aiBriefUnread, false);
+            assert.equal(tabStrip.innerHTML.includes('is-ai-unread'), false, '点击进入 AI 简报后应清除未读提醒');
+            await new Promise((r) => setTimeout(r, 20));
+        } finally {
+            I18n.setGlobalLang('auto');
+            globalThis.document = prevDoc;
+            globalThis.window.__missPlayerUIManager = prevUiMgr;
+            globalThis.window.dispatchEvent = prevDispatch;
+            globalThis.window.requestIdleCallback = prevIdle;
+            globalThis.requestAnimationFrame = prevRaf;
         }
     });
 });

@@ -49,6 +49,120 @@ import {
     JAVDB_DOMAINS
 } from './CommentScraper.js';
 
+const JAV_POSITIVE_SIGNAL_RE = new RegExp(
+    [
+        '(?:值得(?:一看|一试|收藏|直接冲|入手|推荐|期待)|老司机(?:推荐|必备|一致好评)|口碑(?:极佳|炸裂|很好|不错|一致推荐)|强烈推荐|一致好评|诚意满满|实用度?[极很超]?高)',
+        '(?:节奏(?:紧凑|很稳|很快|极佳|不拖沓|明快)|毫不拖沓|全程高能|无冷场)',
+        '(?:演技(?:在线|自然|出色|炸裂|极佳|到位)|颜值(?:在线|很高|极高|爆表|惊艳)|身材(?:绝佳|极品|火辣|完美|匀称|极好)|颜值身材双在线|配合默契|互动自然|反差感(?:很)?强|代入感(?:很)?强)',
+        '(?:画面(?:清晰|精致)|收音(?:清晰|细节)|无明显雷点|无雷点|暂无明显雷点|无删减|步兵|无码|值得冲)',
+        '(?:(?:超长|连续|多次)?高潮(?:迭起)?|潮吹|喷水|内射|中出|颜射|口爆|深喉(?:口交)?|口交|舔阴|舔穴|骑乘位?|女上位|后入|侧入|传教士|火车便当|足交|乳交|舌吻|强吻)',
+        '(?:黑丝|白丝|丝袜|网袜|高跟(?:鞋)?|制服|OL|女仆|旗袍|水手服|NTR\\s*冲突|当面偷情)',
+        '(?:值得看|推薦|口碑極佳|節奏緊湊|無明顯雷點|無碼|黑絲|白絲|顏射|內射|高潮迭起|騎乘位?|後入)',
+        '(?:おすすめ|神回|高評価|無修正|パイズリ|中出し|顔射|潮吹き)',
+        '(?:must-watch|worth watching|highly recommended|no major flaws|great chemistry|great pacing)',
+        '(?:\\b(?:\\d{1,2}:)?\\d{1,2}:\\d{2}(?:\\s*[–\\-~]\\s*(?:\\d{1,2}:)?\\d{1,2}:\\d{2})?\\b)'
+    ].join('|'),
+    'gi'
+);
+
+const JAV_REASSURANCE_RE = /(?:暂无明显雷点|无明显雷点|无雷点|无删减|无码|暫無明顯雷點|無明顯雷點|no major flaws|問題なし)/gi;
+
+/**
+ * 解析 AI 简报中的正向高价值信息片段（优先解析配对 `**...**` 加粗标签，再对正向关键词自动补充加粗区间；避坑行仅对确认为“无雷点”的正面结论加粗）
+ * @param {string} rawText
+ * @param {{ mode?: 'positive'|'warning', maxAutoHighlights?: number }} [options]
+ * @returns {Array<{ text: string, bold: boolean }>}
+ */
+export function parseAiPositiveHighlightSegments(rawText, { mode = 'positive', maxAutoHighlights = 5 } = {}) {
+    const src = String(rawText || '');
+    if (!src) return [];
+
+    // 1. 提取配对 **...**（避免漏配对残留裸 ** 破坏展示）
+    const explicitParts = [];
+    const mdRe = /\*\*([^*\n]{1,42})\*\*/g;
+    let cursor = 0;
+    let match;
+    let explicitBoldCount = 0;
+    while ((match = mdRe.exec(src)) !== null) {
+        if (match.index > cursor) {
+            explicitParts.push({ text: src.slice(cursor, match.index).replace(/\*\*/g, ''), bold: false });
+        }
+        const inner = String(match[1] || '').replace(/\*\*/g, '');
+        if (inner) {
+            const keepBold = mode === 'positive' || JAV_REASSURANCE_RE.test(inner);
+            JAV_REASSURANCE_RE.lastIndex = 0;
+            explicitParts.push({ text: inner, bold: keepBold });
+            if (keepBold) explicitBoldCount += 1;
+        }
+        cursor = mdRe.lastIndex;
+    }
+    if (cursor < src.length) {
+        explicitParts.push({ text: src.slice(cursor).replace(/\*\*/g, ''), bold: false });
+    }
+
+    const pattern = mode === 'warning' ? JAV_REASSURANCE_RE : JAV_POSITIVE_SIGNAL_RE;
+    const out = [];
+    let totalBold = explicitBoldCount;
+
+    for (const part of explicitParts) {
+        if (!part.text) continue;
+        if (part.bold || totalBold >= maxAutoHighlights) {
+            out.push(part);
+            continue;
+        }
+        pattern.lastIndex = 0;
+        let last = 0;
+        let m;
+        while ((m = pattern.exec(part.text)) !== null) {
+            if (totalBold >= maxAutoHighlights) break;
+            const tok = m[0];
+            if (!tok) break;
+            if (m.index > last) {
+                out.push({ text: part.text.slice(last, m.index), bold: false });
+            }
+            out.push({ text: tok, bold: true });
+            totalBold += 1;
+            last = m.index + tok.length;
+        }
+        if (last < part.text.length) {
+            out.push({ text: part.text.slice(last), bold: false });
+        }
+    }
+
+    // 合并相邻同态分段
+    const merged = [];
+    for (const seg of out) {
+        if (!seg.text) continue;
+        const prev = merged[merged.length - 1];
+        if (prev && prev.bold === seg.bold) {
+            prev.text += seg.text;
+        } else {
+            merged.push({ ...seg });
+        }
+    }
+    return merged;
+}
+
+function renderAiHighlightedText(containerEl, rawText, options = {}) {
+    if (!containerEl) return;
+    const segments = parseAiPositiveHighlightSegments(rawText, options);
+    if (segments.length === 0) {
+        containerEl.textContent = '';
+        return;
+    }
+    if (segments.length === 1 && !segments[0].bold) {
+        containerEl.textContent = segments[0].text;
+        return;
+    }
+    const nodes = segments.map((seg) => {
+        const el = document.createElement(seg.bold ? 'strong' : 'span');
+        if (seg.bold) el.className = 'mp-ai-positive-em';
+        el.textContent = seg.text;
+        return el;
+    });
+    containerEl.replaceChildren(...nodes);
+}
+
 /**
  * 解析各种格式的评论时间为毫秒时间戳，用于跨源排序
  * @param {string} dateStr 时间字符串
@@ -370,8 +484,12 @@ export class CommentPanel {
         this._aiBriefLoading = false;
         this._aiBriefData = null;
         this._aiBriefError = '';
+        this._aiBriefUnread = false;
         this._pendingAiSubtitleUpgrade = '';
         this._autoAiAttemptedCodes = new Set();
+        this._inFlightSitePagePromises = new Map();
+        this._allCommentsDrainPromise = null;
+        this._allCommentsDrainCode = '';
 
         // 延迟后台域名探测，避免在 UI 挂载的关键帧争抢网络和主线程微任务
         if (typeof window.requestIdleCallback === 'function') {
@@ -1103,15 +1221,17 @@ export class CommentPanel {
                 this.updateCommentsCount();
                 this.updateTabBar();
                 this._maybeAutoGenerateOnPlayerEnter();
-                // 缓存恢复但仍有 hasMore 的源站（如 JavDB 18+）后台补拉第 2~3 页
-                for (const sKey of ['javdb', 'jable']) {
-                    const st = this.sites[sKey];
-                    if (st && st.hasMore && (st.currentPage || 1) < 3 && !st.loading && !st.collectedPages?.has((st.currentPage || 1) + 1)) {
-                        setTimeout(() => {
-                            if (this.videoCode === requestVideoCode && !st.loading) {
-                                this.loadSiteComments(sKey, (st.currentPage || 1) + 1);
-                            }
-                        }, 450);
+                // 缓存恢复但仍有 hasMore 的源站（未开启 AI 简报时保留前 3 页轻补拉；开启后由 _maybeAutoGenerateOnPlayerEnter 统一全量补完）
+                if (!LlmService.isFeatureEnabled('featureCommentBrief')) {
+                    for (const sKey of ['javdb', 'jable']) {
+                        const st = this.sites[sKey];
+                        if (st && st.hasMore && (st.currentPage || 1) < 3 && !st.loading && !st.collectedPages?.has((st.currentPage || 1) + 1)) {
+                            setTimeout(() => {
+                                if (this.videoCode === requestVideoCode && !st.loading) {
+                                    this.loadSiteComments(sKey, (st.currentPage || 1) + 1);
+                                }
+                            }, 450);
+                        }
                     }
                 }
                 return;
@@ -1125,7 +1245,10 @@ export class CommentPanel {
             this.renderedCommentIds.clear(); // 刷新/首次加载时清空，防止第一页评论全部闪烁
             this._aiBriefData = null;
             this._aiBriefError = '';
+            this._aiBriefUnread = false;
             this._pendingAiSubtitleUpgrade = '';
+            this._allCommentsDrainPromise = null;
+            this._allCommentsDrainCode = '';
             if (this.activeCommentSource === 'ai') {
                 this.activeCommentSource = this.getEnabledCommentSources()[0]?.key || 'jable';
             }
@@ -1287,6 +1410,22 @@ export class CommentPanel {
             this.updateCommentsCount();
             return;
         }
+
+        const flightKey = `${this.videoCode}:${siteKey}:${page}`;
+        if (!forceRefresh && this._inFlightSitePagePromises?.has(flightKey)) {
+            return this._inFlightSitePagePromises.get(flightKey);
+        }
+        const execPromise = this._runLoadSiteComments(siteKey, site, page, forceRefresh).finally(() => {
+            if (this._inFlightSitePagePromises?.get(flightKey) === execPromise) {
+                this._inFlightSitePagePromises.delete(flightKey);
+            }
+        });
+        this._inFlightSitePagePromises?.set(flightKey, execPromise);
+        return execPromise;
+    }
+
+    async _runLoadSiteComments(siteKey, site, page, forceRefresh) {
+        const requestVideoCode = this.videoCode;
 
         site.loading = true;
         if (page === 1) {
@@ -1475,10 +1614,11 @@ export class CommentPanel {
             // 同步保存至本地增量评论缓存
             CommentCacheManager.saveSiteCache(this.videoCode, siteKey, site);
 
-            // 疯狂采集至多20页；常规模式对 JavDB/Jable 自动补齐前3页，消除 "18+" 截断并补全 AI 分析评论库
+            // 若正在由 drainAllCommentPages 统一串行全量排空，则跳过零散定时器，防止重复抢跑
+            const isDrainingAll = Boolean(this._allCommentsDrainCode && this._allCommentsDrainCode === requestVideoCode);
             const isCrazy = CrazyScraper.isEnabled();
             const autoPageCap = isCrazy ? 20 : ((siteKey === 'javdb' || siteKey === 'jable') ? 3 : 1);
-            if (site.hasMore && page < autoPageCap) {
+            if (!isDrainingAll && site.hasMore && page < autoPageCap) {
                 setTimeout(() => {
                     if (this.videoCode === requestVideoCode && !site.collectedPages?.has(page + 1) && !site.loading) {
                         this.loadSiteComments(siteKey, page + 1);
@@ -2073,7 +2213,9 @@ export class CommentPanel {
                     this._isCardSwipeAnimating = true;
                     this.activeCommentSource = targetSource;
                     this._userSelectedCommentSource = targetSource;
-                    if (targetSource !== 'ai') {
+                    if (targetSource === 'ai') {
+                        this._aiBriefUnread = false;
+                    } else {
                         try {
                             localStorage.setItem('mp_active_comment_source', targetSource);
                         } catch (_) {}
@@ -2115,7 +2257,9 @@ export class CommentPanel {
                     this._isCardSwipeAnimating = true;
                     this.activeCommentSource = targetSource;
                     this._userSelectedCommentSource = targetSource;
-                    if (targetSource !== 'ai') {
+                    if (targetSource === 'ai') {
+                        this._aiBriefUnread = false;
+                    } else {
                         try {
                             localStorage.setItem('mp_active_comment_source', targetSource);
                         } catch (_) {}
@@ -3073,7 +3217,9 @@ export class CommentPanel {
         const prevSource = this.activeCommentSource;
         this.activeCommentSource = siteKey;
         this._userSelectedCommentSource = siteKey;
-        if (siteKey !== 'ai') {
+        if (siteKey === 'ai') {
+            this._aiBriefUnread = false;
+        } else {
             try {
                 localStorage.setItem('mp_active_comment_source', siteKey);
             } catch (_) {}
@@ -3167,8 +3313,10 @@ export class CommentPanel {
             this._maybeAutoGenerateOnEnterAiScreen();
         }
 
-        // 切换后若视口未填满，检查自动触发分页加载
-        setTimeout(() => this.checkViewportFill(), 50);
+        // 切换后若视口未填满，检查自动触发分页加载（AI 简报屏无分页）
+        if (siteKey !== 'ai') {
+            setTimeout(() => this.checkViewportFill(), 50);
+        }
     }
 
     /**
@@ -3278,14 +3426,35 @@ export class CommentPanel {
             tabStrip.innerHTML = viewSources.map(s => {
                 const isActive = s.key === this.activeCommentSource;
                 if (s.isAiScreen) {
+                    const hasData = Boolean(this._aiBriefData?.brief);
                     const hlCount = this._aiBriefData?.graph?.highlights?.length || this._aiBriefData?.brief?.timestamps?.length || 0;
-                    const badgeText = this._aiBriefLoading ? '...' : (hlCount > 0 ? String(hlCount) : '');
-                    const badgeHtml = badgeText ? `<span class="tm-tab-count">${badgeText}</span>` : '';
+                    const isUnreadReady = hasData && Boolean(this._aiBriefUnread) && !isActive;
+                    const clsList = ['tm-comment-tab-item', 'tm-comment-tab-ai'];
+                    if (isActive) clsList.push('is-active');
+                    if (this._aiBriefLoading) clsList.push('is-ai-loading');
+                    if (hasData) clsList.push('is-ai-ready');
+                    if (isUnreadReady) clsList.push('is-ai-unread');
+
+                    let tailHtml = '';
+                    if (this._aiBriefLoading) {
+                        tailHtml = '<span class="tm-tab-count">...</span>';
+                    } else if (isUnreadReady) {
+                        const readyText = __('commentAiTabReady') || '可查看';
+                        const pillText = hlCount > 0 ? `${readyText} · ${hlCount}` : readyText;
+                        tailHtml = `<span class="tm-ai-ready-badge">${pillText}</span><span class="tm-ai-ready-dot" aria-hidden="true"></span>`;
+                    } else if (hlCount > 0) {
+                        tailHtml = `<span class="tm-tab-count">${hlCount}</span>`;
+                    } else if (hasData) {
+                        tailHtml = '<span class="tm-ai-ready-dot is-viewed" aria-hidden="true"></span>';
+                    }
+                    const tabTitle = isUnreadReady
+                        ? (__('commentAiTabReadyTitle') || 'AI 简报已就绪，点击查看')
+                        : s.label;
                     return `
-                        <button type="button" class="tm-comment-tab-item tm-comment-tab-ai ${isActive ? 'is-active' : ''}" data-site="ai">
+                        <button type="button" class="${clsList.join(' ')}" data-site="ai" title="${esc(tabTitle)}" aria-label="${esc(tabTitle)}">
                             ${ICON_SPARKLES}
                             <span class="tm-tab-name">${s.label}</span>
-                            ${badgeHtml}
+                            ${tailHtml}
                         </button>
                     `;
                 }
@@ -3411,17 +3580,34 @@ export class CommentPanel {
         }
     }
 
+    _areContextsSettledForAi() {
+        if (this._initialCommentsPromise || this._allCommentsDrainPromise) return false;
+        const enabledKeys = this.getEnabledCommentSources().map((s) => s.key);
+        const commentsPending = enabledKeys.some((k) => {
+            const st = this.sites?.[k];
+            return Boolean(st && (st.status === 'loading' || st.loading || st.hasMore));
+        });
+        if (commentsPending) return false;
+
+        const subMgr = this.controlManager?.subtitleManager || this.playerCore?.controlManager?.subtitleManager || null;
+        if (subMgr && (subMgr._initPromise || subMgr._searching || subMgr._searchPromise || subMgr._autoPickPromise || subMgr._busyId || subMgr._applyPromise)) {
+            return false;
+        }
+        return true;
+    }
+
     refreshAiBriefVisibility() {
         const enabled = LlmService.isFeatureEnabled('featureCommentBrief');
         const comments = this._collectAiEligibleComments();
         if (!enabled) {
             this._aiBriefData = null;
+            this._aiBriefUnread = false;
             this._hydrateAiSectionDom();
             const heatmapMgr = this.controlManager?.heatmapManager || this.playerCore?.heatmapManager || null;
             heatmapMgr?.setHighlightAnchors?.([], []);
             return;
         }
-        if ((comments.length > 0 || this._collectHighlightFusionContext().cues.length > 0) && this.videoCode) {
+        if (!this._aiBriefLoading && this._areContextsSettledForAi() && (comments.length > 0 || this._collectHighlightFusionContext().cues.length > 0) && this.videoCode) {
             const subLen = this._collectHighlightFusionContext().cues.length;
             const cacheProbeKey = `${this.videoCode}:${comments.length}:${subLen}`;
             if (this._aiBriefCheckedKey !== cacheProbeKey) {
@@ -3449,7 +3635,7 @@ export class CommentPanel {
             .filter(Boolean);
     }
 
-    /** 首次进入播放器且评论/字幕初始就绪后，静默检查 7 天缓存并按需自动生成 AI 导览 */
+    /** 首次进入播放器且全量评论与优选字幕就绪后，静默检查 7 天缓存并按需自动生成 AI 简报 */
     async _maybeAutoGenerateOnPlayerEnter() {
         if (!LlmService.isFeatureEnabled('featureCommentBrief')) return;
         if (this._aiBriefLoading || this._aiBriefData || this._aiBriefError) return;
@@ -3459,10 +3645,12 @@ export class CommentPanel {
         if (this._autoAiAttemptedCodes.has(code)) return;
         this._autoAiAttemptedCodes.add(code);
 
-        const comments = this._collectAiEligibleComments();
-        await this._loadCachedAiBrief(comments);
-        if (String(this.videoCode || '').trim().toUpperCase() !== code) return;
-        if (this._aiBriefData || this._aiBriefLoading) return;
+        if (this._areContextsSettledForAi()) {
+            const comments = this._collectAiEligibleComments();
+            await this._loadCachedAiBrief(comments);
+            if (String(this.videoCode || '').trim().toUpperCase() !== code) return;
+            if (this._aiBriefData || this._aiBriefLoading) return;
+        }
         await this.generateAiBrief({ forceRefresh: false, silent: true });
     }
 
@@ -3497,60 +3685,109 @@ export class CommentPanel {
         }
     }
 
-    async _waitForContextsReady({ silent = false } = {}) {
+    /**
+     * 后台全量排空所有已启用站点的剩余分页评论（并发跨站、单站顺序翻页，遇到无新增/风控/上限自动收敛）
+     * @param {{ maxPagesPerSite?: number, timeoutMs?: number, pageDelayMs?: number }} [options]
+     * @returns {Promise<{ drainedPages: number, timedOut: boolean }>}
+     */
+    async drainAllCommentPages({ maxPagesPerSite = 15, timeoutMs = 25000, pageDelayMs = 120 } = {}) {
+        const targetCode = String(this.videoCode || '');
+        if (!targetCode) return { drainedPages: 0, timedOut: false };
+        if (this._allCommentsDrainPromise && this._allCommentsDrainCode === targetCode) {
+            return this._allCommentsDrainPromise;
+        }
+
+        const deadline = Date.now() + Math.max(1000, Number(timeoutMs) || 25000);
+        const run = (async () => {
+            if (this._initialCommentsPromise) {
+                const initBudget = Math.max(200, Math.min(10000, deadline - Date.now()));
+                await Promise.race([
+                    Promise.resolve(this._initialCommentsPromise).catch(() => {}),
+                    new Promise((r) => setTimeout(r, initBudget))
+                ]);
+            }
+            if (this.videoCode !== targetCode) return { drainedPages: 0, timedOut: false };
+
+            const enabledKeys = this.getEnabledCommentSources().map((s) => s.key);
+            let drainedPages = 0;
+            const stopStatuses = new Set(['cf_shield', 'not_found', 'unreachable', 'mobile_unsupported']);
+
+            const drainSite = async (key) => {
+                while (this.videoCode === targetCode && Date.now() < deadline) {
+                    const st = this.sites?.[key];
+                    if (!st || !st.hasMore) break;
+                    if (stopStatuses.has(st.status)) break;
+                    const curPage = Number(st.currentPage) || 1;
+                    if (curPage >= maxPagesPerSite) break;
+                    const nextPage = curPage + 1;
+                    if (st.collectedPages?.has(nextPage)) break;
+
+                    const prevLen = Array.isArray(st.comments) ? st.comments.length : 0;
+                    await this.loadSiteComments(key, nextPage).catch(() => {});
+                    if (this.videoCode !== targetCode) break;
+
+                    drainedPages += 1;
+                    const afterLen = Array.isArray(st.comments) ? st.comments.length : 0;
+                    if (afterLen <= prevLen && !st.hasMore) break;
+                    if (afterLen === prevLen && st.collectedPages?.has(nextPage)) break;
+
+                    if (st.hasMore && pageDelayMs > 0 && Date.now() + pageDelayMs < deadline) {
+                        await new Promise((r) => setTimeout(r, pageDelayMs));
+                    }
+                }
+            };
+
+            const leftMs = Math.max(0, deadline - Date.now());
+            let timedOut = false;
+            if (leftMs > 0 && enabledKeys.length > 0) {
+                const raceRes = await Promise.race([
+                    Promise.allSettled(enabledKeys.map((k) => drainSite(k))).then(() => 'done'),
+                    new Promise((r) => setTimeout(() => r('timeout'), leftMs))
+                ]);
+                timedOut = raceRes === 'timeout';
+            }
+            return { drainedPages, timedOut };
+        })().finally(() => {
+            if (this._allCommentsDrainCode === targetCode) {
+                this._allCommentsDrainPromise = null;
+                this._allCommentsDrainCode = '';
+            }
+        });
+
+        this._allCommentsDrainCode = targetCode;
+        this._allCommentsDrainPromise = run;
+        return run;
+    }
+
+    async _waitForContextsReady({ silent = false, drainTimeoutMs = 25000, subTimeoutMs = 12000 } = {}) {
         const waitStartedAt = Date.now();
         const subMgr = this.controlManager?.subtitleManager || this.playerCore?.controlManager?.subtitleManager || null;
         const enabledKeys = this.getEnabledCommentSources().map((s) => s.key);
         const anySiteLoading = enabledKeys.some((k) => this.sites[k]?.status === 'loading');
+        const anySiteHasMore = enabledKeys.some((k) => Boolean(this.sites[k]?.hasMore));
         const waitedInitialComments = Boolean(this._initialCommentsPromise || anySiteLoading);
         const waitedSubSearch = Boolean(subMgr?._searchPromise || subMgr?._searching || subMgr?._initPromise);
         const beforeCount = this._collectAiEligibleComments().length;
-        const waitTasks = [];
 
-        if (waitedInitialComments || waitedSubSearch || subMgr?._autoPickPromise || subMgr?.waitUntilReady) {
-            if (!silent) Toast('正在等待评论与字幕采集就绪…', 2000, 'info');
-            if (this._initialCommentsPromise) {
-                waitTasks.push(
-                    Promise.race([
-                        this._initialCommentsPromise,
-                        new Promise((r) => setTimeout(r, 4500))
-                    ])
-                );
-            }
-            if (typeof subMgr?.waitUntilReady === 'function') {
-                waitTasks.push(subMgr.waitUntilReady({ timeoutMs: 8000 }));
-            } else {
-                if (subMgr?._searchPromise) {
-                    waitTasks.push(Promise.race([subMgr._searchPromise, new Promise((r) => setTimeout(r, 4500))]));
-                }
-                if (subMgr?._autoPickPromise) {
-                    waitTasks.push(Promise.race([subMgr._autoPickPromise, new Promise((r) => setTimeout(r, 4500))]));
-                }
-            }
-        }
-        if (waitTasks.length > 0) {
-            await Promise.allSettled(waitTasks);
+        if (!silent && (waitedInitialComments || anySiteHasMore || waitedSubSearch || subMgr?._autoPickPromise || subMgr?.waitUntilReady)) {
+            Toast('正在等待全量评论与优选字幕就绪…', 2200, 'info');
         }
 
-        const waitedSubAutoPick = Boolean(waitedSubSearch || subMgr?._autoPickPromise);
-        const curComments = this._collectAllLoadedComments();
-        const pendingPages = [];
-        for (const key of enabledKeys) {
-            const st = this.sites[key];
-            if (!st || !st.hasMore) continue;
-            const curPage = Number(st.currentPage) || 1;
-            const cap = (key === 'javdb' || key === 'jable') ? 3 : 2;
-            if (curPage < cap && !st.loading && !st.collectedPages?.has(curPage + 1)) {
-                pendingPages.push(this.loadSiteComments(key, curPage + 1).catch(() => {}));
-            }
-        }
-        let backfillTriggered = pendingPages.length > 0;
-        if (backfillTriggered) {
-            await Promise.race([
-                Promise.allSettled(pendingPages),
-                new Promise((r) => setTimeout(r, 3800))
+        const drainPromise = (waitedInitialComments || anySiteHasMore)
+            ? this.drainAllCommentPages({ maxPagesPerSite: 15, timeoutMs: drainTimeoutMs })
+            : Promise.resolve({ drainedPages: 0, timedOut: false });
+
+        const subPromise = typeof subMgr?.waitUntilReady === 'function'
+            ? subMgr.waitUntilReady({ timeoutMs: subTimeoutMs })
+            : Promise.allSettled([
+                subMgr?._searchPromise ? Promise.race([subMgr._searchPromise, new Promise((r) => setTimeout(r, subTimeoutMs))]) : Promise.resolve(),
+                subMgr?._autoPickPromise ? Promise.race([subMgr._autoPickPromise, new Promise((r) => setTimeout(r, subTimeoutMs))]) : Promise.resolve(),
+                subMgr?._applyPromise ? Promise.race([subMgr._applyPromise, new Promise((r) => setTimeout(r, subTimeoutMs))]) : Promise.resolve()
             ]);
-        }
+
+        const [drainSettled] = await Promise.all([drainPromise, subPromise]);
+        const waitedSubAutoPick = Boolean(waitedSubSearch || subMgr?._autoPickPromise);
+        const backfillTriggered = (drainSettled?.drainedPages || 0) > 0;
 
         const subCuesReadyCount = Array.isArray(subMgr?.cues) ? subMgr.cues.length : 0;
         const subAutoPickStillPending = Boolean(
@@ -3566,8 +3803,9 @@ export class CommentPanel {
                 waitedSubSearch,
                 waitedSubAutoPick,
                 backfillTriggered,
+                drainedPages: drainSettled?.drainedPages || 0,
+                drainTimedOut: Boolean(drainSettled?.timedOut),
                 beforeCount,
-                midCount: curComments.length,
                 afterCount: afterComments.length,
                 subCuesReadyCount,
                 subAutoPickStillPending
@@ -3734,6 +3972,9 @@ export class CommentPanel {
             cachedAt: Number(cachedAt) || 0
         };
         this._aiBriefError = '';
+        if (this.activeCommentSource !== 'ai') {
+            this._aiBriefUnread = true;
+        }
         this._hydrateAiSectionDom();
         this.updateTabBar();
     }
@@ -3801,8 +4042,9 @@ export class CommentPanel {
             s.textContent = txt;
             return s;
         };
+        const anyCommentsMore = this.getEnabledCommentSources().some((s) => Boolean(this.sites[s.key]?.hasMore || this.sites[s.key]?.loading || this.sites[s.key]?.status === 'loading'));
         statusBar.append(
-            makePill(`评论 ${commentsCount}`, commentsCount > 0),
+            makePill(anyCommentsMore ? `评论 ${commentsCount} (抓取中)` : `评论 ${commentsCount}`, commentsCount > 0),
             makePill(cueCount > 0 ? `字幕 ${cueCount} 句` : (subInFlight ? '字幕加载中' : '无字幕'), cueCount > 0)
         );
 
@@ -3811,7 +4053,7 @@ export class CommentPanel {
             loadingCard.className = 'mp-ai-brief-card mp-ai-screen-empty';
             const msg = document.createElement('div');
             msg.className = 'mp-ai-screen-loading-text';
-            msg.textContent = '正在汇总评论与字幕，生成选片导览…';
+            msg.textContent = __('commentAiLoadingWaitFull') || '正在后台汇总全量评论与优选字幕，完成后自动生成 AI 简报…';
             loadingCard.appendChild(msg);
             bodyEl.replaceChildren(statusBar, loadingCard);
             return;
@@ -3923,11 +4165,11 @@ export class CommentPanel {
         const rowsWrap = document.createElement('div');
         rowsWrap.className = 'mp-ai-brief-rows';
         const entries = [
-            [__('commentAiHighlights') || '看点', brief.highlights],
-            [__('commentAiWarnings') || '避坑', brief.warnings],
-            [__('commentAiConsensus') || '共识', brief.consensus]
+            ['highlights', __('commentAiHighlights') || '看点', brief.highlights],
+            ['warnings', __('commentAiWarnings') || '避坑', brief.warnings],
+            ['consensus', __('commentAiConsensus') || '共识', brief.consensus]
         ];
-        entries.forEach(([labelText, contentText]) => {
+        entries.forEach(([rowKey, labelText, contentText]) => {
             if (!contentText) return;
             const row = document.createElement('div');
             row.className = 'mp-ai-brief-row';
@@ -3936,7 +4178,7 @@ export class CommentPanel {
             labelEl.textContent = labelText;
             const textEl = document.createElement('span');
             textEl.className = 'mp-ai-brief-text';
-            textEl.textContent = contentText;
+            renderAiHighlightedText(textEl, contentText, { mode: rowKey === 'warnings' ? 'warning' : 'positive' });
             row.append(labelEl, textEl);
             rowsWrap.appendChild(row);
         });
@@ -3975,10 +4217,10 @@ export class CommentPanel {
                     tagEl.textContent = rawTag;
                     const noteEl = document.createElement('span');
                     noteEl.className = 'mp-ai-brief-ts-note';
-                    noteEl.textContent = cleanNote;
+                    renderAiHighlightedText(noteEl, cleanNote, { mode: 'positive' });
                     descEl.append(tagEl, noteEl);
                 } else {
-                    descEl.textContent = cleanNote || rawTag;
+                    renderAiHighlightedText(descEl, cleanNote || rawTag, { mode: 'positive' });
                 }
 
                 chip.append(timeEl, descEl);
@@ -4171,7 +4413,7 @@ export class CommentPanel {
     }
 
     checkViewportFill() {
-        if (!this.commentsList) return;
+        if (!this.commentsList || typeof requestAnimationFrame !== 'function') return;
         requestAnimationFrame(() => {
             if (!this.commentsList) return;
             const container = this.commentsList;
