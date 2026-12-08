@@ -19,6 +19,7 @@ import {
 } from './capsuleStateMachine.js';
 import {
     capturePendingSharedCapsules,
+    consumeSharedCapsulesHandoff,
     dismissSharedCapsulesSession,
     clearSharedCapsulesHashFromUrl,
     isSharedCapsuleDuplicate,
@@ -374,6 +375,9 @@ export class LoopManager {
         };
         window.addEventListener('mp_sync_applied', this._onSyncAppliedBound);
         window.addEventListener('mp_avcode_migrated', this._onSyncAppliedBound);
+
+        this._onSharedCapsulesArrivedBound = () => this._handleIncomingSharedCapsules();
+        window.addEventListener('mp_shared_capsules_arrived', this._onSharedCapsulesArrivedBound);
 
         // Parse URL hash for backward compatibility and multi-tabs support
         this._parseUrlHashParams();
@@ -2593,6 +2597,10 @@ export class LoopManager {
             window.removeEventListener('mp_avcode_migrated', this._onSyncAppliedBound);
             this._onSyncAppliedBound = null;
         }
+        if (this._onSharedCapsulesArrivedBound) {
+            window.removeEventListener('mp_shared_capsules_arrived', this._onSharedCapsulesArrivedBound);
+            this._onSharedCapsulesArrivedBound = null;
+        }
         if (this._onWindowMouseMoveBound) {
             window.removeEventListener('mousemove', this._onWindowMouseMoveBound);
             this._onWindowMouseMoveBound = null;
@@ -2642,6 +2650,48 @@ export class LoopManager {
         this._initialDeepLinkTargetTime = null;
     }
 
+    _handleIncomingSharedCapsules() {
+        this._initialDeepLinkTargetTime = null;
+        this.checkAndLoadDeepLinkCapsules();
+        this.renderTabs();
+        this.bottomSheet?.updateBottomSheet();
+
+        const targetTime = this.getInitialDeepLinkTargetTime();
+        const progressMgr = this.playerCore?.uiManager?.progressManager || this.playerCore?.progressManager;
+        if (targetTime !== null && this.targetVideo) {
+            this.playerCore?.cancelInitialSeekGuard?.();
+            if ((this.targetVideo.readyState || 0) >= 1) {
+                try {
+                    this.targetVideo.currentTime = targetTime;
+                } catch (_) {}
+                progressMgr?.updateProgressBar?.();
+                progressMgr?.updateCurrentTimeDisplay?.();
+                this.syncProximityState({ targetTime, forceCenter: true });
+            } else {
+                this.playerCore?.armInitialHighlightSeek?.(targetTime, {
+                    progressManager: progressMgr,
+                    loopManager: this
+                });
+            }
+        }
+
+        const previewSpeed = this.getSharedPreviewPlaybackRate();
+        if (previewSpeed !== null && this.targetVideo) {
+            try {
+                this.targetVideo.playbackRate = previewSpeed;
+            } catch (_) {}
+            if (this.playerCore) {
+                this.playerCore._activePlaybackRateTarget = previewSpeed;
+                if (this.playerCore.videoState) {
+                    this.playerCore.videoState.playbackRate = previewSpeed;
+                }
+            }
+            this.controlManager?.playbackController?.syncPlaybackRateSlider?.(previewSpeed);
+        }
+
+        this.consumePendingSharedToast();
+    }
+
     checkAndLoadDeepLinkCapsules() {
         if (!hasDeepLinkEnabled(this.playerCore?.options?.playerState)) {
             return;
@@ -2651,6 +2701,7 @@ export class LoopManager {
         if (!session) return;
 
         clearSharedCapsulesHashFromUrl();
+        consumeSharedCapsulesHandoff();
 
         const firstTarget = session.capsules[0]?.startTime;
         if (!session.appliedInitialSeek && typeof firstTarget === 'number' && Number.isFinite(firstTarget)) {

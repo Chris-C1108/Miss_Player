@@ -1,13 +1,23 @@
-import { getBool } from '../../utils/storage.js';
-import { cleanAvCode } from '../../utils/videoCode.js';
+import { cleanAvCode, getVideoCodeFromUrl } from '../../utils/videoCode.js';
 
 export const SHARED_CAPSULE_COLOR = '195, 95%, 56%';
 export const SHARED_CAPSULES_HASH_KEY = 'mp_capsules';
 const SHARED_SESSION_KEY = '__mp_shared_preview_session';
+const SHARED_HANDOFF_STORAGE_KEY = '__mp_shared_preview_handoff_v1';
+const SHARED_HANDOFF_TTL_MS = 60 * 1000;
 
 function getSessionHost() {
     if (typeof window !== 'undefined') return window;
     return globalThis;
+}
+
+function getSafeSessionStorage() {
+    try {
+        if (typeof sessionStorage !== 'undefined' && sessionStorage) {
+            return sessionStorage;
+        }
+    } catch (_) {}
+    return null;
 }
 
 function decodeBase64Utf8(raw) {
@@ -15,7 +25,10 @@ function decodeBase64Utf8(raw) {
     try {
         b64 = decodeURIComponent(b64);
     } catch (_) {}
-    b64 = b64.replace(/-/g, '+').replace(/_/g, '/');
+    b64 = b64.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4 !== 0) {
+        b64 += '=';
+    }
     const binary = atob(b64);
     try {
         return decodeURIComponent(escape(binary));
@@ -32,25 +45,21 @@ function decodeBase64Utf8(raw) {
 }
 
 /**
- * 判断设置项「链接还原 (betaDeepLinking)」是否开启（不依赖 betaMode 总开关）
- * @param {any} [playerState=null]
+ * 链接还原 (Deep Linking) 已转正为默认内置能力，始终启用，不再受历史 betaDeepLinking=false 开关锁死
  * @returns {boolean}
  */
-export function hasDeepLinkEnabled(playerState = null) {
-    if (playerState?.settings && Object.prototype.hasOwnProperty.call(playerState.settings, 'betaDeepLinking')) {
-        return playerState.settings.betaDeepLinking !== false;
-    }
-    return getBool('betaDeepLinking', true) !== false;
+export function hasDeepLinkEnabled() {
+    return true;
 }
 
 /**
- * 解析 URL hash 中的 `#mp_capsules=...` 载荷并归一化为只读试看会话数据
+ * 解析 URL hash 或 query 中的 `mp_capsules=...` 载荷并归一化为只读试看会话数据
  * @param {string} rawHash
  * @returns {Object | null}
  */
 export function parseSharedCapsulesFromHash(rawHash) {
     const str = typeof rawHash === 'string' ? rawHash : '';
-    const match = str.match(/(?:^|[#&])mp_capsules=([^&]+)/);
+    const match = str.match(/(?:^|[#?&])mp_capsules=([^&#]+)/);
     if (!match || !match[1]) return null;
 
     try {
@@ -123,14 +132,101 @@ export function getActiveSharedCapsulesSession() {
     return session;
 }
 
+function extractSharedParamFromLocation(loc) {
+    if (!loc) return '';
+    if (typeof loc.hash === 'string' && loc.hash.includes(`${SHARED_CAPSULES_HASH_KEY}=`)) {
+        return loc.hash;
+    }
+    if (typeof loc.search === 'string' && loc.search.includes(`${SHARED_CAPSULES_HASH_KEY}=`)) {
+        return loc.search;
+    }
+    return '';
+}
+
+function saveHandoffToSessionStorage(session, loc) {
+    const ss = getSafeSessionStorage();
+    if (!ss || !session?.rawHash) return;
+    try {
+        ss.setItem(SHARED_HANDOFF_STORAGE_KEY, JSON.stringify({
+            rawHash: session.rawHash,
+            videoCode: session.videoCode || '',
+            pathname: loc?.pathname || '',
+            capturedAt: Date.now()
+        }));
+    } catch (_) {}
+}
+
 /**
- * 尽早捕获并锁存 URL hash 中的分享片段（不立即清除 hash，以免阻塞站内/无码重定向透传）
- * @param {{ hash?: string } | null} [loc]
+ * 消费并销毁同标签页短时 sessionStorage 接力记录（单次消费，防止后续刷新反复弹出）
+ */
+export function consumeSharedCapsulesHandoff() {
+    const ss = getSafeSessionStorage();
+    if (!ss) return;
+    try {
+        ss.removeItem(SHARED_HANDOFF_STORAGE_KEY);
+    } catch (_) {}
+}
+
+function isHandoffMatchingLocation(handoff, loc) {
+    if (!handoff) return false;
+    const handoffCode = handoff.videoCode ? (cleanAvCode(String(handoff.videoCode)) || '') : '';
+    const rawPathname = String(loc?.pathname || '');
+    const probeUrl = loc?.href || (rawPathname ? `https://local.invalid${rawPathname.startsWith('/') ? '' : '/'}${rawPathname}` : '');
+
+    let currentCode = '';
+    try {
+        const fromLoc = probeUrl ? getVideoCodeFromUrl(probeUrl) : '';
+        currentCode = fromLoc ? (cleanAvCode(fromLoc) || '') : '';
+    } catch (_) {}
+
+    if (handoffCode) {
+        if (currentCode && handoffCode === currentCode) return true;
+        if (rawPathname && rawPathname.toUpperCase().includes(handoffCode)) return true;
+        if (currentCode && handoffCode !== currentCode) return false;
+        return false;
+    }
+
+    if (handoff.pathname && rawPathname && handoff.pathname === rawPathname) {
+        return true;
+    }
+    return false;
+}
+
+function restoreHandoffFromSessionStorage(loc) {
+    const ss = getSafeSessionStorage();
+    if (!ss) return null;
+    try {
+        const raw = ss.getItem(SHARED_HANDOFF_STORAGE_KEY);
+        if (!raw) return null;
+        const handoff = JSON.parse(raw);
+        if (!handoff || !handoff.rawHash || !handoff.capturedAt || (Date.now() - Number(handoff.capturedAt)) > SHARED_HANDOFF_TTL_MS) {
+            ss.removeItem(SHARED_HANDOFF_STORAGE_KEY);
+            return null;
+        }
+        if (!isHandoffMatchingLocation(handoff, loc)) {
+            return null;
+        }
+        const restored = parseSharedCapsulesFromHash(`#${SHARED_CAPSULES_HASH_KEY}=${handoff.rawHash}`);
+        if (!restored) {
+            ss.removeItem(SHARED_HANDOFF_STORAGE_KEY);
+            return null;
+        }
+        return restored;
+    } catch (_) {
+        return null;
+    }
+}
+
+/**
+ * 尽早捕获并锁存 URL hash/query 中的分享片段（不立即清除 hash，以免阻塞站内/无码重定向透传）
+ * 若整页跳转/登录刷新导致 hash 丢失，则在 60 秒内通过同标签 sessionStorage 接力恢复（零持久化污染）
+ * @param {{ hash?: string, search?: string, pathname?: string, href?: string } | null} [loc]
  * @returns {Object | null}
  */
 export function capturePendingSharedCapsules(loc = (typeof window !== 'undefined' ? window.location : null)) {
     const host = getSessionHost();
-    const parsed = parseSharedCapsulesFromHash(loc?.hash || '');
+    const rawParam = extractSharedParamFromLocation(loc);
+    const parsed = rawParam ? parseSharedCapsulesFromHash(rawParam) : null;
     if (parsed) {
         const existing = host?.[SHARED_SESSION_KEY];
         if (
@@ -140,39 +236,67 @@ export function capturePendingSharedCapsules(loc = (typeof window !== 'undefined
             Array.isArray(existing.capsules) &&
             existing.capsules.length > 0
         ) {
+            saveHandoffToSessionStorage(existing, loc);
             return existing;
         }
         host[SHARED_SESSION_KEY] = parsed;
+        saveHandoffToSessionStorage(parsed, loc);
         return parsed;
     }
-    return getActiveSharedCapsulesSession();
+
+    const active = getActiveSharedCapsulesSession();
+    if (active) return active;
+
+    const restored = restoreHandoffFromSessionStorage(loc);
+    if (restored) {
+        host[SHARED_SESSION_KEY] = restored;
+        return restored;
+    }
+    return null;
 }
 
 /**
- * 清空当前标签页内存中的分享试看会话（零存储写入、零同步墓碑）
+ * 清空当前标签页内存与 sessionStorage 中的分享试看会话（零存储写入、零同步墓碑）
  */
 export function dismissSharedCapsulesSession() {
     const host = getSessionHost();
     if (host) {
         host[SHARED_SESSION_KEY] = null;
     }
+    consumeSharedCapsulesHandoff();
 }
 
 /**
- * 仅移除 URL hash 中的 `mp_capsules=...` 参数，保留其余 hash 片段
+ * 仅移除 URL hash/query 中的 `mp_capsules=...` 参数，保留其余 hash 与 query 参数
  * @param {Window | null} [win]
  * @returns {boolean}
  */
 export function clearSharedCapsulesHashFromUrl(win = (typeof window !== 'undefined' ? window : null)) {
     if (!win || !win.location) return false;
     const hash = win.location.hash || '';
-    if (!hash.includes(`${SHARED_CAPSULES_HASH_KEY}=`)) return false;
+    const search = win.location.search || '';
+    const hasInHash = hash.includes(`${SHARED_CAPSULES_HASH_KEY}=`);
+    const hasInSearch = search.includes(`${SHARED_CAPSULES_HASH_KEY}=`);
+    if (!hasInHash && !hasInSearch) return false;
 
-    const hashBody = hash.startsWith('#') ? hash.slice(1) : hash;
-    const remainingParts = hashBody
-        .split('&')
-        .filter((part) => part && !part.startsWith(`${SHARED_CAPSULES_HASH_KEY}=`));
-    const nextHash = remainingParts.length > 0 ? `#${remainingParts.join('&')}` : '';
+    let nextHash = hash;
+    if (hasInHash) {
+        const hashBody = hash.startsWith('#') ? hash.slice(1) : hash;
+        const remainingParts = hashBody
+            .split('&')
+            .filter((part) => part && !part.startsWith(`${SHARED_CAPSULES_HASH_KEY}=`));
+        nextHash = remainingParts.length > 0 ? `#${remainingParts.join('&')}` : '';
+    }
+
+    let nextSearch = search;
+    if (hasInSearch) {
+        try {
+            const params = new URLSearchParams(search);
+            params.delete(SHARED_CAPSULES_HASH_KEY);
+            const serialized = params.toString();
+            nextSearch = serialized ? `?${serialized}` : '';
+        } catch (_) {}
+    }
 
     if (win.history && typeof win.history.replaceState === 'function') {
         try {
@@ -180,15 +304,18 @@ export function clearSharedCapsulesHashFromUrl(win = (typeof window !== 'undefin
             if (win.location.href) {
                 const url = new URL(win.location.href);
                 url.hash = nextHash;
+                if (hasInSearch) {
+                    url.searchParams.delete(SHARED_CAPSULES_HASH_KEY);
+                }
                 nextUrl = url.pathname + url.search + url.hash;
             } else {
-                nextUrl = `${win.location.pathname || ''}${win.location.search || ''}${nextHash}`;
+                nextUrl = `${win.location.pathname || ''}${nextSearch}${nextHash}`;
             }
             win.history.replaceState(null, '', nextUrl);
             return true;
         } catch (_) {
             try {
-                const fallbackUrl = `${win.location.pathname || ''}${win.location.search || ''}${nextHash}`;
+                const fallbackUrl = `${win.location.pathname || ''}${nextSearch}${nextHash}`;
                 win.history.replaceState(null, '', fallbackUrl);
                 return true;
             } catch (_) {}

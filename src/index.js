@@ -54,16 +54,20 @@ if (_shouldInitMediaHooks) {
     // 0. 最早启动 iOS Safari 行内播放守卫 (在宿主脚本加载前注入 playsinline/webkit-playsinline，彻底阻断 AVPlayerViewController 系统全屏劫持)
     initIosInlinePlaybackGuard();
 
+    // 0.5 尽早锁存分享链接中的片段载荷（不提前清除 hash，保障域名重定向透传，先于任何早期 DOM 操作防止异常中断）
+    capturePendingSharedCapsules();
+
     // 1. 最早执行广告与弹窗拦截 (确保在宿主脚本加载前劫持 window.open 与广告请求)
-    const earlyAdBlocker = new AdBlocker();
-    earlyAdBlocker.init();
+    try {
+        const earlyAdBlocker = new AdBlocker();
+        earlyAdBlocker.init();
+    } catch (e) {
+        console.warn('[MissPlayer] earlyAdBlocker init skipped:', e);
+    }
     performance.mark('mp:adblock-done');
 
     // 2. 尽早启动底层网络媒体嗅探器 (拦截 .m3u8 与高清源地址)
     mediaSniffer.init();
-
-    // 2.5 尽早锁存分享链接中的片段载荷（不提前清除 hash，保障域名重定向透传）
-    capturePendingSharedCapsules();
 
     // 3. 确保最早执行URL重定向检查
     earlyUrlRedirector.checkAndRedirect();
@@ -296,6 +300,28 @@ function setupViewport() {
             
             // 初始化浮动按钮
             floatingButton.init();
+
+            // 监听同页 hashchange（如在当前影片页直接粘贴分享链接）及 BFCache pageshow 恢复
+            const handleIncomingSharedLink = (fromHashChange = false) => {
+                const incoming = capturePendingSharedCapsules();
+                if (!incoming || !hasDeepLinkEnabled(playerState)) return;
+                if (fromHashChange && typeof window !== 'undefined' && window.location?.hash?.includes('mp_capsules=')) {
+                    incoming.appliedInitialSeek = false;
+                    incoming.toasted = false;
+                }
+                if (floatingButton.isPlayerActive()) {
+                    window.dispatchEvent(new CustomEvent('mp_shared_capsules_arrived', { detail: incoming }));
+                } else {
+                    floatingButton.requestAutoTriggerTheater({ resetGuard: true });
+                }
+            };
+            window.addEventListener('hashchange', () => handleIncomingSharedLink(true));
+            window.addEventListener('pageshow', (e) => {
+                if (e && e.persisted) {
+                    handleIncomingSharedLink(false);
+                }
+            });
+
             performance.mark('mp:ui-ready');
             performance.measure('mp:startup', 'mp:module-loaded', 'mp:ui-ready');
             

@@ -2,10 +2,26 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { registerHooks } from 'node:module';
 
 if (typeof registerHooks === 'function') {
     registerHooks({
+        resolve(specifier, context, nextResolve) {
+            if (specifier.startsWith('.') && context.parentURL?.startsWith('file://')) {
+                const parentDir = path.dirname(fileURLToPath(context.parentURL));
+                const resolved = path.resolve(parentDir, specifier);
+                try {
+                    if (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory()) {
+                        const idx = path.join(resolved, 'index.js');
+                        if (fs.existsSync(idx)) {
+                            return { url: pathToFileURL(idx).href, shortCircuit: true };
+                        }
+                    }
+                } catch (_) {}
+            }
+            return nextResolve(specifier, context);
+        },
         load(url, context, nextLoad) {
             if (url.includes('.css')) {
                 return { format: 'module', shortCircuit: true, source: 'export default "";' };
@@ -22,6 +38,16 @@ if (!globalThis.localStorage) {
         setItem: (k, v) => _storageMap.set(k, String(v)),
         removeItem: (k) => _storageMap.delete(k),
         clear: () => _storageMap.clear()
+    };
+}
+
+const _sessionMap = new Map();
+if (!globalThis.sessionStorage) {
+    globalThis.sessionStorage = {
+        getItem: (k) => (_sessionMap.has(k) ? _sessionMap.get(k) : null),
+        setItem: (k, v) => _sessionMap.set(k, String(v)),
+        removeItem: (k) => _sessionMap.delete(k),
+        clear: () => _sessionMap.clear()
     };
 }
 
@@ -135,6 +161,7 @@ function createMockElement(tag = 'div', initialClass = '') {
                     return (!cls || el.classList.contains(cls)) && el.dataset.tabId !== undefined;
                 }
                 if (p === '[data-tab-id]') return el.dataset.tabId !== undefined;
+                if (p === '*') return true;
                 if (p.startsWith('.')) {
                     return p.slice(1).split('.').every((c) => el.classList.contains(c));
                 }
@@ -147,7 +174,7 @@ function createMockElement(tag = 'div', initialClass = '') {
         querySelectorAll(sel) {
             const out = [];
             const walk = (node) => {
-                for (const child of node.children) {
+                for (const child of node.children || []) {
                     if (child.matches?.(sel)) out.push(child);
                     walk(child);
                 }
@@ -243,7 +270,7 @@ function parseHtmlInto(parent, html) {
 
 function createMockVideo({ duration = 4200, currentTime = 0, readyState = 2, playbackRate = 1.0 } = {}) {
     const listeners = new Map();
-    return Object.assign(new MockHTMLVideoElement(), {
+    return Object.assign(createMockElement('video'), {
         tagName: 'VIDEO',
         duration,
         currentTime,
@@ -278,39 +305,101 @@ function createMockVideo({ duration = 4200, currentTime = 0, readyState = 2, pla
     });
 }
 
-async function withMockEnv({ href = 'https://missav.ai/cn/mism-388-uncensored-leak', playerSettings = {} } = {}, fn) {
+async function withMockEnv({
+    href = 'https://missav.ai/cn/mism-388-uncensored-leak',
+    playerSettings = {},
+    hasRootHost = true,
+    hasHead = true,
+    hasDocumentElement = true,
+    visibilityState = 'visible',
+    readyState = 'complete'
+} = {}, fn) {
     const prevWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
     const prevDoc = Object.getOwnPropertyDescriptor(globalThis, 'document');
     const prevCustomEvent = Object.getOwnPropertyDescriptor(globalThis, 'CustomEvent');
     const prevRaf = Object.getOwnPropertyDescriptor(globalThis, 'requestAnimationFrame');
+    const prevMO = Object.getOwnPropertyDescriptor(globalThis, 'MutationObserver');
+    const prevXHR = Object.getOwnPropertyDescriptor(globalThis, 'XMLHttpRequest');
 
     _storageMap.clear();
+    _sessionMap.clear();
     const urlObj = new URL(href);
     const replacedUrls = [];
     const dispatchedEvents = [];
     const toasts = [];
     const winListeners = new Map();
+    const docListeners = new Map();
 
     const body = createMockElement('body');
+    const head = hasHead ? createMockElement('head') : null;
+    const htmlEl = hasDocumentElement ? createMockElement('html') : null;
+    if (htmlEl && head) htmlEl.appendChild(head);
+    if (htmlEl) htmlEl.appendChild(body);
     const playerContainer = createMockElement('div', 'tm-player-container');
     const rootHost = createMockElement('miss-player-root');
     const shadowRoot = createMockElement('div');
     shadowRoot.appendChild(playerContainer);
     rootHost.shadowRoot = shadowRoot;
 
+    const findInBodyAndHead = (sel) => {
+        const res = [];
+        if (doc.head) res.push(...doc.head.querySelectorAll(sel));
+        if (doc.body) res.push(...doc.body.querySelectorAll(sel));
+        return res;
+    };
+
     const doc = {
         body,
-        documentElement: createMockElement('html'),
+        head,
+        documentElement: htmlEl,
         activeElement: body,
+        visibilityState,
+        readyState,
         createElement: (tag) => createMockElement(tag),
-        querySelector: (sel) => {
-            if (sel === 'miss-player-root') return rootHost;
-            if (sel === '.tm-player-container') return playerContainer;
-            return null;
+        getElementById: (id) => {
+            const check = (node) => {
+                if (!node) return null;
+                if (node.id === id) return node;
+                for (const c of node.children || []) {
+                    const hit = check(c);
+                    if (hit) return hit;
+                }
+                return null;
+            };
+            return check(doc.head) || check(doc.body) || check(doc.documentElement);
         },
-        querySelectorAll: () => [],
-        addEventListener() {},
-        removeEventListener() {}
+        querySelector: (sel) => {
+            if (sel === 'miss-player-root') {
+                return hasRootHost ? rootHost : doc.body?.querySelector('miss-player-root') || null;
+            }
+            if (sel === '.tm-player-container') return playerContainer;
+            if (sel === 'video' || sel === 'iframe') {
+                return findInBodyAndHead(sel)[0] || null;
+            }
+            if (sel === '.tm-floating-button') {
+                return doc.body?.querySelector('.tm-floating-button') || null;
+            }
+            return findInBodyAndHead(sel)[0] || null;
+        },
+        querySelectorAll: (sel) => {
+            if (sel === 'video' || sel === 'iframe' || sel === '.tm-floating-button' || sel === '*') {
+                return findInBodyAndHead(sel);
+            }
+            return [];
+        },
+        addEventListener(type, fnListener) {
+            if (!docListeners.has(type)) docListeners.set(type, new Set());
+            docListeners.get(type).add(fnListener);
+        },
+        removeEventListener(type, fnListener) {
+            docListeners.get(type)?.delete(fnListener);
+        },
+        dispatchEvent(evt) {
+            for (const listener of [...(docListeners.get(evt?.type) || [])]) {
+                listener(evt);
+            }
+            return true;
+        }
     };
 
     const win = {
@@ -326,6 +415,7 @@ async function withMockEnv({ href = 'https://missav.ai/cn/mism-388-uncensored-le
         scrollX: 0,
         scrollY: 0,
         scrollTo() {},
+        requestIdleCallback: () => 0,
         location: {
             get href() { return urlObj.href; },
             set href(val) {
@@ -379,12 +469,21 @@ async function withMockEnv({ href = 'https://missav.ai/cn/mism-388-uncensored-le
         if (typeof cb === 'function') cb(0);
         return 0;
     };
+    globalThis.MutationObserver = class MockMutationObserver {
+        observe() {}
+        disconnect() {}
+        takeRecords() { return []; }
+    };
+    globalThis.XMLHttpRequest = class MockXHR {
+        open() {}
+        send() {}
+    };
 
     Object.defineProperty(globalThis, 'window', { value: win, configurable: true });
     Object.defineProperty(globalThis, 'document', { value: doc, configurable: true });
 
     try {
-        return await fn({ win, doc, body, playerContainer, replacedUrls, dispatchedEvents, toasts, playerSettings });
+        return await fn({ win, doc, body, head, playerContainer, replacedUrls, dispatchedEvents, toasts, playerSettings });
     } finally {
         if (prevWin) Object.defineProperty(globalThis, 'window', prevWin);
         else delete globalThis.window;
@@ -394,7 +493,12 @@ async function withMockEnv({ href = 'https://missav.ai/cn/mism-388-uncensored-le
         else delete globalThis.CustomEvent;
         if (prevRaf) Object.defineProperty(globalThis, 'requestAnimationFrame', prevRaf);
         else delete globalThis.requestAnimationFrame;
+        if (prevMO) Object.defineProperty(globalThis, 'MutationObserver', prevMO);
+        else delete globalThis.MutationObserver;
+        if (prevXHR) Object.defineProperty(globalThis, 'XMLHttpRequest', prevXHR);
+        else delete globalThis.XMLHttpRequest;
         _storageMap.clear();
+        _sessionMap.clear();
     }
 }
 
@@ -402,12 +506,20 @@ const {
     SHARED_CAPSULE_COLOR,
     parseSharedCapsulesFromHash,
     capturePendingSharedCapsules,
+    consumeSharedCapsulesHandoff,
+    dismissSharedCapsulesSession,
     clearSharedCapsulesHashFromUrl,
+    hasDeepLinkEnabled,
     isVideoCodeMismatch
 } = await import('../src/player/managers/sharedCapsules.js');
 const { LoopManager } = await import('../src/player/managers/LoopManager.js');
 const { PlaybackController } = await import('../src/player/controls/PlaybackController.js');
 const { PlayerCore } = await import('../src/player/core/PlayerCore.js');
+const { PlayerState } = await import('../src/player/state/PlayerState.js');
+const { SettingsManager } = await import('../src/player/managers/SettingsManager.js');
+const { SyncManager } = await import('../src/sync/SyncManager.js');
+const { FloatingButton } = await import('../src/player/ui/FloatingButton.js');
+const { default: AdBlocker } = await import('../src/adblock/index.js');
 const { navigateToUncensoredUrl } = await import('../src/userExperienceEnhancer/UncensoredSwitcher.js');
 const { __ } = await import('../src/constants/i18n.js');
 
@@ -668,12 +780,39 @@ describe('Shared Capsules Zero-Pollution Ephemeral Preview', () => {
         });
     });
 
-    it('5. betaDeepLinking 开关门禁、无码跳转 Hash 透传、临时倍速与评论区死代码清理', async () => {
+    it('5. 历史 betaDeepLinking=false 全链路自愈、无码跳转 Hash 透传、临时倍速与评论区死代码清理', async () => {
         await withMockEnv({ href: USER_MISM_388_URL }, async () => {
+            assert.equal(hasDeepLinkEnabled({ settings: { betaDeepLinking: false } }), true);
+
+            // PlayerState & SettingsManager 自动将历史 betaDeepLinking=false 自愈为 true
+            localStorage.setItem('mp_betaDeepLinking', 'false');
+            const ps = new PlayerState();
+            ps.loadSettings();
+            assert.equal(ps.settings.betaDeepLinking, true);
+            assert.equal(localStorage.getItem('mp_betaDeepLinking'), 'true');
+
+            localStorage.setItem('mp_betaDeepLinking', 'false');
+            const sm = new SettingsManager({ options: { playerState: null } }, {}, null, null);
+            assert.equal(sm.settings.betaDeepLinking, true);
+            assert.equal(localStorage.getItem('mp_betaDeepLinking'), 'true');
+
+            // SyncManager 合并与本地应用也会自愈历史 betaDeepLinking=false
+            const merged = SyncManager.mergeData(
+                { settings: { betaDeepLinking: false }, settingTimestamps: { betaDeepLinking: 9999 }, lastModified: 9999, tombstones: { markers: {}, customSeekSteps: {}, videos: {} } },
+                { settings: { betaDeepLinking: false }, settingTimestamps: { betaDeepLinking: 9999 }, lastModified: 9999, tombstones: { markers: {}, customSeekSteps: {}, videos: {} } },
+                'c1'
+            );
+            assert.equal(merged.settings.betaDeepLinking, true);
+            localStorage.setItem('mp_betaDeepLinking', 'false');
+            SyncManager.applyDataToLocal({ settings: { betaDeepLinking: false } }, ps);
+            assert.equal(ps.settings.betaDeepLinking, true);
+            assert.equal(localStorage.getItem('mp_betaDeepLinking'), 'true');
+
+            // LoopManager 即使遇到传入 false 也照常还原分享试看
             const video = createMockVideo({ duration: 4500 });
             const { lm } = createLoopHarness(video, { settings: { betaDeepLinking: false } });
-            assert.equal(lm.hasActiveSharedPreview(), false);
-            assert.equal(lm._hasUrlDeepLink, false);
+            assert.equal(lm.hasActiveSharedPreview(), true);
+            assert.equal(lm._hasUrlDeepLink, true);
         });
 
         // UncensoredSwitcher 跳转保留 hash
@@ -766,6 +905,193 @@ describe('Shared Capsules Zero-Pollution Ephemeral Preview', () => {
             const second = createLoopHarness(video);
             assert.equal(second.lm.hasActiveSharedPreview(), true);
             assert.equal(second.lm.getInitialDeepLinkTargetTime(), null);
+        });
+    });
+
+    it('8. FloatingButton 自动进影院状态机：缺失导入回归、广告 iframe 不烧锁、空 src 等待水合、后台恢复与重入', async () => {
+        // 8a. 验证 FloatingButton.js 显式导入了 Toast 与 __
+        const fbSrc = fs.readFileSync(path.join(process.cwd(), 'src/player/ui/FloatingButton.js'), 'utf8');
+        assert.ok(fbSrc.includes('Toast'), 'FloatingButton.js 必须导入 Toast');
+        assert.ok(fbSrc.includes("from '../../constants/i18n.js'"), 'FloatingButton.js 必须导入 __');
+
+        // 8b. 广告 iframe 先挂载、随后替换为未水合 <video>、再注入 src：应完整等待并成功自动拉起
+        await withMockEnv({ href: USER_MISM_388_URL, hasRootHost: false }, async ({ body }) => {
+            const adIframe = createMockElement('iframe');
+            adIframe.setAttribute('src', 'https://ads.example.com/embed/video-banner');
+            body.appendChild(adIframe);
+
+            let initCalls = 0;
+            class MockPlayer {
+                constructor(opts) {
+                    this.opts = opts;
+                    this.initialized = false;
+                }
+                init() {
+                    initCalls += 1;
+                    this.initialized = true;
+                    body.classList.add('tm-player-active');
+                    const root = createMockElement('miss-player-root');
+                    body.appendChild(root);
+                }
+            }
+
+            const fb = new FloatingButton({
+                autoTriggerTheater: true,
+                playerClass: MockPlayer,
+                autoTriggerHydrationGraceMs: 400,
+                autoTriggerCompleteGraceMs: 400,
+                autoTriggerIframeGraceMs: 600,
+                autoTriggerMaxWaitMs: 3000
+            });
+            try {
+                fb.init();
+
+                // 150ms 后广告 iframe 被清除，空 <video> 挂载
+                await new Promise((r) => setTimeout(r, 150));
+                assert.equal(initCalls, 0, '广告 iframe 在宽限期内不应烧锁自动拉起');
+                adIframe.remove();
+                const video = createMockVideo({ readyState: 0, duration: 4000 });
+                body.appendChild(video);
+                fb.handleDomMutations();
+
+                // 再过 120ms 仍在等待流 src，此时尚未启动
+                await new Promise((r) => setTimeout(r, 120));
+                assert.equal(initCalls, 0, '空 src 视频在水合宽限期内应先等待');
+
+                // 注入流 src，紧接着应自动进入影院
+                video.src = 'https://cdn.example.com/mism-388/playlist.m3u8';
+                video.readyState = 1;
+                await new Promise((r) => setTimeout(r, 260));
+                assert.equal(initCalls, 1, '视频流就绪后应立即自动拉起影院模式');
+                assert.equal(fb._autoTriggered, true);
+
+                // 模拟用户手动退出影院：不应自动弹回
+                body.classList.remove('tm-player-active');
+                body.querySelector('miss-player-root')?.remove();
+                fb.button.style.display = 'flex';
+                fb.handleDomMutations();
+                await new Promise((r) => setTimeout(r, 320));
+                assert.equal(initCalls, 1, '用户退出影院后不应反复自动弹回');
+
+                // 模拟同页粘贴新分享链接：requestAutoTriggerTheater({ resetGuard: true }) 应再次自动拉起
+                fb.requestAutoTriggerTheater({ resetGuard: true });
+                await new Promise((r) => setTimeout(r, 220));
+                assert.equal(initCalls, 2, '同页收到新分享链接应重置守卫并自动拉起影院');
+            } finally {
+                fb.remove();
+            }
+        });
+
+        // 8c. 后台标签页打开时延后至切回 visible 再触发，且无视频手动点击弹出 Toast 不抛 ReferenceError
+        await withMockEnv({ href: USER_MISM_388_URL, hasRootHost: false, visibilityState: 'hidden' }, async ({ body, doc }) => {
+            const video = createMockVideo({ readyState: 2, duration: 4000 });
+            video.src = 'https://cdn.example.com/ready.m3u8';
+            body.appendChild(video);
+
+            let initCalls = 0;
+            class MockPlayer {
+                constructor() { this.initialized = false; }
+                init() { this.initialized = true; initCalls += 1; }
+            }
+
+            const fb = new FloatingButton({
+                autoTriggerTheater: true,
+                playerClass: MockPlayer
+            });
+            try {
+                fb.init();
+                await new Promise((r) => setTimeout(r, 220));
+                assert.equal(initCalls, 0, '后台标签页不可见时暂不触发自动拉起');
+
+                doc.visibilityState = 'visible';
+                doc.dispatchEvent({ type: 'visibilitychange' });
+                await new Promise((r) => setTimeout(r, 220));
+                assert.equal(initCalls, 1, '切回前台可见后应自动恢复拉起');
+
+                // 验证无视频时手动点击调用 Toast(__('loadingVideo')) 不会抛出 ReferenceError
+                video.remove();
+                assert.doesNotThrow(() => fb.handleButtonClick());
+            } finally {
+                fb.remove();
+            }
+        });
+    });
+
+    it('9. document-start 空 head 容错、sessionStorage 单次接力防失联与 Base64/Query 兼容', async () => {
+        // 9a. AdBlocker 在 document.head === null 时不抛错，DOMContentLoaded 后补挂样式
+        await withMockEnv({ href: USER_MISM_388_URL, hasHead: false, hasDocumentElement: false, readyState: 'loading' }, async ({ doc, body }) => {
+            const ab = new AdBlocker();
+            assert.doesNotThrow(() => ab.init(), 'document.head 与 documentElement 为 null 时 AdBlocker 不得崩溃');
+            const lateHead = createMockElement('head');
+            doc.head = lateHead;
+            doc.documentElement = createMockElement('html');
+            doc.documentElement.appendChild(lateHead);
+            doc.documentElement.appendChild(body);
+            doc.dispatchEvent({ type: 'DOMContentLoaded' });
+            assert.ok(doc.getElementById('adblock-styles'), 'DOMContentLoaded 后应补挂 adblock 样式');
+        });
+
+        // 9b. 无 '=' padding 的 Base64 与 ?mp_capsules= 查询参数兼容
+        const rawJson = JSON.stringify({ c: 'MISM-388', s: 1.5, t: [{ t: 'highlight', a: 600, m: 'no-pad' }] });
+        const unpaddedB64 = btoa(unescape(encodeURIComponent(rawJson))).replace(/=+$/, '');
+        const parsedQuery = parseSharedCapsulesFromHash(`?foo=bar&mp_capsules=${unpaddedB64}`);
+        assert.ok(parsedQuery);
+        assert.equal(parsedQuery.capsules[0].startTime, 600);
+        assert.equal(parsedQuery.capsules[0].comment, 'no-pad');
+
+        // 9c. sessionStorage 60s 单次接力：整页刷新丢 hash 恢复、跨番号不串台、消费后销毁且零 localStorage 写入
+        await withMockEnv({ href: USER_MISM_388_URL }, async ({ win }) => {
+            const firstCapture = capturePendingSharedCapsules(win.location);
+            assert.ok(firstCapture);
+            assert.equal(localStorage.getItem('mp_tabs_MISM-388'), null);
+            assert.ok(sessionStorage.getItem('__mp_shared_preview_handoff_v1'));
+
+            // 模拟 Cloudflare/登录重载后 URL hash 被剥离，内存会话被清空
+            win.__mp_shared_preview_session = null;
+            const reloadedSameLoc = { href: 'https://missav.ai/cn/mism-388-uncensored-leak', pathname: '/cn/mism-388-uncensored-leak', search: '', hash: '' };
+            const restored = capturePendingSharedCapsules(reloadedSameLoc);
+            assert.ok(restored, '同番号页丢失 hash 重载后应在 60s 内通过 sessionStorage 接力恢复');
+            assert.equal(restored.videoCode, 'MISM-388');
+
+            // 切换到不同番号影片时不串台恢复
+            win.__mp_shared_preview_session = null;
+            const otherCodeLoc = { href: 'https://missav.ai/cn/ssis-001', pathname: '/cn/ssis-001', search: '', hash: '' };
+            assert.equal(capturePendingSharedCapsules(otherCodeLoc), null, '不同番号页面不得恢复旧影片试看接力');
+
+            // 消费后再次刷新不再弹出
+            consumeSharedCapsulesHandoff();
+            assert.equal(capturePendingSharedCapsules(reloadedSameLoc), null, '消费接力记录后刷新不再重复触发');
+            dismissSharedCapsulesSession();
+            assert.equal(sessionStorage.getItem('__mp_shared_preview_handoff_v1'), null);
+        });
+    });
+
+    it('10. 影院已开启时同页收到 mp_shared_capsules_arrived 事件应热装载新片段并跳转起播位与倍速', async () => {
+        await withMockEnv({ href: 'https://missav.ai/cn/mism-388-uncensored-leak' }, async ({ win, toasts }) => {
+            localStorage.setItem('mp_tabs_MISM-388', JSON.stringify([
+                { id: 'mine_1', type: 'highlight', startTime: 120, comment: 'own' }
+            ]));
+            const video = createMockVideo({ readyState: 2, duration: 5000, currentTime: 80, playbackRate: 1.0 });
+            const { lm, sharedPreviewBar, playbackController } = createLoopHarness(video);
+
+            assert.equal(lm.hasActiveSharedPreview(), false);
+            assert.equal(lm.viewScope, 'personal');
+
+            // 模拟用户在影院激活状态粘贴了分享链接
+            win.location.href = USER_MISM_388_URL;
+            const incoming = capturePendingSharedCapsules(win.location);
+            assert.ok(incoming);
+            win.dispatchEvent(new CustomEvent('mp_shared_capsules_arrived', { detail: incoming }));
+
+            assert.equal(lm.hasActiveSharedPreview(), true);
+            assert.equal(lm.viewScope, 'shared');
+            assert.ok(Math.abs(video.currentTime - 2981.665137443) < 0.001, '热装载后应跳转至首个分享片段起点');
+            assert.equal(video.playbackRate, 1.5, '热装载后应应用分享链接推荐倍速');
+            assert.equal(playbackController.getLastSyncedRate(), 1.5);
+            assert.equal(sharedPreviewBar.classList.contains('is-hidden'), false);
+            assert.equal(win.location.hash, '', '热装载完成后应清理 URL hash');
+            assert.ok(toasts.length >= 1, '热装载后应弹出试看提示');
+            lm.cleanup();
         });
     });
 });

@@ -1,7 +1,8 @@
-import { findVideoElement, createElementWithStyle, getSafeAreaInsets, isPortrait } from '../../utils/index.js';
+import { findVideoElement, createElementWithStyle, getSafeAreaInsets, isPortrait, Toast } from '../../utils/index.js';
 import { enforceInlinePlayback } from '../../utils/iosInline.js';
 import { CustomVideoPlayer } from '../index.js';
 import { FLOATING_PLAY } from '../../constants/icons.js';
+import { __ } from '../../constants/i18n.js';
 import { telemetry } from '../../telemetry';
 
 /**
@@ -13,8 +14,19 @@ export class FloatingButton {
         this.videoPlayer = null;
         this.resizeTimeout = null;
         this.playerState = options.playerState || null;
+        this._playerClass = options.playerClass || null;
         this.autoTriggerTheater = Boolean(options.autoTriggerTheater);
         this._autoTriggered = false;
+        this._isLaunching = false;
+        this._autoTriggerTimer = null;
+        this._manualRetryTimer = null;
+        this._autoTriggerStartAt = 0;
+        this._autoTriggerDeadline = 0;
+        this._autoTriggerVisibilityHandler = null;
+        this._autoTriggerHydrationGraceMs = Number.isFinite(options.autoTriggerHydrationGraceMs) ? options.autoTriggerHydrationGraceMs : 2500;
+        this._autoTriggerCompleteGraceMs = Number.isFinite(options.autoTriggerCompleteGraceMs) ? options.autoTriggerCompleteGraceMs : 1200;
+        this._autoTriggerIframeGraceMs = Number.isFinite(options.autoTriggerIframeGraceMs) ? options.autoTriggerIframeGraceMs : 2000;
+        this._autoTriggerMaxWaitMs = Number.isFinite(options.autoTriggerMaxWaitMs) ? options.autoTriggerMaxWaitMs : 15000;
         this.videoCheckInterval = null;
         this.mutationObserver = null;
         this._listenersAttached = false;
@@ -48,6 +60,10 @@ export class FloatingButton {
             
             // 监听DOM变化，处理视频元素的动态添加
             this.setupMutationObserver();
+        }
+
+        if (this.autoTriggerTheater && !this._autoTriggered) {
+            this.requestAutoTriggerTheater();
         }
     }
     
@@ -113,10 +129,133 @@ export class FloatingButton {
      */
     isPlayerActive() {
         return Boolean(
+            this._isLaunching ||
             (document.body && document.body.classList.contains('tm-player-active')) ||
             (document.documentElement && document.documentElement.classList.contains('tm-player-active')) ||
             document.querySelector('miss-player-root')
         );
+    }
+
+    _clearAutoTriggerSchedule() {
+        if (this._autoTriggerTimer) {
+            clearTimeout(this._autoTriggerTimer);
+            this._autoTriggerTimer = null;
+        }
+        if (this._autoTriggerVisibilityHandler && typeof document !== 'undefined') {
+            document.removeEventListener('visibilitychange', this._autoTriggerVisibilityHandler);
+            this._autoTriggerVisibilityHandler = null;
+        }
+    }
+
+    _isVideoMediaReady(video) {
+        if (!video) return false;
+        if (video.currentSrc || video.src || video.readyState >= 1 || video.hls) {
+            return true;
+        }
+        return Boolean(typeof video.querySelector === 'function' && video.querySelector('source[src], source'));
+    }
+
+    /**
+     * 请求自动拉起影院模式（支持同页 hashchange 重入与媒体就绪前退避等待）
+     * @param {{ resetGuard?: boolean }} [options]
+     */
+    requestAutoTriggerTheater({ resetGuard = false } = {}) {
+        this.autoTriggerTheater = true;
+        if (resetGuard) {
+            this._autoTriggered = false;
+        }
+        if (this._autoTriggered || this.isPlayerActive()) {
+            return;
+        }
+        this._autoTriggerStartAt = Date.now();
+        this._autoTriggerDeadline = this._autoTriggerStartAt + this._autoTriggerMaxWaitMs;
+        this._scheduleAutoTriggerCheck(120);
+    }
+
+    _scheduleAutoTriggerCheck(delayMs = 150) {
+        if (!this.autoTriggerTheater || this._autoTriggered || this.isPlayerActive()) {
+            return;
+        }
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+            if (this._autoTriggerTimer) {
+                clearTimeout(this._autoTriggerTimer);
+                this._autoTriggerTimer = null;
+            }
+            if (!this._autoTriggerVisibilityHandler) {
+                this._autoTriggerVisibilityHandler = () => {
+                    if (document.visibilityState === 'visible') {
+                        document.removeEventListener('visibilitychange', this._autoTriggerVisibilityHandler);
+                        this._autoTriggerVisibilityHandler = null;
+                        if (this.autoTriggerTheater && !this._autoTriggered && !this.isPlayerActive()) {
+                            this._autoTriggerStartAt = Date.now();
+                            this._autoTriggerDeadline = this._autoTriggerStartAt + this._autoTriggerMaxWaitMs;
+                            this._scheduleAutoTriggerCheck(120);
+                        }
+                    }
+                };
+                document.addEventListener('visibilitychange', this._autoTriggerVisibilityHandler);
+            }
+            return;
+        }
+        if (this._autoTriggerTimer) {
+            clearTimeout(this._autoTriggerTimer);
+        }
+        this._autoTriggerTimer = setTimeout(() => this._attemptAutoTriggerTheater(), delayMs);
+    }
+
+    _attemptAutoTriggerTheater() {
+        this._autoTriggerTimer = null;
+        if (!this.autoTriggerTheater || this._autoTriggered || this.isPlayerActive()) {
+            return;
+        }
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+            this._scheduleAutoTriggerCheck(120);
+            return;
+        }
+
+        const now = Date.now();
+        if (!this._autoTriggerStartAt) {
+            this._autoTriggerStartAt = now;
+        }
+        if (!this._autoTriggerDeadline) {
+            this._autoTriggerDeadline = this._autoTriggerStartAt + this._autoTriggerMaxWaitMs;
+        }
+        const elapsed = now - this._autoTriggerStartAt;
+
+        // 优先探测真实 <video>，避免在异步流/DOM 水合完成前被广告 iframe 误触或提前烧锁
+        const video = findVideoElement(false);
+        if (video) {
+            if (!this.button) {
+                this.createButton();
+                this.setupOrientationListeners();
+            }
+            if (!this._isVideoMediaReady(video)) {
+                const graceMs = (typeof document !== 'undefined' && document.readyState === 'complete')
+                    ? Math.min(this._autoTriggerHydrationGraceMs, this._autoTriggerCompleteGraceMs)
+                    : this._autoTriggerHydrationGraceMs;
+                if (elapsed < graceMs) {
+                    this._scheduleAutoTriggerCheck(160);
+                    return;
+                }
+            }
+            this.handleButtonClick({ isAutoTrigger: true, preResolvedVideo: video });
+            return;
+        }
+
+        const nodeWithIframe = findVideoElement(true);
+        if (nodeWithIframe && nodeWithIframe.tagName === 'IFRAME' && elapsed >= this._autoTriggerIframeGraceMs) {
+            if (!this.button) {
+                this.createButton();
+                this.setupOrientationListeners();
+            }
+            this._autoTriggered = true;
+            this.handleButtonClick({ isAutoTrigger: true });
+            return;
+        }
+
+        if (now < this._autoTriggerDeadline) {
+            this._scheduleAutoTriggerCheck(250);
+        }
     }
 
     /**
@@ -299,6 +438,9 @@ export class FloatingButton {
                     console.log('[FloatingButton] DOM变化检测到视频元素已添加，已显示浮动按钮');
                 }
                 this.updateButtonPosition();
+                if (this.autoTriggerTheater && !this._autoTriggered && !this._autoTriggerTimer && !this.isPlayerActive()) {
+                    this._scheduleAutoTriggerCheck(120);
+                }
             }
         }, 250);
     }
@@ -335,6 +477,9 @@ export class FloatingButton {
                     }
                     this.ensureTopLayerMount();
                     this.updateButtonPosition();
+                    if (this.autoTriggerTheater && !this._autoTriggered && !this._autoTriggerTimer && !this.isPlayerActive()) {
+                        this._scheduleAutoTriggerCheck(120);
+                    }
                 }
             } else if (this.button && this.button.style.display !== 'none') {
                 this.button.style.display = 'none';
@@ -422,14 +567,9 @@ export class FloatingButton {
         this.ensureTopLayerMount();
         this.updateButtonPosition();
 
-        // 若命中跨站接力租约或网关影院承接页，自动拉起 Miss Player 影院模式（仅触发一次）
-        if (this.autoTriggerTheater && !this._autoTriggered) {
-            this._autoTriggered = true;
-            setTimeout(() => {
-                if (!this.isPlayerActive() && this.button) {
-                    this.handleButtonClick();
-                }
-            }, 120);
+        // 若命中跨站接力租约或网关影院承接页，自动拉起 Miss Player 影院模式（待视频就绪并初始化成功后再置 _autoTriggered）
+        if (this.autoTriggerTheater && !this._autoTriggered && !this._autoTriggerTimer) {
+            this._scheduleAutoTriggerCheck(120);
         }
 
         return this.button;
@@ -467,15 +607,26 @@ export class FloatingButton {
 
     /**
      * 处理按钮点击
+     * @param {{ isAutoTrigger?: boolean, preResolvedVideo?: HTMLVideoElement | null }} [options]
      */
-    handleButtonClick() {
+    handleButtonClick(options = {}) {
+        const { isAutoTrigger = false, preResolvedVideo = null } = options || {};
+        if (this._isLaunching) return;
+
+        this._clearAutoTriggerSchedule();
+        if (!isAutoTrigger) {
+            this._autoTriggered = true;
+        }
+
         // 遥测上报：浮窗按钮被点击，记录触发站点和视频信息
         telemetry.trackPluginTrigger();
 
-        const targetNode = findVideoElement(true);
+        const resolvedVideo = (preResolvedVideo && preResolvedVideo.isConnected) ? preResolvedVideo : null;
+        const targetNode = resolvedVideo || findVideoElement(true);
 
         // 如果命中的是播放器 iframe，直接通知内部或最大化
-        if (targetNode && targetNode.tagName === 'IFRAME') {
+        if (!resolvedVideo && targetNode && targetNode.tagName === 'IFRAME') {
+            this._autoTriggered = true;
             console.log('[FloatingButton] 命中播放器 iframe，发送跨帧全屏广播');
             try {
                 targetNode.contentWindow.postMessage({ type: 'MP_TRIGGER_PLAYER' }, '*');
@@ -500,19 +651,29 @@ export class FloatingButton {
         }
 
         // 在用户直接点击手势的调用栈顶端尝试预热激活视频元素 (必须先设置 playsinline 属性，防止 Safari 自动跳入系统全屏播放器)
-        const preTargetVideo = (targetNode && targetNode.tagName === 'VIDEO') ? targetNode : findVideoElement(false);
+        const preTargetVideo = resolvedVideo || ((targetNode && targetNode.tagName === 'VIDEO') ? targetNode : findVideoElement(false));
         
         // 若当前页面尚未完成视频渲染挂载，启动极速探针重试，避免静默失败
         if (!preTargetVideo) {
+            if (isAutoTrigger) {
+                if (this.autoTriggerTheater && !this._autoTriggered && Date.now() < this._autoTriggerDeadline) {
+                    this._scheduleAutoTriggerCheck(300);
+                }
+                return;
+            }
             console.warn('[FloatingButton] 初始未找到视频元素，等待异步渲染...');
             Toast(__('loadingVideo') || '正在定位视频源...', 1500, 'info');
-            setTimeout(() => {
+            if (this._manualRetryTimer) {
+                clearTimeout(this._manualRetryTimer);
+            }
+            this._manualRetryTimer = setTimeout(() => {
+                this._manualRetryTimer = null;
                 const retryVideo = findVideoElement(false);
                 if (retryVideo) {
                     this.handleButtonClick();
                 } else {
                     Toast(__('videoNotFound') || '未检测到视频，请确认视频已在页面上加载', 3000, 'warning');
-                    this.button.style.display = 'flex';
+                    if (this.button) this.button.style.display = 'flex';
                 }
             }, 600);
             return;
@@ -527,27 +688,63 @@ export class FloatingButton {
             }
         }
 
+        this._isLaunching = true;
         // 立即隐藏按钮，给用户极速的交互反馈
-        this.button.style.display = 'none';
-        
-        // 将耗时的 DOM 创建与播放器组装拆解至 requestAnimationFrame，使点击响应时间降至 < 3ms (大幅降低 INP 延迟)
-        requestAnimationFrame(() => {
-            // 每次点击都创建新的视频播放器实例，并透传预热获取到的目标视频节点
-            this.videoPlayer = new CustomVideoPlayer({
-                playerState: this.playerState,
-                callingButton: this.button,  // 确保传递按钮引用
-                targetVideo: preTargetVideo
-            });
-            
-            // 初始化播放器
-            this.videoPlayer.init();
-        });
+        if (this.button) {
+            this.button.style.display = 'none';
+        }
+
+        const launchPlayer = () => {
+            try {
+                const liveVideo = (preTargetVideo && preTargetVideo.isConnected) ? preTargetVideo : findVideoElement(false);
+                if (!liveVideo) {
+                    if (this.button) {
+                        this.button.style.display = 'flex';
+                    }
+                    if (isAutoTrigger && this.autoTriggerTheater && !this._autoTriggered && Date.now() < this._autoTriggerDeadline) {
+                        this._scheduleAutoTriggerCheck(300);
+                    }
+                    return;
+                }
+
+                const PlayerCtor = this._playerClass || CustomVideoPlayer;
+                // 每次点击都创建新的视频播放器实例，并透传预热获取到的目标视频节点
+                this.videoPlayer = new PlayerCtor({
+                    playerState: this.playerState,
+                    callingButton: this.button,  // 确保传递按钮引用
+                    targetVideo: liveVideo
+                });
+
+                // 初始化播放器
+                this.videoPlayer.init();
+
+                if (this.videoPlayer.initialized) {
+                    this._autoTriggered = true;
+                } else if (isAutoTrigger && this.autoTriggerTheater && !this._autoTriggered && Date.now() < this._autoTriggerDeadline) {
+                    this._scheduleAutoTriggerCheck(400);
+                }
+            } finally {
+                this._isLaunching = false;
+            }
+        };
+
+        if (isAutoTrigger) {
+            launchPlayer();
+        } else {
+            // 将耗时的 DOM 创建与播放器组装拆解至 requestAnimationFrame，使点击响应时间降至 < 3ms (大幅降低 INP 延迟)
+            requestAnimationFrame(launchPlayer);
+        }
     }
 
     /**
      * 移除浮动按钮
      */
     remove() {
+        this._clearAutoTriggerSchedule();
+        if (this._manualRetryTimer) {
+            clearTimeout(this._manualRetryTimer);
+            this._manualRetryTimer = null;
+        }
         if (this.button && this.button.parentNode) {
             this.button.parentNode.removeChild(this.button);
         }

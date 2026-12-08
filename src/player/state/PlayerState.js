@@ -164,7 +164,10 @@ export class PlayerState {
             const rawColorMode = getValue('betaColorPlayMode', 'preview');
             this.settings.betaColorPlayMode = (rawColorMode === 'review') ? 'review' : 'preview';
             this.settings.betaCapsuleUndo = getBool('betaCapsuleUndo', true);
-            this.settings.betaDeepLinking = getBool('betaDeepLinking', true);
+            if (getValue('betaDeepLinking', true) !== true) {
+                setValue('betaDeepLinking', true);
+            }
+            this.settings.betaDeepLinking = true;
             this.settings.betaDbEndpoint = getValue('betaDbEndpoint', '') || '';
             this.settings.betaDbApiKey = getValue('betaDbApiKey', '') || '';
             this.settings.betaSingleHandMode = getBool('betaSingleHandMode', false);
@@ -273,7 +276,7 @@ export class PlayerState {
             setValue('climaxDurationSeconds', this.settings.climaxDurationSeconds || 60);
             setValue('betaColorPlayMode', this.settings.betaColorPlayMode || 'preview');
             setValue('betaCapsuleUndo', Boolean(this.settings.betaCapsuleUndo));
-            setValue('betaDeepLinking', Boolean(this.settings.betaDeepLinking));
+            setValue('betaDeepLinking', true);
             setValue('betaDbEndpoint', this.settings.betaDbEndpoint || '');
             setValue('betaDbApiKey', this.settings.betaDbApiKey || '');
             setValue('betaSingleHandMode', Boolean(this.settings.betaSingleHandMode));

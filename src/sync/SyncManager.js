@@ -102,7 +102,7 @@ const SETTING_TIMESTAMPS_KEY = 'mp_setting_timestamps';
 
 const CURRENT_SCHEMA_VERSION = 2;
 const MAX_TOMBSTONE_AGE = 30 * 24 * 60 * 60 * 1000; // 30 天墓碑保留窗口 (GC 机制)
-const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version) ? GM_info.script.version : '5.7.126-beta.007';
+const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version) ? GM_info.script.version : '5.7.126-beta.008';
 
 /**
  * 获取或创建当前终端唯一 Client ID
@@ -392,7 +392,7 @@ export class SyncManager {
             climaxDurationSeconds: parseInt(getValue('climaxDurationSeconds', 60), 10) || 60,
             betaColorPlayMode: getValue('betaColorPlayMode', 'preview'),
             betaCapsuleUndo: getValue('betaCapsuleUndo', true),
-            betaDeepLinking: getValue('betaDeepLinking', true),
+            betaDeepLinking: true,
             betaDbEndpoint: getValue('betaDbEndpoint', '') || '',
             betaDbApiKey: getValue('betaDbApiKey', '') || '',
             betaSingleHandMode: getValue('betaSingleHandMode', false),
@@ -729,7 +729,8 @@ export class SyncManager {
                 key === 'showSeekControlRow' ||
                 key === 'showLoopControlRow' ||
                 key === 'showPlaybackControlRow' ||
-                key === 'showCommentsSection'
+                key === 'showCommentsSection' ||
+                key === 'betaDeepLinking'
             ) {
                 mergedSettings[key] = true;
                 mergedSettingTimestamps[key] = Math.max(localTimestamps[key] || 0, remoteTimestamps[key] || 0, now);
@@ -1096,7 +1097,8 @@ export class SyncManager {
                     k === 'showSeekControlRow' ||
                     k === 'showLoopControlRow' ||
                     k === 'showPlaybackControlRow' ||
-                    k === 'showCommentsSection'
+                    k === 'showCommentsSection' ||
+                    k === 'betaDeepLinking'
                 ) {
                     setValue(k, true);
                     continue;

@@ -298,7 +298,10 @@ export class SettingsManager {
             const rawColorMode = getValue('betaColorPlayMode', 'preview');
             this.settings.betaColorPlayMode = (rawColorMode === 'review') ? 'review' : 'preview';
             this.settings.betaCapsuleUndo = getBool('betaCapsuleUndo', true);
-            this.settings.betaDeepLinking = getBool('betaDeepLinking', true);
+            if (getValue('betaDeepLinking', true) !== true) {
+                setValue('betaDeepLinking', true);
+            }
+            this.settings.betaDeepLinking = true;
             this.settings.betaDbEndpoint = getValue('betaDbEndpoint', '') || '';
             this.settings.betaDbApiKey = getValue('betaDbApiKey', '') || '';
             this.settings.viewportDebugEnabled = getBool('viewportDebugEnabled', false);
@@ -345,7 +348,7 @@ export class SettingsManager {
             setValue('betaFirstCapsulePlay', Boolean(this.settings.betaFirstCapsulePlay));
             setValue('betaColorPlayMode', this.settings.betaColorPlayMode || 'preview');
             setValue('betaCapsuleUndo', Boolean(this.settings.betaCapsuleUndo));
-            setValue('betaDeepLinking', Boolean(this.settings.betaDeepLinking));
+            setValue('betaDeepLinking', true);
             setValue('betaDbEndpoint', this.settings.betaDbEndpoint || '');
             setValue('betaDbApiKey', this.settings.betaDbApiKey || '');
             setValue('viewportDebugEnabled', Boolean(this.settings.viewportDebugEnabled));

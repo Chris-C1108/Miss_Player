@@ -6,7 +6,7 @@
 // @name:ja            Miss Player | シアターモード (片手プレーヤー)
 // @name:vi            Miss Player | Chế Độ Rạp Hát (Trình Phát Một Tay)
 // @namespace          loadingi.local
-// @version            5.7.126-beta.007
+// @version            5.7.126-beta.008
 // @author             Chris_C
 // @description        MissAV去广告|单手模式|MissAV自动展开详情|MissAV自动高画质|MissAV重定向支持|MissAV自动登录|定制播放器|多语言支持 支持 jable po*nhub 等通用
 // @description:en     MissAV ad-free|one-handed mode|MissAV auto-expand details|MissAV auto high quality|MissAV redirect support|MissAV auto login|custom player|multilingual support for jable po*nhub etc.
@@ -593,7 +593,7 @@
 		const computed = 1400 + stripEmojis$1(msg).length * 110;
 		return Math.max(1800, Math.min(4200, Math.round(computed)));
 	}
-	function Toast$1(msg, duration = 0, bgColor = "", textColor = "", position = "top") {
+	function Toast(msg, duration = 0, bgColor = "", textColor = "", position = "top") {
 		if (typeof document === "undefined") return;
 		const cleanMsg = stripEmojis$1(msg);
 		if (!cleanMsg) return;
@@ -663,7 +663,7 @@
 			}, 300);
 		}, duration);
 	}
-	Toast$1.show = (msg, duration = 3e3, type = "") => Toast$1(msg, duration, type);
+	Toast.show = (msg, duration = 3e3, type = "") => Toast(msg, duration, type);
 	var domains_exports = __exportAll({
 		SITE_DOMAINS: () => SITE_DOMAINS,
 		checkSiteReachability: () => checkSiteReachability,
@@ -2003,7 +2003,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.126-beta.007";
+		return "5.7.126-beta.008";
 	}
 	var EventCollector = class {
 		constructor() {
@@ -6220,7 +6220,7 @@
 			peachAdvisorDismiss: "Để sau"
 		}
 	});
-	function __$1(id, lang = "") {
+	function __(id, lang = "") {
 		return I18n.translate(id, lang);
 	}
 	function _f(id, vars = {}, lang = "") {
@@ -6330,7 +6330,7 @@
 				const now = Date.now();
 				this.recordUnmutedTime();
 				this._localLastAudibleTime = now;
-				Toast$1(_f("volumeUnmuted", { vol: Math.round((this.targetVideo.volume || 1) * 100) }), "info");
+				Toast(_f("volumeUnmuted", { vol: Math.round((this.targetVideo.volume || 1) * 100) }), "info");
 			} else {
 				if (this.supportsVolumeControl) {
 					this.lastVolume = this.targetVideo.volume;
@@ -6340,7 +6340,7 @@
 				setValue("lastExplicitMuteTime", Date.now());
 				setValue("lastUnmutedTime", 0);
 				this._localLastAudibleTime = 0;
-				Toast$1(__$1("volumeMuted"), "info");
+				Toast(__("volumeMuted"), "info");
 			}
 			this.updateVolumeUI();
 		}
@@ -6382,7 +6382,7 @@
 			volumeButton.type = "button";
 			volumeButton.className = "tm-volume-button";
 			volumeButton.innerHTML = this.getVolumeIcon(this.targetVideo ? this.targetVideo.volume : 1);
-			volumeButton.title = __$1("mute") || "静音";
+			volumeButton.title = __("mute") || "静音";
 			volumeButton.addEventListener("click", (e) => {
 				e.stopPropagation();
 				this.toggleMute();
@@ -6408,7 +6408,7 @@
 			const isMuted = Boolean(this.targetVideo.muted || volume === 0);
 			if (volumeButton) {
 				volumeButton.classList.toggle("is-muted", isMuted);
-				volumeButton.title = isMuted ? __$1("unmute") || "取消静音" : __$1("mute") || "静音";
+				volumeButton.title = isMuted ? __("unmute") || "取消静音" : __("mute") || "静音";
 				const newIconHtml = this.getVolumeIcon(volume);
 				const currentSvg = volumeButton.querySelector("svg");
 				if (currentSvg) {
@@ -7081,14 +7081,14 @@
 		peachBtn.className = "tm-peach-ingest-button tm-control-button-base";
 		peachBtn.innerHTML = `
         ${ICON_PEACH}
-        <span class="tm-peach-badge is-hidden" title="${__$1("uiPeachInLibraryBadge")}">
+        <span class="tm-peach-badge is-hidden" title="${__("uiPeachInLibraryBadge")}">
             <svg width="8" height="8" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="2 6 5 9 10 3"></polyline>
             </svg>
         </span>
     `;
-		peachBtn.title = __$1("uiPeachAddTitle");
-		peachBtn.setAttribute("aria-label", __$1("uiPeachAddAria"));
+		peachBtn.title = __("uiPeachAddTitle");
+		peachBtn.setAttribute("aria-label", __("uiPeachAddAria"));
 		return peachBtn;
 	}
 	function createSettingsButtonElement() {
@@ -7107,12 +7107,12 @@
 		sidebarPosBtn.className = "tm-sidebar-pos-button tm-control-button-base";
 		sidebarPosBtn.style.display = "none";
 		sidebarPosBtn.innerHTML = sidebarPosition === "right" ? LAYOUT_LEFT : LAYOUT_RIGHT;
-		sidebarPosBtn.title = sidebarPosition === "right" ? __$1("uiSidebarLeft") : __$1("uiSidebarRight");
+		sidebarPosBtn.title = sidebarPosition === "right" ? __("uiSidebarLeft") : __("uiSidebarRight");
 		const sidebarToggleBtn = document.createElement("button");
 		sidebarToggleBtn.className = "tm-sidebar-toggle-button tm-control-button-base";
 		sidebarToggleBtn.style.display = "flex";
 		sidebarToggleBtn.innerHTML = isSidebarHidden ? COMMENTS_SHOW : COMMENTS_HIDE;
-		sidebarToggleBtn.title = isSidebarHidden ? __$1("uiSidebarShow") : __$1("uiSidebarHide");
+		sidebarToggleBtn.title = isSidebarHidden ? __("uiSidebarShow") : __("uiSidebarHide");
 		return {
 			sidebarPosBtn,
 			sidebarToggleBtn
@@ -7127,7 +7127,7 @@
 		const panel = document.createElement("div");
 		panel.className = "mp-s2-panel";
 		panel.setAttribute("role", "dialog");
-		panel.setAttribute("aria-label", __$1("uiSettingsAria"));
+		panel.setAttribute("aria-label", __("uiSettingsAria"));
 		return panel;
 	}
 	function createSpeedIndicatorElement(text = "3x") {
@@ -8103,7 +8103,7 @@
 	var SETTING_TIMESTAMPS_KEY = "mp_setting_timestamps";
 	var CURRENT_SCHEMA_VERSION = 2;
 	var MAX_TOMBSTONE_AGE = 2592e6;
-	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.126-beta.007";
+	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.126-beta.008";
 	function getOrCreateClientId() {
 		let storedId = getValue(CLIENT_ID_KEY, "");
 		if (storedId) return storedId;
@@ -8293,7 +8293,7 @@
 				climaxDurationSeconds: parseInt(getValue("climaxDurationSeconds", 60), 10) || 60,
 				betaColorPlayMode: getValue("betaColorPlayMode", "preview"),
 				betaCapsuleUndo: getValue("betaCapsuleUndo", true),
-				betaDeepLinking: getValue("betaDeepLinking", true),
+				betaDeepLinking: true,
 				betaDbEndpoint: getValue("betaDbEndpoint", "") || "",
 				betaDbApiKey: getValue("betaDbApiKey", "") || "",
 				betaSingleHandMode: getValue("betaSingleHandMode", false),
@@ -8550,7 +8550,7 @@
 			const allSettingKeys = Array.from(new Set([...Object.keys(localSettings), ...Object.keys(remoteSettings)]));
 			for (const key of allSettingKeys) {
 				if (key === "customUserSeekSteps" || key === "enabledSeekSteps" || key === "enabledCommentSources") continue;
-				if (key === "showProgressBar" || key === "showSeekControlRow" || key === "showLoopControlRow" || key === "showPlaybackControlRow" || key === "showCommentsSection") {
+				if (key === "showProgressBar" || key === "showSeekControlRow" || key === "showLoopControlRow" || key === "showPlaybackControlRow" || key === "showCommentsSection" || key === "betaDeepLinking") {
 					mergedSettings[key] = true;
 					mergedSettingTimestamps[key] = Math.max(localTimestamps[key] || 0, remoteTimestamps[key] || 0, now);
 					continue;
@@ -8782,7 +8782,7 @@
 				if (k === "betaMode" && v === false) {
 					if (getBool("betaMode", false)) continue;
 				}
-				if (k === "showProgressBar" || k === "showSeekControlRow" || k === "showLoopControlRow" || k === "showPlaybackControlRow" || k === "showCommentsSection") {
+				if (k === "showProgressBar" || k === "showSeekControlRow" || k === "showLoopControlRow" || k === "showPlaybackControlRow" || k === "showCommentsSection" || k === "betaDeepLinking") {
 					setValue(k, true);
 					continue;
 				}
@@ -8906,7 +8906,7 @@
 		}
 		static async executeSync(options) {
 			const { mode = "merge", config = this.getWebDavConfig(), playerState = null } = options;
-			if (!WebDavClient.hasValidEndpoint(config)) throw new Error(__$1("webdavNeedServerUrl"));
+			if (!WebDavClient.hasValidEndpoint(config)) throw new Error(__("webdavNeedServerUrl"));
 			const clientId = getOrCreateClientId();
 			const localData = this.gatherLocalData(playerState);
 			if (mode === "upload") {
@@ -8914,19 +8914,19 @@
 				this.setLastSyncTime(localData.lastModified);
 				return {
 					success: true,
-					message: __$1("syncUploadedOk"),
+					message: __("syncUploadedOk"),
 					data: localData
 				};
 			}
 			if (mode === "download") {
 				const remoteData = await WebDavClient.downloadBackup(config);
-				if (!remoteData) throw new Error(__$1("syncCloudBackupMissing"));
+				if (!remoteData) throw new Error(__("syncCloudBackupMissing"));
 				const migratedRemote = this.migrateBackupSchema(remoteData);
 				this.applyDataToLocal(migratedRemote, playerState);
 				this.setLastSyncTime(Date.now());
 				return {
 					success: true,
-					message: __$1("syncPulledOk"),
+					message: __("syncPulledOk"),
 					data: migratedRemote
 				};
 			}
@@ -8942,7 +8942,7 @@
 						this.setLastSyncTime(localData.lastModified);
 						return {
 							success: true,
-							message: __$1("syncRepairedOk"),
+							message: __("syncRepairedOk"),
 							data: localData
 						};
 					} catch (repairErr) {
@@ -8957,7 +8957,7 @@
 			this.setLastSyncTime(mergedData.lastModified);
 			return {
 				success: true,
-				message: __$1("syncMergedOk"),
+				message: __("syncMergedOk"),
 				data: mergedData
 			};
 		}
@@ -9306,7 +9306,7 @@
 			let base = customBase || config.gatewayBase || config.remoteScraper || "";
 			if (!base) return {
 				ok: false,
-				error: __$1("peachErrNoGateway")
+				error: __("peachErrNoGateway")
 			};
 			base = base.replace(/\/api\/resolve\/?.*$/, "").replace(/\/+$/, "");
 			const token = customToken || config.gatewayToken || "dev";
@@ -9329,7 +9329,7 @@
 				if (healthOk) return {
 					ok: true,
 					elapsed,
-					message: __$1("peachGwHealthy")
+					message: __("peachGwHealthy")
 				};
 				return {
 					ok: false,
@@ -9358,7 +9358,7 @@
 		static async request(path, options = {}) {
 			const config = this.getConfig();
 			const candidateOrigins = Array.from(new Set([config.base, ...config.origins])).filter(Boolean);
-			if (candidateOrigins.length === 0) throw new Error(__$1("peachOriginsEmpty"));
+			if (candidateOrigins.length === 0) throw new Error(__("peachOriginsEmpty"));
 			const relativePath = path.startsWith("/") ? path : "/" + path;
 			let lastError = null;
 			for (let i = 0; i < candidateOrigins.length; i++) {
@@ -9380,7 +9380,7 @@
 						body: options.body,
 						timeout: options.timeout || (i === 0 ? 6e3 : 4e3)
 					});
-					if (res.status === 401 || res.status === 403) throw new Error(__$1("peachTokenUnauthorized"));
+					if (res.status === 401 || res.status === 403) throw new Error(__("peachTokenUnauthorized"));
 					if (res.status >= 500) throw new Error(_f("peachServerErrHttp", { status: res.status }));
 					if (origin !== config.base) {
 						console.log(`[PeachService] 网络已自动平滑自愈，切换首选地址: ${origin}`);
@@ -9400,7 +9400,7 @@
 					console.warn(`[PeachService] 请求地址 [${origin}] 失败，尝试备用候选...`, err.message);
 				}
 			}
-			throw lastError || new Error(__$1("peachAllUnreachable"));
+			throw lastError || new Error(__("peachAllUnreachable"));
 		}
 		static hasDedicatedToken() {
 			const config = this.getConfig();
@@ -9411,7 +9411,7 @@
 			if (!targetOrigin) return {
 				ok: false,
 				status: "error",
-				message: __$1("peachErrNoUrl")
+				message: __("peachErrNoUrl")
 			};
 			const configUrl = `${targetOrigin}/api/configuration/jav-browser`;
 			try {
@@ -9440,7 +9440,7 @@
 					return {
 						ok: false,
 						status: "error",
-						message: __$1("peachErrBadResponse")
+						message: __("peachErrBadResponse")
 					};
 				}
 				const providers = Array.isArray(initialData.providers) ? initialData.providers : [];
@@ -9453,7 +9453,7 @@
 					return {
 						ok: false,
 						status: "strm_only",
-						message: __$1("peachNoCloudReady")
+						message: __("peachNoCloudReady")
 					};
 				}
 				const action = initialData.enabled ? "rotate" : "enable";
@@ -9483,7 +9483,7 @@
 							status: "full",
 							token: postData.token,
 							provider: readyProvider,
-							message: __$1("peachTokenIssuedReady")
+							message: __("peachTokenIssuedReady")
 						};
 					}
 				} catch (_) {}
@@ -9494,7 +9494,7 @@
 				return {
 					ok: false,
 					status: "strm_only",
-					message: __$1("peachConnectedNoToken")
+					message: __("peachConnectedNoToken")
 				};
 			} catch (err) {
 				return {
@@ -9510,7 +9510,7 @@
 			if (candidateOrigins.length === 0) return {
 				ok: false,
 				status: "error",
-				message: __$1("peachNeedAddress")
+				message: __("peachNeedAddress")
 			};
 			let healthOk = false;
 			let activeUrl = "";
@@ -9526,7 +9526,7 @@
 			if (!healthOk) return {
 				ok: false,
 				status: "error",
-				message: __$1("peachUnreachable")
+				message: __("peachUnreachable")
 			};
 			if (config.token) try {
 				const data = await this.request("/api/jav-browser?code=TEST-001", { timeout: 5e3 });
@@ -9761,11 +9761,11 @@
 				console.log("[PeachWebBridge] 正在为 Miss Player 自动协商/签发专用令牌...");
 				const result = await PeachService.acquireDedicatedToken(currentOrigin);
 				if (result.ok && result.status === "full") {
-					Toast$1(__$1("peachBridgeIssued"), 3500, "success");
+					Toast(__("peachBridgeIssued"), 3500, "success");
 					return;
 				}
 				if (result.status === "strm_only") {
-					if (!config.enabled || !config.base) Toast$1(__$1("peachBridgeConnected"), 3e3, "success");
+					if (!config.enabled || !config.base) Toast(__("peachBridgeConnected"), 3e3, "success");
 				}
 			} catch (err) {
 				console.warn("[PeachWebBridge] 专用令牌自动签发轻量异常:", err.message);
@@ -9784,7 +9784,7 @@
 									token: parsed.token,
 									enabled: true
 								});
-								Toast$1(__$1("peachBridgeSynced"), 2500, "success");
+								Toast(__("peachBridgeSynced"), 2500, "success");
 							}
 						}
 					} catch (_) {}
@@ -9805,7 +9805,7 @@
 										token: val,
 										enabled: true
 									});
-									Toast$1(__$1("peachBridgeSynced"), 2500, "success");
+									Toast(__("peachBridgeSynced"), 2500, "success");
 								}
 								break;
 							}
@@ -9865,15 +9865,15 @@
 			card.className = "tm-peach-advisor-card";
 			card.innerHTML = `
             <div class="tm-peach-advisor-header">
-                <div class="tm-peach-advisor-title">${__$1("peachAdvisorTitle")}</div>
-                <button type="button" class="tm-peach-advisor-close" title="${__$1("peachAdvisorDontShow")}">×</button>
+                <div class="tm-peach-advisor-title">${__("peachAdvisorTitle")}</div>
+                <button type="button" class="tm-peach-advisor-close" title="${__("peachAdvisorDontShow")}">×</button>
             </div>
             <div class="tm-peach-advisor-desc">
                 ${_f("peachAdvisorDesc", { path: `<span class="tm-peach-advisor-path">${strmDir}</span>` })}
             </div>
             <div class="tm-peach-advisor-actions">
-                <button type="button" class="tm-peach-advisor-btn-primary">${__$1("peachAdvisorCopyGo")}</button>
-                <button type="button" class="tm-peach-advisor-btn-dismiss">${__$1("peachAdvisorDismiss")}</button>
+                <button type="button" class="tm-peach-advisor-btn-primary">${__("peachAdvisorCopyGo")}</button>
+                <button type="button" class="tm-peach-advisor-btn-dismiss">${__("peachAdvisorDismiss")}</button>
             </div>
         `;
 			const closeBtn = card.querySelector(".tm-peach-advisor-close");
@@ -9890,8 +9890,8 @@
 			closeBtn.addEventListener("click", doDismiss);
 			dismissBtn.addEventListener("click", doDismiss);
 			primaryBtn.addEventListener("click", async () => {
-				if (await copyToClipboard(strmDir)) Toast$1(_f("peachBridgeCopiedPath", { dir: strmDir }), 2500, "success");
-				else Toast$1(__$1("copyFailedToast"), 2500, "error");
+				if (await copyToClipboard(strmDir)) Toast(_f("peachBridgeCopiedPath", { dir: strmDir }), 2500, "success");
+				else Toast(__("copyFailedToast"), 2500, "error");
 				setTimeout(() => {
 					window.location.href = `${window.location.origin}/settings/library`;
 				}, 600);
@@ -10203,12 +10203,12 @@
 						this.playerCore.userPauseIntent = false;
 						if (playbackCtrl) playbackCtrl._userPauseIntent = false;
 						this.playerCore.targetVideo.play().catch(() => {});
-						Toast$1(__$1("playbackResumed"), 1e3, "info");
+						Toast(__("playbackResumed"), 1e3, "info");
 					} else {
 						this.playerCore.userPauseIntent = true;
 						if (playbackCtrl) playbackCtrl._userPauseIntent = true;
 						this.playerCore.targetVideo.pause();
-						Toast$1(__$1("playbackPaused"), 1e3, "info");
+						Toast(__("playbackPaused"), 1e3, "info");
 						if (this.controlManager) this.controlManager.showPauseIndicator();
 					}
 					if (this.controlManager) this.controlManager.updatePlayPauseButton();
@@ -10251,19 +10251,19 @@
 					if (badge) badge.classList.remove("is-hidden");
 					if (avcode) {
 						this.peachIngestBtn.title = _f("uiPeachHubTitle", { code: avcode });
-						Toast$1(_f("uiPeachInHubCurrent", { code: avcode }), 1500, "info");
+						Toast(_f("uiPeachInHubCurrent", { code: avcode }), 1500, "info");
 						try {
 							await PeachService.triggerScan();
 						} catch (_) {}
-					} else Toast$1(__$1("uiPeachHubMode"), 1500, "info");
+					} else Toast(__("uiPeachHubMode"), 1500, "info");
 					return;
 				}
 				if (!avcode) {
-					Toast$1(__$1("uiPeachNoCode"), 1500, "error");
+					Toast(__("uiPeachNoCode"), 1500, "error");
 					return;
 				}
 				if (this.peachIngestBtn.classList.contains("is-ingested")) {
-					Toast$1(_f("uiPeachWebdavReady", { code: avcode }), 1500, "success");
+					Toast(_f("uiPeachWebdavReady", { code: avcode }), 1500, "success");
 					return;
 				}
 				this.peachIngestBtn.classList.add("is-busy");
@@ -10278,11 +10278,11 @@
 						this.peachIngestBtn.classList.add("is-ingested");
 						if (badge) badge.classList.remove("is-hidden");
 						this.peachIngestBtn.title = _f("uiPeachInscribedTitle", { path: res.path });
-						Toast$1(res.message, 1800, "success");
+						Toast(res.message, 1800, "success");
 					}
 				} catch (err) {
 					this.peachIngestBtn.classList.remove("is-busy");
-					Toast$1(err.message || __$1("uiPeachIngestFailed"), 2500, "error");
+					Toast(err.message || __("uiPeachIngestFailed"), 2500, "error");
 				}
 			});
 			const avcode = this.playerCore?.getVideoCode?.() || this.controlManager?.commentPanel?.videoCode || getVideoCodeFromUrl(this.targetVideo) || "";
@@ -10447,14 +10447,14 @@
 		updateSidebarToggleButtonIcon() {
 			if (!this.sidebarToggleBtn) return;
 			this.sidebarToggleBtn.innerHTML = this.isSidebarHidden ? COMMENTS_SHOW : COMMENTS_HIDE;
-			this.sidebarToggleBtn.title = this.isSidebarHidden ? __$1("uiSidebarShow") : __$1("uiSidebarHide");
+			this.sidebarToggleBtn.title = this.isSidebarHidden ? __("uiSidebarShow") : __("uiSidebarHide");
 		}
 		toggleSidebarPosition() {
 			this.sidebarPosition = this.sidebarPosition === "right" ? "left" : "right";
 			if (this.sidebarPosition === "left") this.playerContainer.classList.add("tm-sidebar-left");
 			else this.playerContainer.classList.remove("tm-sidebar-left");
 			this.updateSidebarPosButtonIcon();
-			this.sidebarPosBtn.title = this.sidebarPosition === "right" ? __$1("uiSidebarLeft") : __$1("uiSidebarRight");
+			this.sidebarPosBtn.title = this.sidebarPosition === "right" ? __("uiSidebarLeft") : __("uiSidebarRight");
 			const state = this.playerCore.options.playerState;
 			if (state) state.updateSetting("sidebarPosition", this.sidebarPosition);
 			const dragManager = this.dragManager;
@@ -11725,7 +11725,7 @@
 		}
 	];
 	function getAiProviderLabel(preset) {
-		return preset?.labelKey && __$1(preset.labelKey) || preset?.label || "";
+		return preset?.labelKey && __(preset.labelKey) || preset?.label || "";
 	}
 	function detectProviderPresetId(baseUrl) {
 		const clean = String(baseUrl || "").toLowerCase();
@@ -12304,7 +12304,7 @@
 			const cfg = this._resolveTargetConfig(overrideConfig);
 			if (!cfg.baseUrl) return {
 				ok: false,
-				message: __$1("llmNeedBaseUrl"),
+				message: __("llmNeedBaseUrl"),
 				models: []
 			};
 			const endpoint = this.resolveModelsEndpoint(cfg.baseUrl);
@@ -12326,7 +12326,7 @@
 					const list = Array.isArray(parsed?.data) ? parsed.data : Array.isArray(parsed?.models) ? parsed.models : null;
 					if (list) return {
 						ok: true,
-						message: __$1("llmModelsConnected"),
+						message: __("llmModelsConnected"),
 						models: list.map((x) => typeof x === "string" ? x : x?.id || x?.name || "").filter(Boolean)
 					};
 					return {
@@ -12344,24 +12344,24 @@
 				};
 				return {
 					ok: false,
-					message: this.redactSecrets(`${__$1("llmConnectFailed")} (HTTP ${res.status})`),
+					message: this.redactSecrets(`${__("llmConnectFailed")} (HTTP ${res.status})`),
 					models: []
 				};
 			} catch (_) {
 				return {
 					ok: false,
-					message: __$1("llmConnectFailed"),
+					message: __("llmConnectFailed"),
 					models: []
 				};
 			}
 			return sawAuthFail ? {
 				ok: false,
-				message: __$1("llmAuthFailed"),
+				message: __("llmAuthFailed"),
 				models: [],
 				authFailed: true
 			} : {
 				ok: false,
-				message: __$1("llmConnectFailed"),
+				message: __("llmConnectFailed"),
 				models: []
 			};
 		}
@@ -12369,12 +12369,12 @@
 			const cfg = this._resolveTargetConfig(overrideConfig);
 			if (!cfg.baseUrl) return {
 				ok: false,
-				message: __$1("llmNeedBaseUrl"),
+				message: __("llmNeedBaseUrl"),
 				models: []
 			};
 			if (!cfg.model) return {
 				ok: false,
-				message: __$1("llmNeedModel"),
+				message: __("llmNeedModel"),
 				models: []
 			};
 			const modelsRes = await this.fetchModels(cfg);
@@ -12385,7 +12385,7 @@
 			};
 			if (!modelsRes.unsupported) return {
 				ok: false,
-				message: modelsRes.message || __$1("llmConnectFailed"),
+				message: modelsRes.message || __("llmConnectFailed"),
 				models: []
 			};
 			const endpoint = this.resolveChatEndpoint(cfg.baseUrl);
@@ -12418,26 +12418,26 @@
 						const parsed = JSON.parse(res.html || "{}");
 						if (Array.isArray(parsed?.choices)) return {
 							ok: true,
-							message: __$1("llmChatConnected"),
+							message: __("llmChatConnected"),
 							models: []
 						};
 					}
 					return {
 						ok: false,
-						message: this.redactSecrets(`${__$1("llmConnectFailed")} (HTTP ${res.status})`),
+						message: this.redactSecrets(`${__("llmConnectFailed")} (HTTP ${res.status})`),
 						models: []
 					};
 				} catch (_) {
 					return {
 						ok: false,
-						message: __$1("llmConnectFailed"),
+						message: __("llmConnectFailed"),
 						models: []
 					};
 				}
 			}
 			return {
 				ok: false,
-				message: sawAuthFail ? __$1("llmAuthFailed") : __$1("llmConnectFailed"),
+				message: sawAuthFail ? __("llmAuthFailed") : __("llmConnectFailed"),
 				models: []
 			};
 		}
@@ -15438,23 +15438,23 @@
 	function resolveGradeAndLabel(sqi, cueCount, reasons) {
 		if (reasons.includes("corrupted_or_empty") || sqi < 30) return {
 			grade: "broken",
-			label: reasons.includes("truncated") ? __$1("subtitleQualityLowTruncated") : __$1("subtitleQualityBad")
+			label: reasons.includes("truncated") ? __("subtitleQualityLowTruncated") : __("subtitleQualityBad")
 		};
 		if ((reasons.includes("truncated") || reasons.includes("low_coverage")) && sqi < 55) return {
 			grade: "low",
-			label: __$1("subtitleQualityLowTruncated")
+			label: __("subtitleQualityLowTruncated")
 		};
 		if (sqi < 55) return {
 			grade: "low",
-			label: reasons.includes("sanitized_mt") ? __$1("subtitleQualityMt") : __$1("subtitleQualityBad")
+			label: reasons.includes("sanitized_mt") ? __("subtitleQualityMt") : __("subtitleQualityBad")
 		};
 		if (sqi < 75) return {
 			grade: "medium",
-			label: reasons.includes("sanitized_mt") ? __$1("subtitleQualityMt") : ""
+			label: reasons.includes("sanitized_mt") ? __("subtitleQualityMt") : ""
 		};
 		return {
 			grade: "high",
-			label: cueCount >= 40 ? __$1("subtitleQualityHigh") : ""
+			label: cueCount >= 40 ? __("subtitleQualityHigh") : ""
 		};
 	}
 	function scoreSubtitleQuality(cues, { videoDurationSec = 0, langInfo = null } = {}) {
@@ -15462,7 +15462,7 @@
 		if (!Array.isArray(cues) || cueCount === 0 || langInfo?.isCorrupted || langInfo?.trackLayout === "corrupted" || hasHeavyMojibake(cues)) return {
 			sqi: 5,
 			grade: "broken",
-			label: __$1("subtitleQualityBad"),
+			label: __("subtitleQualityBad"),
 			reasons: ["corrupted_or_empty"],
 			metrics: {
 				cueCount,
@@ -18474,7 +18474,7 @@
 		if (!built) return {
 			ok: false,
 			refused: false,
-			error: __$1("aiErrNoComments")
+			error: __("aiErrNoComments")
 		};
 		const { digest, metaText, contentHash, envSig } = built;
 		const durationNum = Math.max(0, Number(videoDuration) || 0);
@@ -18566,7 +18566,7 @@
 				return {
 					ok: false,
 					refused: false,
-					error: __$1("aiErrBadBriefFormat")
+					error: __("aiErrBadBriefFormat")
 				};
 			}
 			const commentTsList = Array.isArray(built.commentTsList) ? built.commentTsList : [];
@@ -18586,9 +18586,9 @@
 			}).filter(Boolean).sort((a, b) => a.seconds - b.seconds).slice(0, 10);
 			const generatedAt = Date.now();
 			const brief = {
-				highlights: sanitizeAiCopyTone(parsed.highlights || "") || __$1("aiFallbackNoHighlights"),
-				warnings: sanitizeAiCopyTone(parsed.warnings || "") || __$1("aiFallbackNoWarnings"),
-				consensus: sanitizeAiCopyTone(parsed.consensus || "") || __$1("aiFallbackNoConsensus"),
+				highlights: sanitizeAiCopyTone(parsed.highlights || "") || __("aiFallbackNoHighlights"),
+				warnings: sanitizeAiCopyTone(parsed.warnings || "") || __("aiFallbackNoWarnings"),
+				consensus: sanitizeAiCopyTone(parsed.consensus || "") || __("aiFallbackNoConsensus"),
 				timestamps,
 				basis: {
 					hasMetadata: Boolean(metaText),
@@ -18632,7 +18632,7 @@
 			};
 		} catch (err) {
 			const isRefused = Boolean(err?.refused || err?.message === "LLM_REFUSED");
-			const safeErr = isRefused ? __$1("aiErrRefused") : LlmService.redactSecrets(err?.message || __$1("aiErrBriefFailed"));
+			const safeErr = isRefused ? __("aiErrRefused") : LlmService.redactSecrets(err?.message || __("aiErrBriefFailed"));
 			AiDebugLogger.recordAiExecution(avcode, {
 				taskType: "comment_brief",
 				promptVersion: AI_PROMPT_VERSION,
@@ -18729,7 +18729,7 @@
 				return {
 					ok: false,
 					refused: false,
-					error: __$1("aiErrBadTagFormat"),
+					error: __("aiErrBadTagFormat"),
 					tags: [],
 					comment: ""
 				};
@@ -18775,7 +18775,7 @@
 			};
 		} catch (err) {
 			const isRefused = Boolean(err?.refused || err?.message === "LLM_REFUSED");
-			const safeErr = isRefused ? __$1("aiErrRefused") : LlmService.redactSecrets(err?.message || __$1("aiErrAutoTagFailed"));
+			const safeErr = isRefused ? __("aiErrRefused") : LlmService.redactSecrets(err?.message || __("aiErrAutoTagFailed"));
 			AiDebugLogger.recordAiExecution(avcode, {
 				taskType: "auto_tag",
 				promptVersion: AI_PROMPT_VERSION,
@@ -18946,7 +18946,7 @@
 			videoDuration: dur
 		});
 		if (!ctxValue.worthHighlightGraph) {
-			const skipReason = ctxValue.cueCount > 0 && !ctxValue.isSubTrustworthy ? _f("aiErrBadSubLowSignal", { sqi: ctxValue.subSqi }) : __$1("aiErrLowSignal");
+			const skipReason = ctxValue.cueCount > 0 && !ctxValue.isSubTrustworthy ? _f("aiErrBadSubLowSignal", { sqi: ctxValue.subSqi }) : __("aiErrLowSignal");
 			AiDebugLogger.recordAiExecution(safeCode, {
 				taskType: "highlight_graph",
 				promptVersion: AI_PROMPT_VERSION,
@@ -18989,7 +18989,7 @@
 			ok: false,
 			skipped: true,
 			refused: false,
-			error: __$1("aiErrNoFusionData")
+			error: __("aiErrNoFusionData")
 		};
 		const inputContext = {
 			hasMetadata: Boolean(built.metaText),
@@ -19126,7 +19126,7 @@
 				return {
 					ok: false,
 					refused: false,
-					error: __$1("aiErrBadGraphFormat")
+					error: __("aiErrBadGraphFormat")
 				};
 			}
 			const clampSec = (val) => {
@@ -19177,7 +19177,7 @@
 				else if (matchedCommentInterval) endSeconds = endSecRaw;
 				const rawCleanTag = normalizeInlineText(item?.tag || "").replace(/\*\*/g, "").replace(/[/|、]+$/, "");
 				const tagCap = pickScriptBudget(rawCleanTag, 6, langProfile.limits.highlightTag, aiLang.code);
-				const tag = (tagCap <= 10 ? rawCleanTag.slice(0, tagCap) : trimSentence(rawCleanTag, tagCap)) || __$1("aiFallbackHighlightTag");
+				const tag = (tagCap <= 10 ? rawCleanTag.slice(0, tagCap) : trimSentence(rawCleanTag, tagCap)) || __("aiFallbackHighlightTag");
 				const rawReason = String(item?.reason || "");
 				let reason = sanitizeAiCopyTone(trimSentence(rawReason, pickScriptBudget(rawReason, 42, langProfile.limits.highlightReason, aiLang.code)));
 				if (/(?:舔阴|舔陰|舔穴|阴户|小穴|阴蒂|陰戶|陰蒂)/.test(tag + reason) && /(?:男方|男生|男性|男子)(?:的)?(?:阴部|阴户|小穴|阴蒂|私处|下体)/.test(reason)) {
@@ -19324,18 +19324,18 @@
 					if (Number.isFinite(total)) mentionedSec.push(total);
 					return _;
 				});
-				if (mentionedSec.some((t) => droppedActionSkipZones.some((dz) => t >= dz.seconds - 30 && t <= dz.endSeconds + 30))) normalizedWarnings = skipZones.length > 0 ? `${skipZones.map((z) => `${formatMmSs(z.seconds)}-${formatMmSs(z.endSeconds)} ${z.reason}`).join("；")}` : __$1("aiFallbackNoWarnings");
+				if (mentionedSec.some((t) => droppedActionSkipZones.some((dz) => t >= dz.seconds - 30 && t <= dz.endSeconds + 30))) normalizedWarnings = skipZones.length > 0 ? `${skipZones.map((z) => `${formatMmSs(z.seconds)}-${formatMmSs(z.endSeconds)} ${z.reason}`).join("；")}` : __("aiFallbackNoWarnings");
 			}
 			const rawConsensus = sanitizeAiCopyTone(rawBrief.consensus || "");
-			const consensus = built.topComments.length === 0 && (!rawConsensus || /^(?:无|暂无|無|暫無|none|n\/a|nil|なし|ない|không có|chưa có)$/i.test(rawConsensus) || /纯口交无插入前情|肛交\/双穴/.test(rawConsensus)) ? aiLang.noCommentConsensus : rawConsensus || __$1("aiFallbackFollowProgress");
+			const consensus = built.topComments.length === 0 && (!rawConsensus || /^(?:无|暂无|無|暫無|none|n\/a|nil|なし|ない|không có|chưa có)$/i.test(rawConsensus) || /纯口交无插入前情|肛交\/双穴/.test(rawConsensus)) ? aiLang.noCommentConsensus : rawConsensus || __("aiFallbackFollowProgress");
 			const generatedAt = Date.now();
 			const graph = {
 				highlights,
 				skipZones,
 				commentInsights,
 				brief: {
-					highlights: sanitizeAiCopyTone(humanizeRawSecondsInBrief(rawBrief.highlights || "")) || __$1("aiFallbackHighlightSummary"),
-					warnings: normalizedWarnings || __$1("aiFallbackNoWarnings"),
+					highlights: sanitizeAiCopyTone(humanizeRawSecondsInBrief(rawBrief.highlights || "")) || __("aiFallbackHighlightSummary"),
+					warnings: normalizedWarnings || __("aiFallbackNoWarnings"),
 					consensus,
 					timestamps: highlights.map((h) => ({
 						seconds: h.seconds,
@@ -19390,7 +19390,7 @@
 			};
 		} catch (err) {
 			const isRefused = Boolean(err?.refused || err?.message === "LLM_REFUSED");
-			const safeErr = isRefused ? __$1("aiErrRefused") : LlmService.redactSecrets(err?.message || __$1("aiErrBriefFailed"));
+			const safeErr = isRefused ? __("aiErrRefused") : LlmService.redactSecrets(err?.message || __("aiErrBriefFailed"));
 			AiDebugLogger.recordAiExecution(safeCode, {
 				taskType: "highlight_graph",
 				promptVersion: AI_PROMPT_VERSION,
@@ -19579,8 +19579,8 @@
 				};
 			}
 			const now = Date.now();
-			const highLabel = __$1("subtitleAiHighBadge") || "AI严选";
-			const mismatchLabel = __$1("subtitleAiMismatchBadge") || "内容存疑";
+			const highLabel = __("subtitleAiHighBadge") || "AI严选";
+			const mismatchLabel = __("subtitleAiMismatchBadge") || "内容存疑";
 			for (const row of list) {
 				const idx = parseFlexibleIndex(row?.idx);
 				const target = idx !== null ? uncached[idx] : null;
@@ -19593,7 +19593,7 @@
 				let tier = rawTier === "high" || rawTier === "medium" || rawTier === "low" ? rawTier : rawScore >= 80 ? "high" : rawScore < 55 ? "low" : "medium";
 				if (isMismatch) tier = "low";
 				const rawSubReason = String(row?.reason || "");
-				const reason = sanitizeAiCopyTone(trimSentence(rawSubReason, pickScriptBudget(rawSubReason, 24, langProfile.limits.subReason, aiLang.code))) || (tier === "high" ? __$1("subtitleAiHighReasonDefault") : isMismatch ? __$1("subtitleAiMismatchReasonDefault") : __$1("subtitleAiOkReasonDefault"));
+				const reason = sanitizeAiCopyTone(trimSentence(rawSubReason, pickScriptBudget(rawSubReason, 24, langProfile.limits.subReason, aiLang.code))) || (tier === "high" ? __("subtitleAiHighReasonDefault") : isMismatch ? __("subtitleAiMismatchReasonDefault") : __("subtitleAiOkReasonDefault"));
 				const aiQuality = {
 					verified: true,
 					tier,
@@ -19601,7 +19601,7 @@
 					isNatural: Boolean(row?.isNatural ?? tier === "high"),
 					isMismatch,
 					mismatchEvidence: isMismatch ? mismatchEvidence : "",
-					label: tier === "high" ? highLabel : isMismatch ? mismatchLabel : tier === "low" ? __$1("subtitleAiWeakBadge") || "AI偏弱" : __$1("subtitleAiOkBadge") || "AI可用",
+					label: tier === "high" ? highLabel : isMismatch ? mismatchLabel : tier === "low" ? __("subtitleAiWeakBadge") || "AI偏弱" : __("subtitleAiOkBadge") || "AI可用",
 					reason,
 					model: res?.model || LlmService.getConfig().model || "",
 					evaluatedAt: now
@@ -19749,14 +19749,14 @@
 				};
 				const timeoutId = setTimeout(() => {
 					cleanUp();
-					Toast$1(_f("authBridgeTimeout", { site: siteKey }), 3e3, "error");
+					Toast(_f("authBridgeTimeout", { site: siteKey }), 3e3, "error");
 					resolve(false);
 				}, timeout);
 				const handleResponse = (res) => {
 					cleanUp();
 					if (res.status === "SUCCESS") resolve(res.result !== void 0 ? res.result : true);
 					else {
-						Toast$1(_f("authBridgeSubmitFailed", { msg: res.error || __$1("authOpFailed") }), 3e3, "error");
+						Toast(_f("authBridgeSubmitFailed", { msg: res.error || __("authOpFailed") }), 3e3, "error");
 						resolve(false);
 					}
 				};
@@ -20066,7 +20066,7 @@
 				autoLoginContainer.style.gap = "8px";
 				autoLoginContainer.innerHTML = `
                 <input id="mp_auto_login" type="checkbox" style="cursor: pointer; width: 16px; height: 16px;">
-                <label for="mp_auto_login" style="cursor: pointer; font-size: 13px; color: #ccc;">${__$1("login_autoLogin") || "自动登录 (Miss Player)"}</label>
+                <label for="mp_auto_login" style="cursor: pointer; font-size: 13px; color: #ccc;">${__("login_autoLogin") || "自动登录 (Miss Player)"}</label>
             `;
 				const submitBtn = selectors.submitBtn ? form.querySelector(selectors.submitBtn) : form.querySelector("button[type=\"submit\"]") || form.querySelector("input[type=\"submit\"]");
 				if (submitBtn && submitBtn.parentNode) submitBtn.parentNode.insertBefore(autoLoginContainer, submitBtn);
@@ -20132,7 +20132,7 @@
 	};
 	init_domains();
 	function formatErrorMessage(errors, defaultMsg = "") {
-		const fallback = defaultMsg || __$1("authOpFailed");
+		const fallback = defaultMsg || __("authOpFailed");
 		if (!errors) return fallback;
 		if (typeof errors === "string") return errors;
 		if (Array.isArray(errors)) {
@@ -20225,7 +20225,7 @@
 			}
 			const activeDomain = this.getActiveDomain(domain);
 			if (!username || !password) {
-				if (!silent) Toast$1(__$1("authJableEmptyCreds"), 2e3, "error");
+				if (!silent) Toast(__("authJableEmptyCreds"), 2e3, "error");
 				return false;
 			}
 			try {
@@ -20252,19 +20252,19 @@
 				console.log("[JableLoginProvider] 登录响应结果:", result);
 				if (result.status === "success" || result.html && !result.html.includes("error-field")) {
 					this.cacheLoginStatus(true);
-					if (!silent) Toast$1(__$1("authJableLoginOk"), 2e3, "success");
+					if (!silent) Toast(__("authJableLoginOk"), 2e3, "success");
 					return true;
 				} else if (result.errors) {
-					const errMsg = formatErrorMessage(result.errors, __$1("authLoginFailedWord"));
-					if (!silent) Toast$1(_f("authJableLoginFailErr", { msg: errMsg }), 3e3, "error");
+					const errMsg = formatErrorMessage(result.errors, __("authLoginFailedWord"));
+					if (!silent) Toast(_f("authJableLoginFailErr", { msg: errMsg }), 3e3, "error");
 					return false;
 				} else {
-					if (!silent) Toast$1(__$1("authJableLoginBadCreds"), 3e3, "error");
+					if (!silent) Toast(__("authJableLoginBadCreds"), 3e3, "error");
 					return false;
 				}
 			} catch (error) {
 				console.error("[JableLoginProvider] 登录发生异常:", error);
-				if (!silent) Toast$1(_f("authJableLoginError", { msg: error.message }), 2e3, "error");
+				if (!silent) Toast(_f("authJableLoginError", { msg: error.message }), 2e3, "error");
 				return false;
 			}
 		}
@@ -20294,11 +20294,11 @@
 		}
 		async publishComment(commentText, { videoCode, videoId, commentForm, targetUrl, domain }) {
 			if (!commentText) {
-				Toast$1(__$1("authCommentEmpty"), 2e3, "warning");
+				Toast(__("authCommentEmpty"), 2e3, "warning");
 				return false;
 			}
 			if (commentText.length < 3) {
-				Toast$1(__$1("authCommentTooShort"), 2e3, "warning");
+				Toast(__("authCommentTooShort"), 2e3, "warning");
 				return false;
 			}
 			if (!this.isSupportedSite()) {
@@ -20354,10 +20354,10 @@
 						const json = JSON.parse(resHtml);
 						console.log("[JableLoginProvider] 评论发表接口 JSON 响应:", json);
 						if (json.status === "success") {
-							Toast$1(__$1("authCommentPosted"), 2e3, "success");
+							Toast(__("authCommentPosted"), 2e3, "success");
 							return true;
 						} else if (json.errors) {
-							Toast$1(_f("authCommentFailMsg", { msg: formatErrorMessage(json.errors, __$1("commentPostFailed")) }), 3e3, "error");
+							Toast(_f("authCommentFailMsg", { msg: formatErrorMessage(json.errors, __("commentPostFailed")) }), 3e3, "error");
 							return false;
 						}
 					} catch (e) {
@@ -20366,19 +20366,19 @@
 					if (resHtml.includes("error-field") || resHtml.includes("class=\"error\"") || resHtml.includes("class=\"err\"")) {
 						const docErr = new DOMParser().parseFromString(resHtml, "text/html");
 						const errEl = docErr.querySelector(".error") || docErr.querySelector(".err") || docErr.querySelector(".message-error");
-						Toast$1(errEl ? errEl.textContent.trim() : __$1("commentPostFailed"), 3e3, "error");
+						Toast(errEl ? errEl.textContent.trim() : __("commentPostFailed"), 3e3, "error");
 						return false;
 					} else {
-						Toast$1(__$1("authCommentPosted"), 2e3, "success");
+						Toast(__("authCommentPosted"), 2e3, "success");
 						return true;
 					}
 				} else {
-					Toast$1(_f("authCommentFailHttp", { status: response.status }), 2e3, "error");
+					Toast(_f("authCommentFailHttp", { status: response.status }), 2e3, "error");
 					return false;
 				}
 			} catch (err) {
 				console.error("[JableLoginProvider] 发表评论失败:", err);
-				Toast$1(__$1("authCommentNetErr"), 2e3, "error");
+				Toast(__("authCommentNetErr"), 2e3, "error");
 				return false;
 			}
 		}
@@ -20412,7 +20412,7 @@
 		async login(email, password, options = {}) {
 			const { reload = true, silent = false } = options;
 			if (!email || !password) {
-				if (!silent) Toast$1(__$1("login_accountNull") || "账号和密码不能为空", 2e3, "error");
+				if (!silent) Toast(__("login_accountNull") || "账号和密码不能为空", 2e3, "error");
 				return false;
 			}
 			try {
@@ -20439,18 +20439,18 @@
 						statusText: response.statusText,
 						responseText: errorText
 					});
-					if (!silent) Toast$1(_f("authMissavLoginFail", { msg: errorText }), 2e3, "error");
-					throw new Error(__$1("login_networkFailed") || "网络请求失败");
+					if (!silent) Toast(_f("authMissavLoginFail", { msg: errorText }), 2e3, "error");
+					throw new Error(__("login_networkFailed") || "网络请求失败");
 				}
 				const data = await response.json();
 				console.log("[MissavLoginProvider] 登录成功:", data);
-				if (!silent) Toast$1(__$1("login_success") || "登录成功", 2e3, "success");
+				if (!silent) Toast(__("login_success") || "登录成功", 2e3, "success");
 				if (reload) setTimeout(() => {
 					location.reload();
 				}, 1e3);
 				return true;
 			} catch (error) {
-				if (!silent) Toast$1(_f("authMissavError", { msg: error.message }), 2e3, "error");
+				if (!silent) Toast(_f("authMissavError", { msg: error.message }), 2e3, "error");
 				return false;
 			}
 		}
@@ -20462,7 +20462,7 @@
 			const loginButton = document.querySelector("button[x-on\\:click=\"currentPage = 'login'\"]") || document.querySelector("button[x-on\\:click*=\"login\"]") || document.querySelector("a[href*=\"login\"]");
 			if (loginButton) {
 				loginButton.click();
-				Toast$1(__$1("authCompleteInPopup"), 3e3, "info");
+				Toast(__("authCompleteInPopup"), 3e3, "info");
 			} else {
 				const redirectUrl = `${activeDomain}/cn/login`;
 				if (typeof GM_openInTab === "function") GM_openInTab(redirectUrl, {
@@ -20605,7 +20605,7 @@
 		}
 		async checkCanComment() {
 			if (!this.videoCode) {
-				Toast$1(__$1("commentComposerNoCode"), 2e3, "error");
+				Toast(__("commentComposerNoCode"), 2e3, "error");
 				return null;
 			}
 			const domain = this.jableWorkingDomain || JABLE_DOMAINS[0];
@@ -20619,7 +20619,7 @@
 						if (req && typeof req.abort === "function") try {
 							req.abort();
 						} catch (e) {}
-						Toast$1(__$1("commentCheckTimeout"), 2e3, "error");
+						Toast(__("commentCheckTimeout"), 2e3, "error");
 						resolve(null);
 					}
 				}, 6e3);
@@ -20638,7 +20638,7 @@
 						clearTimeout(timer);
 						if (response.status === 404) {
 							this.panel.jableVideoExists = false;
-							this.showTipModal(__$1("commentTipTitle"), __$1("commentJableUnpublished"));
+							this.showTipModal(__("commentTipTitle"), __("commentJableUnpublished"));
 							resolve(null);
 							return;
 						}
@@ -20656,7 +20656,7 @@
 								domain
 							});
 						} else {
-							Toast$1(_f("commentCheckFailed", { status: response.status }), 2e3, "error");
+							Toast(_f("commentCheckFailed", { status: response.status }), 2e3, "error");
 							resolve(null);
 						}
 					},
@@ -20665,14 +20665,14 @@
 						completed = true;
 						clearTimeout(timer);
 						logger.error("[CommentComposer] 检测 Jable 失败:", err);
-						Toast$1(__$1("commentNetFailed"), 2e3, "error");
+						Toast(__("commentNetFailed"), 2e3, "error");
 						resolve(null);
 					},
 					ontimeout: () => {
 						if (completed) return;
 						completed = true;
 						clearTimeout(timer);
-						Toast$1(__$1("commentNetTimeout"), 2e3, "error");
+						Toast(__("commentNetTimeout"), 2e3, "error");
 						resolve(null);
 					}
 				});
@@ -21009,7 +21009,7 @@
 			if (tabs.length === 0) {
 				const empty = document.createElement("div");
 				empty.className = "tm-tag-select-empty";
-				empty.textContent = __$1("commentNoClipHint");
+				empty.textContent = __("commentNoClipHint");
 				this.tagSelectList.appendChild(empty);
 				return;
 			}
@@ -21047,7 +21047,7 @@
 				});
 				const timeContainer = document.createElement("div");
 				timeContainer.className = "tm-sheet-item-time-container";
-				timeContainer.title = __$1("commentClickJumpTitle");
+				timeContainer.title = __("commentClickJumpTitle");
 				let activeInputBeforeSeek = null;
 				timeContainer.addEventListener("mousedown", (e) => {
 					e.stopPropagation();
@@ -21067,7 +21067,7 @@
 					const targetVid = this.panel?.videoPlayer?.playerCore?.targetVideo || document.querySelector("miss-player-root")?.shadowRoot?.querySelector("video") || document.querySelector("video");
 					if (targetVid && tab.startTime !== null && tab.startTime !== void 0) {
 						targetVid.currentTime = tab.startTime;
-						Toast$1(`${__$1("jumpedTo")} ${formatSeconds(tab.startTime)}`, 1500, "info");
+						Toast(`${__("jumpedTo")} ${formatSeconds(tab.startTime)}`, 1500, "info");
 					}
 					const targetInput = activeInputBeforeSeek || this.commentInput;
 					if (targetInput && !this.submitBarWrapper?.classList.contains("is-collapsed")) try {
@@ -21114,7 +21114,7 @@
 				const input = document.createElement("input");
 				input.type = "text";
 				input.className = "tm-tag-remark-input";
-				input.placeholder = __$1("commentNotePlaceholder");
+				input.placeholder = __("commentNotePlaceholder");
 				input.value = tab.comment || "";
 				const stopKeyProp = (e) => {
 					e.stopPropagation();
@@ -21183,7 +21183,7 @@
 			const selectedTabs = this.getTabs().filter((t) => this.selectedTagIds.has(t.id));
 			const commentText = (this.commentInput ? this.commentInput.value : "").trim();
 			if (selectedTabs.length === 0 && !commentText) {
-				Toast$1(__$1("commentSelectOrTypeWarn"), 2e3, "warning");
+				Toast(__("commentSelectOrTypeWarn"), 2e3, "warning");
 				return;
 			}
 			const lines = [];
@@ -21210,12 +21210,12 @@
 			const sendBtn = this.sendBtn || this.submitBarWrapper?.querySelector(".tm-comment-send-btn") || this.commentsPanel?.querySelector(".tm-comment-send-btn");
 			if (sendBtn) {
 				sendBtn.disabled = true;
-				sendBtn.textContent = __$1("commentSending");
+				sendBtn.textContent = __("commentSending");
 			}
 			const resetBtn = () => {
 				if (sendBtn) {
 					sendBtn.disabled = false;
-					sendBtn.textContent = __$1("send");
+					sendBtn.textContent = __("send");
 				}
 			};
 			const provider = window.loginManager && window.loginManager.providers.find((p) => p.domains.some((d) => domain.includes(d)));
@@ -21256,20 +21256,20 @@
 								if (resHtml.includes("error-field") || resHtml.includes("class=\"error\"") || resHtml.includes("class=\"err\"")) {
 									const docErr = new DOMParser().parseFromString(resHtml, "text/html");
 									const errEl = docErr.querySelector(".error") || docErr.querySelector(".err") || docErr.querySelector(".message-error");
-									Toast$1(errEl ? errEl.textContent.trim() : __$1("commentPostFailed"), 3e3, "error");
+									Toast(errEl ? errEl.textContent.trim() : __("commentPostFailed"), 3e3, "error");
 									resolve(false);
 								} else {
-									Toast$1(__$1("commentPostedSuccess"), 2e3, "success");
+									Toast(__("commentPostedSuccess"), 2e3, "success");
 									resolve(true);
 								}
 							} else {
-								Toast$1(_f("commentSubmitFailed", { msg: `HTTP ${res.status}` }), 2e3, "error");
+								Toast(_f("commentSubmitFailed", { msg: `HTTP ${res.status}` }), 2e3, "error");
 								resolve(false);
 							}
 						},
 						onerror: (err) => {
 							logger.error("[CommentComposer] 提交评论失败:", err);
-							Toast$1(__$1("commentNetworkRetry"), 2e3, "error");
+							Toast(__("commentNetworkRetry"), 2e3, "error");
 							resolve(false);
 						}
 					});
@@ -21286,21 +21286,21 @@
 			} catch (err) {
 				resetBtn();
 				logger.error("[CommentComposer] 发表评论过程出现异常:", err);
-				Toast$1(__$1("commentPostFailed"), 2e3, "error");
+				Toast(__("commentPostFailed"), 2e3, "error");
 			}
 		}
 		async handlePublishComment() {
 			if (!this.videoCode) {
-				Toast$1(__$1("commentComposerNoCode"), 2e3, "error");
+				Toast(__("commentComposerNoCode"), 2e3, "error");
 				return;
 			}
 			const domain = this.jableWorkingDomain || JABLE_DOMAINS[0];
 			const targetUrl = `${domain}/videos/${this.videoCode.toLowerCase().trim()}/`;
 			const publishBtn = this.commentsPanel.querySelector(".tm-comments-panel-publish-btn");
-			const originalText = publishBtn ? publishBtn.textContent : __$1("send");
+			const originalText = publishBtn ? publishBtn.textContent : __("send");
 			if (publishBtn) {
 				publishBtn.disabled = true;
-				publishBtn.textContent = __$1("commentChecking");
+				publishBtn.textContent = __("commentChecking");
 				publishBtn.classList.toggle("is-submitting", true);
 			}
 			const resetBtn = () => {
@@ -21321,7 +21321,7 @@
 						req.abort();
 					} catch (e) {}
 					logger.error("[CommentComposer] 检测 Jable 页面超时");
-					Toast$1(__$1("commentNetTimeout"), 2e3, "error");
+					Toast(__("commentNetTimeout"), 2e3, "error");
 				}
 			}, 6e3);
 			req = GM_xmlhttpRequest({
@@ -21340,7 +21340,7 @@
 					resetBtn();
 					if (response.status === 404) {
 						this.panel.jableVideoExists = false;
-						this.showTipModal(__$1("commentTipTitle"), __$1("commentJableUnpublished"));
+						this.showTipModal(__("commentTipTitle"), __("commentJableUnpublished"));
 						return;
 					}
 					if (response.status >= 200 && response.status < 300) {
@@ -21350,7 +21350,7 @@
 						const commentForm = Array.from(doc.querySelectorAll("form")).find((form) => form.querySelector("input[name=\"action\"][value=\"add_comment\"]") || form.querySelector("input[name=\"action\"][value=\"add_comment_video\"]")) || doc.querySelector("form[id*=\"comment\"]") || doc.querySelector("form[action*=\"comment\"]");
 						if (!commentForm) this.showLoginPromptModal(domain);
 						else this.showCommentInputModal(commentForm, targetUrl, domain);
-					} else Toast$1(_f("commentCheckFailed", { status: response.status }), 2e3, "error");
+					} else Toast(_f("commentCheckFailed", { status: response.status }), 2e3, "error");
 				},
 				onerror: (err) => {
 					if (completed) return;
@@ -21358,7 +21358,7 @@
 					clearTimeout(timer);
 					resetBtn();
 					logger.error("[CommentComposer] 检测 Jable 失败:", err);
-					Toast$1(__$1("commentNetFailed"), 2e3, "error");
+					Toast(__("commentNetFailed"), 2e3, "error");
 				},
 				ontimeout: () => {
 					if (completed) return;
@@ -21366,7 +21366,7 @@
 					clearTimeout(timer);
 					resetBtn();
 					logger.error("[CommentComposer] 检测 Jable 超时");
-					Toast$1(__$1("commentNetTimeout"), 2e3, "error");
+					Toast(__("commentNetTimeout"), 2e3, "error");
 				}
 			});
 		}
@@ -21375,41 +21375,41 @@
             <div class="tm-custom-modal-content">
                 <div class="tm-custom-modal-title">${title}</div>
                 <div class="tm-custom-modal-message">${message}</div>
-                <button class="tm-custom-modal-close-btn">${__$1("confirmBtn")}</button>
+                <button class="tm-custom-modal-close-btn">${__("confirmBtn")}</button>
             </div>
         `);
 			modal.querySelector(".tm-custom-modal-close-btn").addEventListener("click", close);
 		}
 		showLoginPromptModal(domain) {
-			this.showLoginModal(domain, null, __$1("commentLoginPromptDesc"));
+			this.showLoginModal(domain, null, __("commentLoginPromptDesc"));
 		}
 		showLoginModal(domain, onSuccess, subtitleText = "") {
 			let provider = null;
 			if (window.loginManager && domain) provider = window.loginManager.providers.find((p) => p.domains.some((d) => domain.includes(d)));
 			if (!provider && window.loginManager) provider = window.loginManager.getMatchingProvider();
 			const siteTitle = provider ? provider.siteKey === "JABLE" ? "Jable.tv" : provider.siteKey === "MISSAV" ? "MissAV" : provider.siteKey : "Jable.tv";
-			const subtitleHtml = subtitleText ? `<div class="mp-composer-modal-subtitle">${subtitleText}</div>` : `<div class="mp-composer-modal-subtitle">${__$1("commentLoginSyncDesc")}</div>`;
+			const subtitleHtml = subtitleText ? `<div class="mp-composer-modal-subtitle">${subtitleText}</div>` : `<div class="mp-composer-modal-subtitle">${__("commentLoginSyncDesc")}</div>`;
 			const { modal, close } = createModal(`
             <div class="tm-custom-modal-content mp-composer-modal-card">
                 <div class="mp-composer-modal-title">${_f("commentLoginModalTitle", { site: siteTitle })}</div>
                 ${subtitleHtml}
                 <div class="mp-composer-form">
                     <div class="mp-composer-form-field">
-                        <label class="mp-composer-label">${__$1("commentLoginUserLabel")}</label>
-                        <input type="text" class="tm-login-username" placeholder="${__$1("commentLoginUserPlaceholder")}" autocomplete="username" />
+                        <label class="mp-composer-label">${__("commentLoginUserLabel")}</label>
+                        <input type="text" class="tm-login-username" placeholder="${__("commentLoginUserPlaceholder")}" autocomplete="username" />
                     </div>
                     <div class="mp-composer-form-field">
-                        <label class="mp-composer-label">${__$1("commentLoginPassLabel")}</label>
-                        <input type="password" class="tm-login-password" placeholder="${__$1("commentLoginPassPlaceholder")}" autocomplete="current-password" />
+                        <label class="mp-composer-label">${__("commentLoginPassLabel")}</label>
+                        <input type="password" class="tm-login-password" placeholder="${__("commentLoginPassPlaceholder")}" autocomplete="current-password" />
                     </div>
                     <label class="mp-composer-checkbox-row" for="tm-login-remember">
                         <input type="checkbox" id="tm-login-remember" class="tm-tag-checkbox mp-composer-checkbox" checked />
-                        <span class="mp-composer-checkbox-label">${__$1("commentLoginRemember")}</span>
+                        <span class="mp-composer-checkbox-label">${__("commentLoginRemember")}</span>
                     </label>
                 </div>
                 <div class="mp-composer-modal-buttons">
-                    <button type="button" class="tm-custom-modal-cancel-btn">${__$1("cancel")}</button>
-                    <button type="button" class="tm-custom-modal-submit-btn">${__$1("commentLoginBtn")}</button>
+                    <button type="button" class="tm-custom-modal-cancel-btn">${__("cancel")}</button>
+                    <button type="button" class="tm-custom-modal-submit-btn">${__("commentLoginBtn")}</button>
                 </div>
             </div>
         `);
@@ -21442,13 +21442,13 @@
 				const password = passwordInput.value.trim();
 				const remember = modal.querySelector("#tm-login-remember").checked;
 				if (!username || !password) {
-					Toast$1(__$1("commentLoginEmptyWarn"), 2e3, "warning");
+					Toast(__("commentLoginEmptyWarn"), 2e3, "warning");
 					return;
 				}
 				usernameInput.disabled = true;
 				passwordInput.disabled = true;
 				submitBtn.disabled = true;
-				submitBtn.textContent = __$1("commentLoggingIn");
+				submitBtn.textContent = __("commentLoggingIn");
 				cancelBtn.disabled = true;
 				try {
 					if (!provider && window.loginManager && domain) provider = window.loginManager.providers.find((p) => p.domains.some((d) => domain.includes(d)));
@@ -21466,16 +21466,16 @@
 						usernameInput.disabled = false;
 						passwordInput.disabled = false;
 						submitBtn.disabled = false;
-						submitBtn.textContent = __$1("commentLoginBtn");
+						submitBtn.textContent = __("commentLoginBtn");
 						cancelBtn.disabled = false;
 					}
 				} catch (err) {
 					console.error("[CommentComposer] 弹窗登录失败:", err);
-					Toast$1(__$1("commentLoginRetryError"), 2e3, "error");
+					Toast(__("commentLoginRetryError"), 2e3, "error");
 					usernameInput.disabled = false;
 					passwordInput.disabled = false;
 					submitBtn.disabled = false;
-					submitBtn.textContent = __$1("commentLoginBtn");
+					submitBtn.textContent = __("commentLoginBtn");
 					cancelBtn.disabled = false;
 				}
 			});
@@ -21489,11 +21489,11 @@
 		showCommentInputModal(commentForm, targetUrl, domain) {
 			const { modal, close } = createModal(`
             <div class="tm-custom-modal-content">
-                <div class="tm-custom-modal-title">${__$1("commentPublishTitle")}</div>
-                <textarea class="tm-comment-input-textarea" placeholder="${__$1("commentTextPlaceholder")}" maxlength="1000"></textarea>
+                <div class="tm-custom-modal-title">${__("commentPublishTitle")}</div>
+                <textarea class="tm-comment-input-textarea" placeholder="${__("commentTextPlaceholder")}" maxlength="1000"></textarea>
                 <div class="mp-composer-modal-buttons">
-                    <button class="tm-custom-modal-cancel-btn">${__$1("cancel")}</button>
-                    <button class="tm-custom-modal-submit-btn">${__$1("commentSubmitBtn")}</button>
+                    <button class="tm-custom-modal-cancel-btn">${__("cancel")}</button>
+                    <button class="tm-custom-modal-submit-btn">${__("commentSubmitBtn")}</button>
                 </div>
             </div>
         `);
@@ -21515,16 +21515,16 @@
 			submitBtn.addEventListener("click", () => {
 				const commentText = textarea.value.trim();
 				if (!commentText) {
-					Toast$1(__$1("commentEmptyWarn"), 2e3, "warning");
+					Toast(__("commentEmptyWarn"), 2e3, "warning");
 					return;
 				}
 				if (commentText.length < 3) {
-					Toast$1(__$1("commentTooShortWarn"), 2e3, "warning");
+					Toast(__("commentTooShortWarn"), 2e3, "warning");
 					return;
 				}
 				textarea.disabled = true;
 				submitBtn.disabled = true;
-				submitBtn.textContent = __$1("commentSubmitting");
+				submitBtn.textContent = __("commentSubmitting");
 				cancelBtn.disabled = true;
 				const provider = window.loginManager && window.loginManager.providers.find((p) => p.domains.some((d) => domain.includes(d)));
 				(async () => {
@@ -21565,20 +21565,20 @@
 										if (resHtml.includes("error-field") || resHtml.includes("class=\"error\"") || resHtml.includes("class=\"err\"")) {
 											const docErr = new DOMParser().parseFromString(resHtml, "text/html");
 											const errEl = docErr.querySelector(".error") || docErr.querySelector(".err") || docErr.querySelector(".message-error");
-											Toast$1(errEl ? errEl.textContent.trim() : __$1("commentPostFailed"), 3e3, "error");
+											Toast(errEl ? errEl.textContent.trim() : __("commentPostFailed"), 3e3, "error");
 											resolve(false);
 										} else {
-											Toast$1(__$1("commentPostedSuccess"), 2e3, "success");
+											Toast(__("commentPostedSuccess"), 2e3, "success");
 											resolve(true);
 										}
 									} else {
-										Toast$1(_f("commentSubmitFailed", { msg: `HTTP ${res.status}` }), 2e3, "error");
+										Toast(_f("commentSubmitFailed", { msg: `HTTP ${res.status}` }), 2e3, "error");
 										resolve(false);
 									}
 								},
 								onerror: (err) => {
 									logger.error("[CommentComposer] 提交评论失败:", err);
-									Toast$1(__$1("commentNetworkRetry"), 2e3, "error");
+									Toast(__("commentNetworkRetry"), 2e3, "error");
 									resolve(false);
 								}
 							});
@@ -21589,14 +21589,14 @@
 						} else {
 							textarea.disabled = false;
 							submitBtn.disabled = false;
-							submitBtn.textContent = __$1("commentSubmitBtn");
+							submitBtn.textContent = __("commentSubmitBtn");
 							cancelBtn.disabled = false;
 						}
 					} catch (err) {
 						logger.error("[CommentComposer] 发表评论失败:", err);
 						textarea.disabled = false;
 						submitBtn.disabled = false;
-						submitBtn.textContent = __$1("commentSubmitBtn");
+						submitBtn.textContent = __("commentSubmitBtn");
 						cancelBtn.disabled = false;
 					}
 				})();
@@ -21728,12 +21728,12 @@
 			if (uploadBtn) uploadBtn.addEventListener("click", async (e) => {
 				e.stopPropagation();
 				if (this._logs.length === 0) {
-					Toast$1("暂无日志可上传", 1500, "info");
+					Toast("暂无日志可上传", 1500, "info");
 					return;
 				}
 				const config = SyncManager.getWebDavConfig();
 				if (!WebDavClient.hasValidEndpoint(config)) {
-					Toast$1("请先在设置中配置 WebDAV 服务器", 2e3, "error");
+					Toast("请先在设置中配置 WebDAV 服务器", 2e3, "error");
 					return;
 				}
 				try {
@@ -21744,9 +21744,9 @@
 					const subPath = `logs/debug/${(typeof window !== "undefined" ? window.location.pathname.split("/").filter(Boolean).pop() || "GLOBAL" : "GLOBAL").toUpperCase()}_${ts}.txt`;
 					const fullText = this._logs.map((l) => `[${l.time}] [${l.level.toUpperCase()}] ${l.text}`).join("\n");
 					await WebDavClient.uploadFile(config, subPath, fullText, "text/plain; charset=utf-8");
-					Toast$1(`日志已上传至 WebDAV: ${subPath}`, 2500, "success");
+					Toast(`日志已上传至 WebDAV: ${subPath}`, 2500, "success");
 				} catch (err) {
-					Toast$1(`上传日志失败: ${err.message || err}`, 2500, "error");
+					Toast(`上传日志失败: ${err.message || err}`, 2500, "error");
 				} finally {
 					uploadBtn.textContent = "上传";
 				}
@@ -21755,16 +21755,16 @@
 				e.stopPropagation();
 				this._logs = [];
 				this._renderLogs();
-				Toast$1("已清空调试日志", 1200, "info");
+				Toast("已清空调试日志", 1200, "info");
 			});
 			copyBtn.addEventListener("click", async (e) => {
 				e.stopPropagation();
 				if (this._logs.length === 0) {
-					Toast$1("暂无日志可复制", 1500, "info");
+					Toast("暂无日志可复制", 1500, "info");
 					return;
 				}
-				if (await copyToClipboard(this._logs.map((l) => `[${l.time}] [${l.level.toUpperCase()}] ${l.text}`).join("\n"))) Toast$1(__$1("hudCopiedToast"), 1800, "success");
-				else Toast$1(__$1("copyFailedToast"), 2500, "error");
+				if (await copyToClipboard(this._logs.map((l) => `[${l.time}] [${l.level.toUpperCase()}] ${l.text}`).join("\n"))) Toast(__("hudCopiedToast"), 1800, "success");
+				else Toast(__("copyFailedToast"), 2500, "error");
 			});
 		}
 		static addLog(text, level = "info") {
@@ -22614,8 +22614,8 @@
 		}
 		async copyCode(code) {
 			const success = await copyToClipboard(code);
-			if (success) Toast$1(_f("codeCopiedToast", { code }), 2e3, "success");
-			else Toast$1(_f("codeCopyFailedToast", { code }), 3e3, "warning");
+			if (success) Toast(_f("codeCopiedToast", { code }), 2e3, "success");
+			else Toast(_f("codeCopyFailedToast", { code }), 3e3, "warning");
 			return success;
 		}
 		show(code, targetEl, options = {}) {
@@ -22662,9 +22662,9 @@
 			}
 			const pop = this._popover;
 			pop.setAttribute("data-current-code", cleanCode);
-			const loadingText = __$1("previewLoading") || "正在加载预览...";
-			const notFoundText = __$1("previewNotFound") || "暂无预览小视频";
-			const jumpTip = __$1("goToVideo") || "点击跳转到视频页面";
+			const loadingText = __("previewLoading") || "正在加载预览...";
+			const notFoundText = __("previewNotFound") || "暂无预览小视频";
+			const jumpTip = __("goToVideo") || "点击跳转到视频页面";
 			pop.innerHTML = `<div class="jc-code-preview-video-wrap" title="${esc(jumpTip)}">
             <div class="jc-code-preview-loading">
                 <div class="jc-code-preview-spinner"></div>
@@ -22843,7 +22843,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.126-beta.007";
+		return "5.7.126-beta.008";
 	}
 	function compareVersions(v1, v2) {
 		if (!v1 && !v2) return 0;
@@ -23204,13 +23204,13 @@
 		});
 		if (comment.isCountdownComment) diagItems.push({
 			key: "meta:countdown",
-			label: comment.countdownApplied ? __$1("commentCountdownConvert") : __$1("commentCountdownReverted"),
+			label: comment.countdownApplied ? __("commentCountdownConvert") : __("commentCountdownReverted"),
 			kind: "cd"
 		});
 		const defaultReasonCode = pickDefaultReasonCode(comment, previewText);
-		const chipsHTML = REPORT_REASONS.map((r) => `<button type="button" class="tm-report-chip${r.code === defaultReasonCode ? " active" : ""}" data-reason-code="${r.code}">${esc(__$1(r.labelKey))}</button>`).join("");
+		const chipsHTML = REPORT_REASONS.map((r) => `<button type="button" class="tm-report-chip${r.code === defaultReasonCode ? " active" : ""}" data-reason-code="${r.code}">${esc(__(r.labelKey))}</button>`).join("");
 		const diagSectionHTML = diagItems.length > 0 ? `<div class="tm-report-diag-box">
-                <div class="tm-report-diag-label">${esc(__$1("reportParsedTitle"))}</div>
+                <div class="tm-report-diag-label">${esc(__("reportParsedTitle"))}</div>
                 <div class="tm-report-diag-pills">
                     ${diagItems.map((item) => `<button type="button" class="tm-report-diag-pill is-${item.kind}" data-diag-key="${esc(item.key)}">${esc(item.label)}</button>`).join("")}
                 </div>
@@ -23218,7 +23218,7 @@
 		const { modal, close } = createModal(`
         <div class="tm-report-modal-dialog">
             <div class="tm-report-modal-header">
-                <div class="tm-custom-modal-title">${esc(__$1("reportTitle"))}</div>
+                <div class="tm-custom-modal-title">${esc(__("reportTitle"))}</div>
             </div>
             <div class="tm-report-modal-body">
                 <div class="tm-report-modal-preview">${esc(previewText)}</div>
@@ -23227,17 +23227,17 @@
                 <div class="tm-report-context-zone">
                     <div class="tm-report-quick-presets"></div>
                     <input type="text" class="tm-report-smart-input" maxlength="160" />
-                    <button type="button" class="tm-report-expand-note-btn is-hidden">${esc(__$1("reportAddNoteBtn"))}</button>
+                    <button type="button" class="tm-report-expand-note-btn is-hidden">${esc(__("reportAddNoteBtn"))}</button>
                 </div>
             </div>
             <div class="tm-report-modal-buttons">
-                <button type="button" class="tm-custom-modal-cancel-btn">${esc(__$1("cancel") || "取消")}</button>
-                <button type="button" class="tm-custom-modal-submit-btn">${esc(__$1("confirm") || "提交")}</button>
+                <button type="button" class="tm-custom-modal-cancel-btn">${esc(__("cancel") || "取消")}</button>
+                <button type="button" class="tm-custom-modal-submit-btn">${esc(__("confirm") || "提交")}</button>
             </div>
         </div>
     `, { extraClass: "tm-report-modal-overlay" });
 		let selectedReasonCode = defaultReasonCode;
-		let selectedReasonLabel = __$1(REPORT_REASONS.find((r) => r.code === defaultReasonCode)?.labelKey || REPORT_REASONS[0].labelKey);
+		let selectedReasonLabel = __(REPORT_REASONS.find((r) => r.code === defaultReasonCode)?.labelKey || REPORT_REASONS[0].labelKey);
 		const flaggedItems = new Set();
 		const selectedPresets = new Set();
 		let forceShowSpamInput = false;
@@ -23247,12 +23247,12 @@
 		const expandNoteBtn = modal.querySelector(".tm-report-expand-note-btn");
 		const syncContextZone = () => {
 			const reasonMeta = REPORT_REASONS.find((r) => r.code === selectedReasonCode) || REPORT_REASONS[0];
-			smartInput.placeholder = __$1(reasonMeta.placeholderKey);
+			smartInput.placeholder = __(reasonMeta.placeholderKey);
 			presetsEl.innerHTML = "";
 			if (reasonMeta.presets.length > 0) {
 				presetsEl.classList.remove("is-hidden");
 				for (const presetKey of reasonMeta.presets) {
-					const label = __$1(presetKey);
+					const label = __(presetKey);
 					const btn = document.createElement("button");
 					btn.type = "button";
 					btn.className = `tm-report-preset-btn${selectedPresets.has(label) ? " active" : ""}`;
@@ -23319,7 +23319,7 @@
 			if (submitBtn.disabled) return;
 			const dedupKey = `${videoCode || ""}::${comment.id || ""}::${selectedReasonCode}`;
 			if (_submittedReportKeys.has(dedupKey)) {
-				Toast$1(__$1("reportDuplicate"), 1800, "info");
+				Toast(__("reportDuplicate"), 1800, "info");
 				return;
 			}
 			submitBtn.disabled = true;
@@ -23354,13 +23354,13 @@
 			} catch (err) {
 				logger.warn("[Report] 构建上报载荷失败:", err);
 				submitBtn.disabled = false;
-				Toast$1(__$1("reportSavedLocal"), 2e3, "info");
+				Toast(__("reportSavedLocal"), 2e3, "info");
 				return;
 			}
 			_submittedReportKeys.add(dedupKey);
 			DebugLogPanel.addLog(`[REPORT] 评论上报: [${selectedReasonCode}:${selectedReasonLabel}] id=${comment.id} (${videoCode})`, "warn");
 			close();
-			Toast$1(__$1("reportSubmitting"), 1200, "info");
+			Toast(__("reportSubmitting"), 1200, "info");
 			(async () => {
 				let reportedToDb = false;
 				const tasks = [];
@@ -23383,8 +23383,8 @@
 					}
 				})());
 				await Promise.allSettled(tasks);
-				if (reportedToDb) Toast$1(__$1("reportSuccess"), 2200, "success");
-				else Toast$1(__$1("reportSavedLocal"), 2e3, "info");
+				if (reportedToDb) Toast(__("reportSuccess"), 2200, "success");
+				else Toast(__("reportSavedLocal"), 2e3, "info");
 			})();
 		});
 	}
@@ -23423,7 +23423,7 @@
 		const isLongText = c.text && c.text.length > 200;
 		const isExpanded = expandedCommentIds ? expandedCommentIds.has(c.id) || Boolean(c.isExpanded) : false;
 		const textClass = isLongText ? "jc-body-text jc-body-text--collapsible" : "jc-body-text";
-		const expandBtnText = isExpanded ? __$1("commentsCollapse") || "收起" : __$1("commentsExpand") || "展开";
+		const expandBtnText = isExpanded ? __("commentsCollapse") || "收起" : __("commentsExpand") || "展开";
 		const rawTextHtml = c.textHtml || c.text || "";
 		const expandBtn = isLongText ? `<div class="jc-body-text-content">${rawTextHtml}</div><button class="jc-toggle-expand-btn">${expandBtnText}</button>` : rawTextHtml;
 		const safeUserUrl = c.userUrl ? sanitizeCommentUrl(c.userUrl) : "";
@@ -23432,7 +23432,7 @@
 		const scoreHtml = c.score ? `<span class="jc-score-badge" title="评分">${esc(c.score)}</span>` : "";
 		const hasTimestamps = Array.isArray(c.timestamps) && c.timestamps.length > 0;
 		const isConverted = !!c.countdownApplied;
-		const btnText = isConverted ? __$1("commentCountdownReverted") || "显示倒数" : __$1("commentCountdownConvert") || "转为正序";
+		const btnText = isConverted ? __("commentCountdownReverted") || "显示倒数" : __("commentCountdownConvert") || "转为正序";
 		const countdownBtn = hasTimestamps ? `<button class="jc-action-btn jc-countdown-btn${isConverted ? " jc-countdown-btn--active" : ""}" title="${esc(isConverted ? "当前已换算为实际播放时间，点击恢复显示原始倒数" : "若评论内容为剩余倒数时间，点击换算为实际播放时间")}">${esc(btnText)}</button>` : "";
 		const spamHtml = c.spam && c.spam.label === "SPAM" ? `<span class="jc-spam-badge" title="${esc(c.spam.reason || "")}">灌水: ${esc(c.spam.category || "")}</span>` : "";
 		const aiInsight = c._aiInsight || null;
@@ -23454,7 +23454,7 @@
                     <div class="jc-hdr-right jc-badge-group">
                         <div class="jc-row-actions">
                             ${countdownBtn}
-                            ${hasTimestamps ? `<button class="jc-action-btn jc-save-all-btn" title="${esc(__$1("saveAllHighlights") || "转存高光")}" data-comment-id="${safeCommentId}">转存</button>` : ""}
+                            ${hasTimestamps ? `<button class="jc-action-btn jc-save-all-btn" title="${esc(__("saveAllHighlights") || "转存高光")}" data-comment-id="${safeCommentId}">转存</button>` : ""}
                             ${debugReportBtn}
                         </div>
                         <div class="jc-row-meta">
@@ -24051,7 +24051,7 @@
 			const commentSources = this.getEnabledCommentSources();
 			if (LlmService.isFeatureEnabled("featureCommentBrief")) return [{
 				key: "ai",
-				label: __$1("commentAiBrief") || "AI 简报",
+				label: __("commentAiBrief") || "AI 简报",
 				isAiScreen: true
 			}, ...commentSources];
 			return commentSources;
@@ -24104,7 +24104,7 @@
 							comment.timestamps.forEach((ts) => {
 								lm.addTabFromTime(ts.seconds, comment.rawText ? comment.rawText.slice(0, 30) : (comment.text || "").slice(0, 30));
 							});
-							Toast$1(_f("commentTimestampsSaved", { n: comment.timestamps.length }), 2e3, "success");
+							Toast(_f("commentTimestampsSaved", { n: comment.timestamps.length }), 2e3, "success");
 						}
 						const container = (this.playerCore?.uiManager?.shadowRoot || document.querySelector("miss-player-root")?.shadowRoot)?.querySelector(".tm-player-container");
 						if (container && (container.scrollTop !== 0 || container.scrollLeft !== 0)) {
@@ -24284,7 +24284,7 @@
 				this.targetVideo.currentTime = targetSecs;
 				this.targetVideo.play().catch(() => {});
 				const favSuffix = (link ? link.classList.contains("is-favorited") : false) ? " (已在片段列表中)" : "";
-				Toast$1(isRange && secs.length >= 2 ? `已跳转至区间 ${formatSeconds(secs[0])} ~ ${formatSeconds(secs[1])}${favSuffix}` : `已跳转至 ${formatSeconds(targetSecs)}${favSuffix}`, 2e3, "info");
+				Toast(isRange && secs.length >= 2 ? `已跳转至区间 ${formatSeconds(secs[0])} ~ ${formatSeconds(secs[1])}${favSuffix}` : `已跳转至 ${formatSeconds(targetSecs)}${favSuffix}`, 2e3, "info");
 				const lm = this.getLoopManager();
 				if (isRange && secs.length >= 2 && lm && typeof lm.setLoopRange === "function") lm.setLoopRange(secs[0], secs[1]);
 				if (this.uiManager) this.uiManager.showControls();
@@ -24310,7 +24310,7 @@
 			}
 			if (this.uiManager) this.uiManager.showControls();
 			if (isFavorited) {
-				Toast$1(__$1("commentTimeInListToast"), 1500, "info");
+				Toast(__("commentTimeInListToast"), 1500, "info");
 				return;
 			}
 			const card = link ? link.closest(".jc-stream-row, .jc-card") : null;
@@ -24324,9 +24324,9 @@
 			if (link) {
 				link.classList.add("is-favorited");
 				const starBtn = link.querySelector(".jc-time-star-btn");
-				if (starBtn) starBtn.title = __$1("commentTimeInListTitle");
+				if (starBtn) starBtn.title = __("commentTimeInListTitle");
 			}
-			Toast$1(Array.isArray(secs) && secs.length >= 2 ? _f("commentSavedRangeToast", {
+			Toast(Array.isArray(secs) && secs.length >= 2 ? _f("commentSavedRangeToast", {
 				start: formatSeconds(secs[0]),
 				end: formatSeconds(secs[1])
 			}) : _f("commentSavedPointToast", { time: formatSeconds(targetSecs) }), 2e3, "success");
@@ -24350,10 +24350,10 @@
 			if (btn) {
 				const isConverted = Boolean(comment.countdownApplied);
 				btn.classList.toggle("jc-countdown-btn--active", isConverted);
-				btn.textContent = isConverted ? __$1("commentCountdownReverted") || "显示倒数" : __$1("commentCountdownConvert") || "转为正序";
+				btn.textContent = isConverted ? __("commentCountdownReverted") || "显示倒数" : __("commentCountdownConvert") || "转为正序";
 				btn.title = isConverted ? "当前已换算为实际播放时间，点击恢复显示原始倒数" : "若评论内容为剩余倒数时间，点击换算为实际播放时间";
 			}
-			Toast$1(comment.countdownApplied ? "已换算为实际播放时间" : "已恢复显示原始倒数", 1500, "info");
+			Toast(comment.countdownApplied ? "已换算为实际播放时间" : "已恢复显示原始倒数", 1500, "info");
 			CommentDebugCollector.recordCountdownAdjustment(this.videoCode, comment, duration);
 		}
 		findCommentById(commentId) {
@@ -24980,26 +24980,26 @@
                 <div class="tm-comment-drawer-pill" title="收起"></div>
                 <div class="tm-comment-tag-select-modal">
                     <div class="tm-tag-select-header">
-                        <span class="tm-tag-select-title">${__$1("commentAttachHighlights")}</span>
+                        <span class="tm-tag-select-title">${__("commentAttachHighlights")}</span>
                         <div class="tm-tag-select-btn-group">
-                            <button type="button" class="tm-tag-select-all-btn">${__$1("selectAll")}</button>
-                            <button type="button" class="tm-tag-deselect-all-btn">${__$1("clearAll")}</button>
-                            <button type="button" class="tm-tag-select-close-btn" title="${__$1("commentHideClipsTitle")}">${CLOSE_LINE}</button>
+                            <button type="button" class="tm-tag-select-all-btn">${__("selectAll")}</button>
+                            <button type="button" class="tm-tag-deselect-all-btn">${__("clearAll")}</button>
+                            <button type="button" class="tm-tag-select-close-btn" title="${__("commentHideClipsTitle")}">${CLOSE_LINE}</button>
                         </div>
                     </div>
                     <div class="tm-tag-select-list"></div>
                 </div>
                 <div class="tm-comment-submit-bar">
-                    <button type="button" class="tm-comment-add-tag-btn" title="${__$1("commentAttachHighlights")}">
+                    <button type="button" class="tm-comment-add-tag-btn" title="${__("commentAttachHighlights")}">
                         ${ICON_PLUS}
                         <span class="tm-add-tag-badge is-hidden">0</span>
                     </button>
-                    <input type="text" class="tm-comment-text-input" placeholder="${__$1("commentInputPlaceholder")}" />
-                    <button type="button" class="tm-comment-send-btn">${__$1("send")}</button>
+                    <input type="text" class="tm-comment-text-input" placeholder="${__("commentInputPlaceholder")}" />
+                    <button type="button" class="tm-comment-send-btn">${__("send")}</button>
                 </div>
             </div>
-            <button class="tm-comment-fab-btn" title="${__$1("commentPublishTitle")}">${ICON_COMMENT_WRITE}</button>
-            <button class="tm-show-controls-float-btn" title="${__$1("commentShowControlsTitle")}">${KEYBOARD}</button>
+            <button class="tm-comment-fab-btn" title="${__("commentPublishTitle")}">${ICON_COMMENT_WRITE}</button>
+            <button class="tm-show-controls-float-btn" title="${__("commentShowControlsTitle")}">${KEYBOARD}</button>
         `;
 			this.commentsList = this.commentsPanel.querySelector(".tm-comments-list");
 			this.loadingElement = this.commentsPanel.querySelector(".tm-comment-loading");
@@ -25341,7 +25341,7 @@
 					e.stopPropagation();
 					const nextCollapsed = !(collapsible.getAttribute("data-collapsed") === "true");
 					collapsible.setAttribute("data-collapsed", nextCollapsed ? "true" : "false");
-					toggleExpandBtn.textContent = nextCollapsed ? __$1("commentsExpand") || "展开" : __$1("commentsCollapse") || "收起";
+					toggleExpandBtn.textContent = nextCollapsed ? __("commentsExpand") || "展开" : __("commentsCollapse") || "收起";
 					const card = collapsible.closest(".jc-stream-row, .jc-card");
 					const cid = card ? card.getAttribute("data-id") : null;
 					if (cid) {
@@ -25355,7 +25355,7 @@
 						e.stopPropagation();
 						collapsible.setAttribute("data-collapsed", "false");
 						const btn = collapsible.querySelector(".jc-toggle-expand-btn");
-						if (btn) btn.textContent = __$1("commentsCollapse") || "收起";
+						if (btn) btn.textContent = __("commentsCollapse") || "收起";
 						const card = collapsible.closest(".jc-stream-row, .jc-card");
 						const cid = card ? card.getAttribute("data-id") : null;
 						if (cid) this.expandedCommentIds.add(cid);
@@ -25448,7 +25448,7 @@
 				this.loadComments(1);
 			} else {
 				logger.warn("[CommentPanel] 无法从当前URL解析到视频番号。");
-				if (this.commentsList) this.commentsList.innerHTML = `<div class="tm-comment-error">${__$1("commentNoCodeError")}</div>`;
+				if (this.commentsList) this.commentsList.innerHTML = `<div class="tm-comment-error">${__("commentNoCodeError")}</div>`;
 			}
 			if (typeof ResizeObserver !== "undefined" && this.commentsPanel) {
 				const resizeObserver = new ResizeObserver((entries) => {
@@ -25855,8 +25855,8 @@
 							"shadow"
 						] : ["jable", "fs1.app"];
 						const siteName = isJavlibSection ? "JAVLibrary" : "Jable.tv";
-						if (await logger.copyLogs(filterKeywords)) Toast$1(_f("commentLogCopied", { site: siteName }), 3e3, "success");
-						else Toast$1(__$1("commentLogCopyFailed"), 3e3, "error");
+						if (await logger.copyLogs(filterKeywords)) Toast(_f("commentLogCopied", { site: siteName }), 3e3, "success");
+						else Toast(__("commentLogCopyFailed"), 3e3, "error");
 					});
 				});
 				const jableHdr = this.commentsList.querySelector("#tm-comment-section-jable .tm-comment-section-hdr");
@@ -25978,8 +25978,8 @@
 			} catch (_) {}
 			if (this.commentFilterPill) this.commentFilterPill.classList.toggle("is-active", Boolean(this.isHighlightFilterActive));
 			this.renderCommentsList();
-			if (this.isHighlightFilterActive) Toast$1(__$1("commentFilterOnToast"), 1600, "info");
-			else Toast$1(__$1("commentFilterOffToast"), 1400, "info");
+			if (this.isHighlightFilterActive) Toast(__("commentFilterOnToast"), 1600, "info");
+			else Toast(__("commentFilterOffToast"), 1400, "info");
 		}
 		syncActiveSourceView() {
 			if (!this.commentsList) return;
@@ -26049,11 +26049,11 @@
 					let tailHtml = "";
 					if (this._aiBriefLoading) tailHtml = "<span class=\"tm-tab-count\">...</span>";
 					else if (isUnreadReady) {
-						const readyText = __$1("commentAiTabReady") || "可查看";
+						const readyText = __("commentAiTabReady") || "可查看";
 						tailHtml = `<span class="tm-ai-ready-badge">${hlCount > 0 ? `${readyText} · ${hlCount}` : readyText}</span><span class="tm-ai-ready-dot" aria-hidden="true"></span>`;
 					} else if (hlCount > 0) tailHtml = `<span class="tm-tab-count">${hlCount}</span>`;
 					else if (hasData) tailHtml = "<span class=\"tm-ai-ready-dot is-viewed\" aria-hidden=\"true\"></span>";
-					const tabTitle = isUnreadReady ? __$1("commentAiTabReadyTitle") || "AI 简报已就绪，点击查看" : s.label;
+					const tabTitle = isUnreadReady ? __("commentAiTabReadyTitle") || "AI 简报已就绪，点击查看" : s.label;
 					return `
                         <button type="button" class="${clsList.join(" ")}" data-site="ai" title="${esc(tabTitle)}" aria-label="${esc(tabTitle)}">
                             ${ICON_SPARKLES}
@@ -26312,7 +26312,7 @@
 			const waitedInitialComments = Boolean(this._initialCommentsPromise || anySiteLoading);
 			const waitedSubSearch = Boolean(subMgr?._searchPromise || subMgr?._searching || subMgr?._initPromise);
 			const beforeCount = this._collectAiEligibleComments().length;
-			if (!silent && (waitedInitialComments || anySiteHasMore || waitedSubSearch || subMgr?._autoPickPromise || subMgr?.waitUntilReady)) Toast$1(__$1("aiWaitContexts"), 2200, "info");
+			if (!silent && (waitedInitialComments || anySiteHasMore || waitedSubSearch || subMgr?._autoPickPromise || subMgr?.waitUntilReady)) Toast(__("aiWaitContexts"), 2200, "info");
 			const drainPromise = waitedInitialComments || anySiteHasMore ? this.drainAllCommentPages({
 				maxPagesPerSite: 15,
 				timeoutMs: drainTimeoutMs
@@ -26392,7 +26392,7 @@
 		async generateAiBrief({ forceRefresh = false, silent = false } = {}) {
 			if (this._aiBriefLoading) return;
 			if (!LlmService.isFeatureEnabled("featureCommentBrief")) {
-				if (!silent) Toast$1(__$1("aiBriefNeedEnabled"), 2400, "info");
+				if (!silent) Toast(__("aiBriefNeedEnabled"), 2400, "info");
 				return;
 			}
 			const targetCode = this.videoCode || "";
@@ -26409,8 +26409,8 @@
 				const comments = this._collectAiEligibleComments();
 				const ctx = this._collectHighlightFusionContext();
 				if (!comments.length && !ctx.cues.length) {
-					this._aiBriefError = __$1("aiErrNoFusionData");
-					if (!silent) Toast$1(this._aiBriefError, 2e3, "info");
+					this._aiBriefError = __("aiErrNoFusionData");
+					if (!silent) Toast(this._aiBriefError, 2e3, "info");
 					return;
 				}
 				const commentSources = this._collectActiveCommentSourceLabels();
@@ -26441,21 +26441,21 @@
 							fromCache: Boolean(fusionRes.fromCache),
 							cachedAt: fusionRes.cachedAt || 0
 						});
-						if (forceRefresh && !silent) Toast$1(__$1("aiBriefRegenerated"), 2e3, "success");
+						if (forceRefresh && !silent) Toast(__("aiBriefRegenerated"), 2e3, "success");
 						return;
 					}
 					if (fusionRes?.skipped && !comments.length) {
-						this._aiBriefError = fusionRes.error || __$1("aiErrLowSignal");
+						this._aiBriefError = fusionRes.error || __("aiErrLowSignal");
 						return;
 					}
 					if (fusionRes?.refused) {
-						this._aiBriefError = fusionRes.error || __$1("aiErrRefused");
-						if (!silent) Toast$1(this._aiBriefError, 2400, "info");
+						this._aiBriefError = fusionRes.error || __("aiErrRefused");
+						if (!silent) Toast(this._aiBriefError, 2400, "info");
 						return;
 					}
 				}
 				if (!comments.length) {
-					this._aiBriefError = __$1("aiNoBriefFromCommentsAndFusion");
+					this._aiBriefError = __("aiNoBriefFromCommentsAndFusion");
 					return;
 				}
 				const res = await summarizeCommentsWithLlm({
@@ -26467,8 +26467,8 @@
 					forceRefresh
 				});
 				if (!res || !res.ok || !res.brief) {
-					this._aiBriefError = res?.error || __$1("aiErrBriefFailed");
-					if (!silent) Toast$1(this._aiBriefError, 2400, "info");
+					this._aiBriefError = res?.error || __("aiErrBriefFailed");
+					if (!silent) Toast(this._aiBriefError, 2400, "info");
 					return;
 				}
 				this._renderAiBriefCard(res.brief, null, {
@@ -26476,10 +26476,10 @@
 					fromCache: Boolean(res.fromCache),
 					cachedAt: res.cachedAt || 0
 				});
-				if (forceRefresh && !silent) Toast$1(__$1("aiBriefRegenerated"), 2e3, "success");
+				if (forceRefresh && !silent) Toast(__("aiBriefRegenerated"), 2e3, "success");
 			} catch (err) {
-				this._aiBriefError = LlmService.redactSecrets(err?.message || __$1("aiErrBriefFailed"));
-				if (!silent) Toast$1(this._aiBriefError, 2400, "error");
+				this._aiBriefError = LlmService.redactSecrets(err?.message || __("aiErrBriefFailed"));
+				if (!silent) Toast(this._aiBriefError, 2400, "error");
 			} finally {
 				this._aiBriefLoading = false;
 				this._hydrateAiSectionDom();
@@ -26507,18 +26507,18 @@
 			const commSources = Array.isArray(basis?.commentSources) && basis.commentSources.length > 0 ? basis.commentSources : Array.isArray(fallbackCounts.commentSources) ? fallbackCounts.commentSources : [];
 			const subCount = basis ? basis.hasSubtitles ? Number(basis.cueCount) || 0 : 0 : Number(fallbackCounts.cueCount) || 0;
 			const isAiSubHigh = (basis?.subAiTier || fallbackCounts.subAiTier) === "high";
-			if (hasMeta) parts.push(__$1("commentAiBasisMeta") || "影片基本信息");
+			if (hasMeta) parts.push(__("commentAiBasisMeta") || "影片基本信息");
 			if (commCount > 0) {
 				const srcSuffix = commSources.length > 0 ? ` · ${commSources.join("/")}` : "";
-				parts.push(`${__$1("commentAiBasisComments") || "采集评论"} (${commCount}条${srcSuffix})`);
+				parts.push(`${__("commentAiBasisComments") || "采集评论"} (${commCount}条${srcSuffix})`);
 			}
 			if (subCount > 0) {
-				const subLabel = isAiSubHigh ? __$1("commentAiBasisAiSub") || "AI严选字幕" : __$1("commentAiBasisSubtitles") || "外挂字幕";
+				const subLabel = isAiSubHigh ? __("commentAiBasisAiSub") || "AI严选字幕" : __("commentAiBasisSubtitles") || "外挂字幕";
 				parts.push(`${subLabel} (${subCount}句)`);
 			}
-			if (fromCache) parts.push(__$1("commentAiCacheTag") || "7天缓存");
+			if (fromCache) parts.push(__("commentAiCacheTag") || "7天缓存");
 			if (parts.length === 0) return "";
-			return `${__$1("commentAiBasisLabel") || "生成依据"}：${parts.join(" · ")}`;
+			return `${__("commentAiBasisLabel") || "生成依据"}：${parts.join(" · ")}`;
 		}
 		_syncAiBriefImportStates() {
 			const bodyEl = this.commentsList?.querySelector("#tm-comment-section-ai .tm-comment-section-body");
@@ -26526,8 +26526,8 @@
 			const buttons = bodyEl.querySelectorAll(".mp-ai-brief-ts-import-btn");
 			if (!buttons || buttons.length === 0) return;
 			const savedTabs = (this.getTabs?.() || []).filter((t) => t && !t.isAiSuggestion);
-			const importLabel = __$1("commentAiImportOne") || "+ 导入";
-			const importedLabel = __$1("commentAiImported") || "已导入";
+			const importLabel = __("commentAiImportOne") || "+ 导入";
+			const importedLabel = __("commentAiImported") || "已导入";
 			buttons.forEach((btn) => {
 				const sec = Number(btn.dataset?.secs);
 				if (!Number.isFinite(sec)) return;
@@ -26552,13 +26552,13 @@
 				return s;
 			};
 			const anyCommentsMore = this.getEnabledCommentSources().some((s) => Boolean(this.sites[s.key]?.hasMore || this.sites[s.key]?.loading || this.sites[s.key]?.status === "loading"));
-			statusBar.append(makePill(anyCommentsMore ? _f("aiStatusCommentsFetching", { n: commentsCount }) : _f("aiStatusComments", { n: commentsCount }), commentsCount > 0), makePill(cueCount > 0 ? _f("aiStatusSubtitles", { n: cueCount }) : subInFlight ? __$1("aiStatusSubLoading") : __$1("aiStatusNoSubtitles"), cueCount > 0));
+			statusBar.append(makePill(anyCommentsMore ? _f("aiStatusCommentsFetching", { n: commentsCount }) : _f("aiStatusComments", { n: commentsCount }), commentsCount > 0), makePill(cueCount > 0 ? _f("aiStatusSubtitles", { n: cueCount }) : subInFlight ? __("aiStatusSubLoading") : __("aiStatusNoSubtitles"), cueCount > 0));
 			if (this._aiBriefLoading) {
 				const loadingCard = document.createElement("div");
 				loadingCard.className = "mp-ai-brief-card mp-ai-screen-empty";
 				const msg = document.createElement("div");
 				msg.className = "mp-ai-screen-loading-text";
-				msg.textContent = __$1("commentAiLoadingWaitFull") || "正在后台汇总全量评论与优选字幕，完成后自动生成 AI 简报…";
+				msg.textContent = __("commentAiLoadingWaitFull") || "正在后台汇总全量评论与优选字幕，完成后自动生成 AI 简报…";
 				loadingCard.appendChild(msg);
 				bodyEl.replaceChildren(statusBar, loadingCard);
 				return;
@@ -26569,11 +26569,11 @@
 				emptyCard.className = "mp-ai-brief-card mp-ai-screen-empty";
 				const desc = document.createElement("div");
 				desc.className = "mp-ai-screen-empty-desc";
-				desc.textContent = this._aiBriefError || __$1("aiBriefEmptyDesc");
+				desc.textContent = this._aiBriefError || __("aiBriefEmptyDesc");
 				const genBtn = document.createElement("button");
 				genBtn.type = "button";
 				genBtn.className = "mp-ai-brief-generate-btn";
-				genBtn.textContent = this._aiBriefError ? __$1("aiBriefRegenerate") : __$1("aiBriefGenerate");
+				genBtn.textContent = this._aiBriefError ? __("aiBriefRegenerate") : __("aiBriefGenerate");
 				genBtn.addEventListener("click", () => this.generateAiBrief({ forceRefresh: Boolean(this._aiBriefError) }));
 				emptyCard.append(desc, genBtn);
 				bodyEl.replaceChildren(statusBar, emptyCard);
@@ -26586,7 +26586,7 @@
 			head.className = "mp-ai-brief-head";
 			const title = document.createElement("span");
 			title.className = "mp-ai-brief-title";
-			title.textContent = __$1("aiBriefTitle");
+			title.textContent = __("aiBriefTitle");
 			const headActions = document.createElement("div");
 			headActions.className = "mp-ai-brief-head-actions";
 			const parseOptEnd = (v) => v != null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null;
@@ -26600,17 +26600,17 @@
 				const importBtn = document.createElement("button");
 				importBtn.type = "button";
 				importBtn.className = "mp-ai-brief-playlist-btn";
-				importBtn.textContent = `${__$1("commentAiImportAll") || "一键导入"} (${tsItems.length})`;
-				importBtn.title = __$1("aiBriefImportAllTitle");
+				importBtn.textContent = `${__("commentAiImportAll") || "一键导入"} (${tsItems.length})`;
+				importBtn.title = __("aiBriefImportAllTitle");
 				importBtn.addEventListener("click", () => {
 					const lm = this.getLoopManager();
 					if (typeof lm?.importAllAiTimestampsToCapsules === "function") {
 						const res = lm.importAllAiTimestampsToCapsules(tsItems);
 						this._syncAiBriefImportStates();
-						Toast$1(res.added > 0 ? _f("aiBriefImportAllAdded", { n: res.added }) : __$1("aiBriefImportAllDup"), 2200, res.added > 0 ? "success" : "info");
+						Toast(res.added > 0 ? _f("aiBriefImportAllAdded", { n: res.added }) : __("aiBriefImportAllDup"), 2200, res.added > 0 ? "success" : "info");
 					} else {
 						const count = lm?.loadAiVirtualPlaylist?.(tsItems) || 0;
-						Toast$1(count > 0 ? _f("aiBriefLoadPlaylist", { n: count }) : __$1("aiBriefPlaylistDup"), 2200, "success");
+						Toast(count > 0 ? _f("aiBriefLoadPlaylist", { n: count }) : __("aiBriefPlaylistDup"), 2200, "success");
 					}
 				});
 				headActions.appendChild(importBtn);
@@ -26618,9 +26618,9 @@
 			const refreshBtn = document.createElement("button");
 			refreshBtn.type = "button";
 			refreshBtn.className = "mp-ai-brief-refresh";
-			refreshBtn.innerHTML = `${ICON_REFRESH}<span>${__$1("commentAiRegenerate") || "重新生成"}</span>`;
-			refreshBtn.title = __$1("aiBriefRefreshTitle");
-			refreshBtn.setAttribute("aria-label", __$1("commentAiRegenerate") || "重新生成");
+			refreshBtn.innerHTML = `${ICON_REFRESH}<span>${__("commentAiRegenerate") || "重新生成"}</span>`;
+			refreshBtn.title = __("aiBriefRefreshTitle");
+			refreshBtn.setAttribute("aria-label", __("commentAiRegenerate") || "重新生成");
 			refreshBtn.addEventListener("click", () => {
 				this.generateAiBrief({
 					forceRefresh: true,
@@ -26633,7 +26633,7 @@
 			if (subtitlePendingUpgrade) {
 				const notice = document.createElement("div");
 				notice.className = "mp-ai-brief-notice";
-				notice.textContent = __$1("aiBriefSubLoadingUpgrade");
+				notice.textContent = __("aiBriefSubLoadingUpgrade");
 				children.push(notice);
 			}
 			if (Array.isArray(graph?.skipZones) && graph.skipZones.length > 0) {
@@ -26645,7 +26645,7 @@
 					const chip = document.createElement("button");
 					chip.type = "button";
 					chip.className = "mp-ai-brief-skip-chip";
-					chip.textContent = `${__$1("commentAiSkipIntro") || "跳过开场"} · ${formatSeconds(jumpTo)}`;
+					chip.textContent = `${__("commentAiSkipIntro") || "跳过开场"} · ${formatSeconds(jumpTo)}`;
 					if (zone.reason) chip.title = zone.reason;
 					chip.addEventListener("click", () => this.handleTimeClick(jumpTo, chip));
 					skipRow.appendChild(chip);
@@ -26657,17 +26657,17 @@
 			[
 				[
 					"highlights",
-					__$1("commentAiHighlights") || "看点",
+					__("commentAiHighlights") || "看点",
 					brief.highlights
 				],
 				[
 					"warnings",
-					__$1("commentAiWarnings") || "避坑",
+					__("commentAiWarnings") || "避坑",
 					brief.warnings
 				],
 				[
 					"consensus",
-					__$1("commentAiConsensus") || "共识",
+					__("commentAiConsensus") || "共识",
 					brief.consensus
 				]
 			].forEach(([rowKey, labelText, contentText]) => {
@@ -26721,19 +26721,19 @@
 						addBtn.type = "button";
 						addBtn.className = "mp-ai-brief-ts-import-btn";
 						addBtn.dataset.secs = String(item.seconds);
-						addBtn.textContent = __$1("commentAiImportOne") || "+ 导入";
-						addBtn.title = __$1("aiBriefImportOneTitle");
+						addBtn.textContent = __("commentAiImportOne") || "+ 导入";
+						addBtn.title = __("aiBriefImportOneTitle");
 						addBtn.addEventListener("click", (e) => {
 							e.stopPropagation();
 							const lm = this.getLoopManager();
 							if (typeof lm?.importAiTimestampToCapsules === "function") {
 								const res = lm.importAiTimestampToCapsules(item);
 								this._syncAiBriefImportStates();
-								Toast$1(res.ok ? _f("aiBriefImportOneAdded", { t: formatSeconds(item.seconds) }) : res.duplicate ? __$1("aiBriefImportOneDup") : __$1("aiBriefImportFailed"), 2e3, res.ok ? "success" : "info");
+								Toast(res.ok ? _f("aiBriefImportOneAdded", { t: formatSeconds(item.seconds) }) : res.duplicate ? __("aiBriefImportOneDup") : __("aiBriefImportFailed"), 2e3, res.ok ? "success" : "info");
 							} else if (typeof lm?.addTabFromTime === "function") {
 								lm.addTabFromTime(item.seconds, cleanNote || rawTag);
 								this._syncAiBriefImportStates();
-								Toast$1(_f("aiBriefImportOneAdded", { t: formatSeconds(item.seconds) }), 2e3, "success");
+								Toast(_f("aiBriefImportOneAdded", { t: formatSeconds(item.seconds) }), 2e3, "success");
 							}
 						});
 						wrap.appendChild(addBtn);
@@ -26759,7 +26759,7 @@
 			}
 			const disclaimerEl = document.createElement("div");
 			disclaimerEl.className = "mp-ai-brief-disclaimer";
-			disclaimerEl.textContent = __$1("commentAiDisclaimer") || "AI 生成结果仅供参考，未必百分百正确";
+			disclaimerEl.textContent = __("commentAiDisclaimer") || "AI 生成结果仅供参考，未必百分百正确";
 			footer.appendChild(disclaimerEl);
 			children.push(footer);
 			card.replaceChildren(...children);
@@ -26785,10 +26785,10 @@
 				const starBtn = link.querySelector(".jc-time-star-btn");
 				if (isFavorited) {
 					link.classList.add("is-favorited");
-					if (starBtn) starBtn.title = __$1("commentTimeInListTitle");
+					if (starBtn) starBtn.title = __("commentTimeInListTitle");
 				} else {
 					link.classList.remove("is-favorited");
-					if (starBtn) starBtn.title = __$1("commentStarTimeTitle");
+					if (starBtn) starBtn.title = __("commentStarTimeTitle");
 				}
 			});
 		}
@@ -26936,7 +26936,7 @@
 					const loginButton = document.querySelector("button[x-on\\:click*=\"login\"]") || document.querySelector("a[href*=\"login\"]");
 					if (loginButton) {
 						loginButton.click();
-						Toast$1(__$1("commentNeedLoginPopup"), 3e3, "info");
+						Toast(__("commentNeedLoginPopup"), 3e3, "info");
 					} else if (typeof GM_openInTab === "function") GM_openInTab(`https://${SITE_DOMAINS.MISSAV.primary}/cn/login`, {
 						active: true,
 						insert: true,
@@ -26944,7 +26944,7 @@
 					});
 					else window.open(`https://${SITE_DOMAINS.MISSAV.primary}/cn/login`, "_blank");
 				} else if (isSiteDomain("JABLE")) window.location.href = "/login/";
-				else Toast$1(__$1("commentNoLoginEntry"), 2e3, "error");
+				else Toast(__("commentNoLoginEntry"), 2e3, "error");
 			} catch (e) {
 				console.error("[CommentPanel] Login redirect error:", e);
 			}
@@ -27144,7 +27144,7 @@
 			const loopManager = this.controlManager?.loopManager || this.playerCore?.loopManager;
 			if (loopManager && typeof loopManager.checkAndExitLoopIfOutside === "function") loopManager.checkAndExitLoopIfOutside(newTime);
 			this.targetVideo.currentTime = newTime;
-			Toast$1(_f("seekToast", { delta: `${seconds > 0 ? "+" : ""}${seconds}` }), "info");
+			Toast(_f("seekToast", { delta: `${seconds > 0 ? "+" : ""}${seconds}` }), "info");
 			telemetry.track("seek_click", {
 				seconds,
 				step: seconds > 0 ? `+${seconds}s` : `${seconds}s`
@@ -27249,18 +27249,18 @@
 			this.modes = [
 				{
 					id: "preview",
-					title: __$1("modePreview") || "快览片段",
-					shortTitle: __$1("modePreviewShort") || "快览"
+					title: __("modePreview") || "快览片段",
+					shortTitle: __("modePreviewShort") || "快览"
 				},
 				{
 					id: "normal",
-					title: __$1("modeNormal") || "正常播放",
-					shortTitle: __$1("modeNormalShort") || "正常"
+					title: __("modeNormal") || "正常播放",
+					shortTitle: __("modeNormalShort") || "正常"
 				},
 				{
 					id: "climax",
-					title: __$1("modeReplay") || "连播高光",
-					shortTitle: __$1("modeReplayShort") || "连播"
+					title: __("modeReplay") || "连播高光",
+					shortTitle: __("modeReplayShort") || "连播"
 				}
 			];
 			this.currentIndex = this.modes.findIndex((m) => m.id === this.initialMode);
@@ -27392,18 +27392,18 @@
 					btn.className = "mp-switcher-action-btn";
 					const curMode = this.modes[idx].id;
 					if (curMode === "normal") {
-						btn.title = this.runtimeState.isPlaying ? __$1("pause") : __$1("play");
+						btn.title = this.runtimeState.isPlaying ? __("pause") : __("play");
 						btn.innerHTML = `<span class="mp-switcher-play-icon${!this.runtimeState.isPlaying ? " is-paused" : ""}">${this.runtimeState.isPlaying ? PAUSE : PLAY}</span>`;
 					} else if (this.runtimeState.isCapsuleLocked) {
-						btn.title = __$1("switcherCancelLoopTitle");
-						btn.innerHTML = `<span class="mp-switcher-btn-cancel">${__$1("switcherCancelLoop")}</span>`;
+						btn.title = __("switcherCancelLoopTitle");
+						btn.innerHTML = `<span class="mp-switcher-btn-cancel">${__("switcherCancelLoop")}</span>`;
 					} else if (this.runtimeState.isTourEnded) {
-						btn.title = __$1("switcherReplayTitle");
-						btn.innerHTML = `<span class="mp-switcher-btn-text"><span class="mp-switcher-replay-icon">${REPLAY || ""}</span> ${__$1("switcherReplay")}</span>`;
+						btn.title = __("switcherReplayTitle");
+						btn.innerHTML = `<span class="mp-switcher-btn-text"><span class="mp-switcher-replay-icon">${REPLAY || ""}</span> ${__("switcherReplay")}</span>`;
 					} else {
-						const modeText = curMode === "preview" ? __$1("modePreviewShort") || "快览" : __$1("modeReplayShort") || "连播";
+						const modeText = curMode === "preview" ? __("modePreviewShort") || "快览" : __("modeReplayShort") || "连播";
 						const statusDot = this.runtimeState.isPlaying ? "<span class=\"mp-switcher-status-dot\"></span>" : "<span class=\"mp-switcher-status-play\">▶</span>";
-						btn.title = `${modeText} (${this.runtimeState.isPlaying ? __$1("switcherClickPause") : __$1("switcherClickPlay")})`;
+						btn.title = `${modeText} (${this.runtimeState.isPlaying ? __("switcherClickPause") : __("switcherClickPlay")})`;
 						btn.innerHTML = `<span class="mp-switcher-btn-text">${modeText}${statusDot}</span>`;
 					}
 					btn.addEventListener("click", (e) => {
@@ -27702,7 +27702,7 @@
 							if (typeof loopManager.renderTabs === "function") loopManager.renderTabs();
 						}
 						this.updatePlayPauseButton();
-						Toast$1(__$1("playbackSingleLoopCleared"), 1800, "info");
+						Toast(__("playbackSingleLoopCleared"), 1800, "info");
 					}
 				}
 			});
@@ -27722,12 +27722,12 @@
 					this._userPauseIntent = true;
 					if (this.playerCore) this.playerCore.userPauseIntent = true;
 					this.targetVideo.pause();
-					Toast$1(__$1("playbackPaused"), "info");
+					Toast(__("playbackPaused"), "info");
 				} else {
 					this._userPauseIntent = false;
 					if (this.playerCore) this.playerCore.userPauseIntent = false;
 					this.targetVideo.play().catch(() => {});
-					Toast$1(__$1("playbackResumed"), "info");
+					Toast(__("playbackResumed"), "info");
 				}
 				this.updatePlayPauseButton();
 				telemetry.track("play_toggle", { is_playing: !this._userPauseIntent });
@@ -27735,7 +27735,7 @@
 			}
 			const loopManager = this.controlManager?.loopManager;
 			if (((typeof loopManager?.getActiveTimelineTabs === "function" ? loopManager.getActiveTimelineTabs() : loopManager?.tabs) || []).length === 0) {
-				Toast$1(__$1("playbackNoHighlights"), 2e3, "info");
+				Toast(__("playbackNoHighlights"), 2e3, "info");
 				if (isCurrentlyPlaying) {
 					this._userPauseIntent = true;
 					if (this.playerCore) this.playerCore.userPauseIntent = true;
@@ -27796,7 +27796,7 @@
 					}
 					this.controlManager?.loopManager?.markSharedPreviewSpeedOverridden?.();
 					this.syncPlaybackRateSlider(1);
-					Toast$1(__$1("playbackSpeedReset"), "info");
+					Toast(__("playbackSpeedReset"), "info");
 					if (window.navigator && window.navigator.vibrate) window.navigator.vibrate(5);
 				}
 			});
@@ -27818,7 +27818,7 @@
 				}
 				this.controlManager?.loopManager?.markSharedPreviewSpeedOverridden?.();
 				this.syncPlaybackRateSlider(nextSpeed);
-				Toast$1(_f("playbackSpeedSet", { speed: nextSpeed }), "info");
+				Toast(_f("playbackSpeedSet", { speed: nextSpeed }), "info");
 				telemetry.recordFeatureAction("speed_change");
 				if (window.navigator && window.navigator.vibrate) window.navigator.vibrate(5);
 			});
@@ -28038,7 +28038,7 @@
 			this.btnRestore = document.createElement("button");
 			this.btnRestore.type = "button";
 			this.btnRestore.className = "tm-gutter-btn-top";
-			this.btnRestore.title = __$1("expandFullWidth");
+			this.btnRestore.title = __("expandFullWidth");
 			this.restoreIconContainer = document.createElement("div");
 			this.restoreIconContainer.className = "tm-gutter-icon-wrap";
 			this.restoreIconContainer.innerHTML = EXPAND_FULL;
@@ -28051,12 +28051,12 @@
 				SyncManager.recordSettingUpdate("singleHandCollapsed");
 				SyncManager.triggerAutoSync(this.playerState || this.playerCore?.options?.playerState, "change");
 				this.updateState();
-				Toast$1(__$1("restoredFullWidth") || "已还原为全宽模式", 1200, "info");
+				Toast(__("restoredFullWidth") || "已还原为全宽模式", 1200, "info");
 			});
 			this.btnSwitchHand = document.createElement("button");
 			this.btnSwitchHand.type = "button";
 			this.btnSwitchHand.className = "tm-gutter-btn-bottom";
-			this.btnSwitchHand.title = __$1("switchHandLeft");
+			this.btnSwitchHand.title = __("switchHandLeft");
 			this.switchIconContainer = document.createElement("div");
 			this.switchIconContainer.className = "tm-gutter-switch-icon-wrap";
 			this.switchIconContainer.innerHTML = this.handPosition === "right" ? DOCK_SWITCH_LEFT : DOCK_SWITCH_RIGHT;
@@ -28067,7 +28067,7 @@
 				const nextPos = this.handPosition === "right" ? "left" : "right";
 				this.handPosition = nextPos;
 				this.updateState();
-				Toast$1(nextPos === "right" ? __$1("switchedToRightHand") : __$1("switchedToLeftHand"), 1200, "info");
+				Toast(nextPos === "right" ? __("switchedToRightHand") : __("switchedToLeftHand"), 1200, "info");
 			});
 			this.gutterElement.appendChild(this.btnRestore);
 			this.gutterElement.appendChild(this.btnSwitchHand);
@@ -28188,7 +28188,7 @@
 				this._preventClickUntil = Date.now() + 350;
 				playTapSound();
 				if (!this.isSupportedScreenWidth()) {
-					Toast$1(__$1("screenTooNarrowForSingleHand") || "屏幕较窄，无需开启单手模式", 1500, "info");
+					Toast(__("screenTooNarrowForSingleHand") || "屏幕较窄，无需开启单手模式", 1500, "info");
 					return;
 				}
 				if (dx < 0) {
@@ -28198,7 +28198,7 @@
 					SyncManager.recordSettingUpdate("singleHandCollapsed");
 					SyncManager.triggerAutoSync(this.playerState || this.playerCore?.options?.playerState, "change");
 					this.updateState();
-					Toast$1(__$1("switchedToLeftHand") || "已切换至左手模式", 1200, "info");
+					Toast(__("switchedToLeftHand") || "已切换至左手模式", 1200, "info");
 				} else {
 					this.handPosition = "right";
 					this.isCollapsed = false;
@@ -28206,7 +28206,7 @@
 					SyncManager.recordSettingUpdate("singleHandCollapsed");
 					SyncManager.triggerAutoSync(this.playerState || this.playerCore?.options?.playerState, "change");
 					this.updateState();
-					Toast$1(__$1("switchedToRightHand") || "已切换至右手模式", 1200, "info");
+					Toast(__("switchedToRightHand") || "已切换至右手模式", 1200, "info");
 				}
 			}
 		}
@@ -28259,17 +28259,17 @@
 			container.classList.remove("tm-single-hand-full");
 			if (this.btnSwitchHand) this.btnSwitchHand.style.display = "flex";
 			if (this.restoreIconContainer) this.restoreIconContainer.innerHTML = EXPAND_FULL;
-			if (this.btnRestore) this.btnRestore.title = __$1("expandFullWidth");
+			if (this.btnRestore) this.btnRestore.title = __("expandFullWidth");
 			if (pos === "left") {
 				container.classList.remove("tm-single-hand-right");
 				container.classList.add("tm-single-hand-left");
 				if (this.switchIconContainer) this.switchIconContainer.innerHTML = DOCK_SWITCH_RIGHT;
-				if (this.btnSwitchHand) this.btnSwitchHand.title = __$1("switchHandRight");
+				if (this.btnSwitchHand) this.btnSwitchHand.title = __("switchHandRight");
 			} else {
 				container.classList.remove("tm-single-hand-left");
 				container.classList.add("tm-single-hand-right");
 				if (this.switchIconContainer) this.switchIconContainer.innerHTML = DOCK_SWITCH_LEFT;
-				if (this.btnSwitchHand) this.btnSwitchHand.title = __$1("switchHandLeft");
+				if (this.btnSwitchHand) this.btnSwitchHand.title = __("switchHandLeft");
 			}
 			this._syncHeight();
 		}
@@ -28454,7 +28454,7 @@
 			this.controlButtonsContainer.className = "tm-control-buttons";
 			this.dragHandle = document.createElement("div");
 			this.dragHandle.className = "tm-control-drag-handle";
-			this.dragHandle.title = __$1("ctrlDragHandleTitle");
+			this.dragHandle.title = __("ctrlDragHandleTitle");
 			this.controlButtonsContainer.appendChild(this.dragHandle);
 			const commentRow = this.commentPanel.createCommentRow();
 			this.controlButtonsContainer.appendChild(commentRow);
@@ -28475,13 +28475,13 @@
 			this.tabAddBtn = document.createElement("div");
 			this.tabAddBtn.className = "tm-tab-actions-capsule tm-tab-list-btn";
 			this.tabAddBtn.setAttribute("role", "group");
-			this.tabAddBtn.setAttribute("aria-label", __$1("highlights") || "高光片段操作");
+			this.tabAddBtn.setAttribute("aria-label", __("highlights") || "高光片段操作");
 			this.tabAddBtn.innerHTML = `
-            <button type="button" class="tm-tab-capsule-item tm-tab-capsule-plus" title="${__$1("quickMark") || "快速打点当前时间"}">
+            <button type="button" class="tm-tab-capsule-item tm-tab-capsule-plus" title="${__("quickMark") || "快速打点当前时间"}">
                 <svg width="13" height="13" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 1v10M1 6h10"/></svg>
             </button>
             <div class="tm-tab-capsule-divider"></div>
-            <button type="button" class="tm-tab-capsule-item tm-tab-capsule-list" title="${__$1("highlights") || "高光列表管理"}">
+            <button type="button" class="tm-tab-capsule-item tm-tab-capsule-list" title="${__("highlights") || "高光列表管理"}">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
             </button>
         `;
@@ -29260,17 +29260,27 @@
 		}
 	}
 	var SHARED_CAPSULE_COLOR = "195, 95%, 56%";
+	var SHARED_CAPSULES_HASH_KEY = "mp_capsules";
 	var SHARED_SESSION_KEY = "__mp_shared_preview_session";
+	var SHARED_HANDOFF_STORAGE_KEY = "__mp_shared_preview_handoff_v1";
+	var SHARED_HANDOFF_TTL_MS = 6e4;
 	function getSessionHost() {
 		if (typeof window !== "undefined") return window;
 		return globalThis;
+	}
+	function getSafeSessionStorage() {
+		try {
+			if (typeof sessionStorage !== "undefined" && sessionStorage) return sessionStorage;
+		} catch (_) {}
+		return null;
 	}
 	function decodeBase64Utf8(raw) {
 		let b64 = String(raw || "").trim();
 		try {
 			b64 = decodeURIComponent(b64);
 		} catch (_) {}
-		b64 = b64.replace(/-/g, "+").replace(/_/g, "/");
+		b64 = b64.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
+		while (b64.length % 4 !== 0) b64 += "=";
 		const binary = atob(b64);
 		try {
 			return decodeURIComponent(escape(binary));
@@ -29283,12 +29293,11 @@
 			return binary;
 		}
 	}
-	function hasDeepLinkEnabled(playerState = null) {
-		if (playerState?.settings && Object.prototype.hasOwnProperty.call(playerState.settings, "betaDeepLinking")) return playerState.settings.betaDeepLinking !== false;
-		return getBool("betaDeepLinking", true) !== false;
+	function hasDeepLinkEnabled() {
+		return true;
 	}
 	function parseSharedCapsulesFromHash(rawHash) {
-		const match = (typeof rawHash === "string" ? rawHash : "").match(/(?:^|[#&])mp_capsules=([^&]+)/);
+		const match = (typeof rawHash === "string" ? rawHash : "").match(/(?:^|[#?&])mp_capsules=([^&#]+)/);
 		if (!match || !match[1]) return null;
 		try {
 			const jsonStr = decodeBase64Utf8(match[1]);
@@ -29336,39 +29345,132 @@
 		if (!session || session.dismissed || !Array.isArray(session.capsules) || session.capsules.length === 0) return null;
 		return session;
 	}
+	function extractSharedParamFromLocation(loc) {
+		if (!loc) return "";
+		if (typeof loc.hash === "string" && loc.hash.includes(`mp_capsules=`)) return loc.hash;
+		if (typeof loc.search === "string" && loc.search.includes(`mp_capsules=`)) return loc.search;
+		return "";
+	}
+	function saveHandoffToSessionStorage(session, loc) {
+		const ss = getSafeSessionStorage();
+		if (!ss || !session?.rawHash) return;
+		try {
+			ss.setItem(SHARED_HANDOFF_STORAGE_KEY, JSON.stringify({
+				rawHash: session.rawHash,
+				videoCode: session.videoCode || "",
+				pathname: loc?.pathname || "",
+				capturedAt: Date.now()
+			}));
+		} catch (_) {}
+	}
+	function consumeSharedCapsulesHandoff() {
+		const ss = getSafeSessionStorage();
+		if (!ss) return;
+		try {
+			ss.removeItem(SHARED_HANDOFF_STORAGE_KEY);
+		} catch (_) {}
+	}
+	function isHandoffMatchingLocation(handoff, loc) {
+		if (!handoff) return false;
+		const handoffCode = handoff.videoCode ? cleanAvCode(String(handoff.videoCode)) || "" : "";
+		const rawPathname = String(loc?.pathname || "");
+		const probeUrl = loc?.href || (rawPathname ? `https://local.invalid${rawPathname.startsWith("/") ? "" : "/"}${rawPathname}` : "");
+		let currentCode = "";
+		try {
+			const fromLoc = probeUrl ? getVideoCodeFromUrl(probeUrl) : "";
+			currentCode = fromLoc ? cleanAvCode(fromLoc) || "" : "";
+		} catch (_) {}
+		if (handoffCode) {
+			if (currentCode && handoffCode === currentCode) return true;
+			if (rawPathname && rawPathname.toUpperCase().includes(handoffCode)) return true;
+			if (currentCode && handoffCode !== currentCode) return false;
+			return false;
+		}
+		if (handoff.pathname && rawPathname && handoff.pathname === rawPathname) return true;
+		return false;
+	}
+	function restoreHandoffFromSessionStorage(loc) {
+		const ss = getSafeSessionStorage();
+		if (!ss) return null;
+		try {
+			const raw = ss.getItem(SHARED_HANDOFF_STORAGE_KEY);
+			if (!raw) return null;
+			const handoff = JSON.parse(raw);
+			if (!handoff || !handoff.rawHash || !handoff.capturedAt || Date.now() - Number(handoff.capturedAt) > SHARED_HANDOFF_TTL_MS) {
+				ss.removeItem(SHARED_HANDOFF_STORAGE_KEY);
+				return null;
+			}
+			if (!isHandoffMatchingLocation(handoff, loc)) return null;
+			const restored = parseSharedCapsulesFromHash(`#${SHARED_CAPSULES_HASH_KEY}=${handoff.rawHash}`);
+			if (!restored) {
+				ss.removeItem(SHARED_HANDOFF_STORAGE_KEY);
+				return null;
+			}
+			return restored;
+		} catch (_) {
+			return null;
+		}
+	}
 	function capturePendingSharedCapsules(loc = typeof window !== "undefined" ? window.location : null) {
 		const host = getSessionHost();
-		const parsed = parseSharedCapsulesFromHash(loc?.hash || "");
+		const rawParam = extractSharedParamFromLocation(loc);
+		const parsed = rawParam ? parseSharedCapsulesFromHash(rawParam) : null;
 		if (parsed) {
 			const existing = host?.[SHARED_SESSION_KEY];
-			if (existing && !existing.dismissed && existing.rawHash === parsed.rawHash && Array.isArray(existing.capsules) && existing.capsules.length > 0) return existing;
+			if (existing && !existing.dismissed && existing.rawHash === parsed.rawHash && Array.isArray(existing.capsules) && existing.capsules.length > 0) {
+				saveHandoffToSessionStorage(existing, loc);
+				return existing;
+			}
 			host[SHARED_SESSION_KEY] = parsed;
+			saveHandoffToSessionStorage(parsed, loc);
 			return parsed;
 		}
-		return getActiveSharedCapsulesSession();
+		const active = getActiveSharedCapsulesSession();
+		if (active) return active;
+		const restored = restoreHandoffFromSessionStorage(loc);
+		if (restored) {
+			host[SHARED_SESSION_KEY] = restored;
+			return restored;
+		}
+		return null;
 	}
 	function dismissSharedCapsulesSession() {
 		const host = getSessionHost();
 		if (host) host[SHARED_SESSION_KEY] = null;
+		consumeSharedCapsulesHandoff();
 	}
 	function clearSharedCapsulesHashFromUrl(win = typeof window !== "undefined" ? window : null) {
 		if (!win || !win.location) return false;
 		const hash = win.location.hash || "";
-		if (!hash.includes(`mp_capsules=`)) return false;
-		const remainingParts = (hash.startsWith("#") ? hash.slice(1) : hash).split("&").filter((part) => part && !part.startsWith(`mp_capsules=`));
-		const nextHash = remainingParts.length > 0 ? `#${remainingParts.join("&")}` : "";
+		const search = win.location.search || "";
+		const hasInHash = hash.includes(`${SHARED_CAPSULES_HASH_KEY}=`);
+		const hasInSearch = search.includes(`${SHARED_CAPSULES_HASH_KEY}=`);
+		if (!hasInHash && !hasInSearch) return false;
+		let nextHash = hash;
+		if (hasInHash) {
+			const remainingParts = (hash.startsWith("#") ? hash.slice(1) : hash).split("&").filter((part) => part && !part.startsWith(`mp_capsules=`));
+			nextHash = remainingParts.length > 0 ? `#${remainingParts.join("&")}` : "";
+		}
+		let nextSearch = search;
+		if (hasInSearch) try {
+			const params = new URLSearchParams(search);
+			params.delete(SHARED_CAPSULES_HASH_KEY);
+			const serialized = params.toString();
+			nextSearch = serialized ? `?${serialized}` : "";
+		} catch (_) {}
 		if (win.history && typeof win.history.replaceState === "function") try {
 			let nextUrl = "";
 			if (win.location.href) {
 				const url = new URL(win.location.href);
 				url.hash = nextHash;
+				if (hasInSearch) url.searchParams.delete(SHARED_CAPSULES_HASH_KEY);
 				nextUrl = url.pathname + url.search + url.hash;
-			} else nextUrl = `${win.location.pathname || ""}${win.location.search || ""}${nextHash}`;
+			} else nextUrl = `${win.location.pathname || ""}${nextSearch}${nextHash}`;
 			win.history.replaceState(null, "", nextUrl);
 			return true;
 		} catch (_) {
 			try {
-				const fallbackUrl = `${win.location.pathname || ""}${win.location.search || ""}${nextHash}`;
+				const fallbackUrl = `${win.location.pathname || ""}${nextSearch}${nextHash}`;
 				win.history.replaceState(null, "", fallbackUrl);
 				return true;
 			} catch (_) {}
@@ -29543,7 +29645,7 @@
 			const selectAllCheckbox = document.createElement("input");
 			selectAllCheckbox.type = "checkbox";
 			selectAllCheckbox.className = "tm-sheet-select-all tm-tag-checkbox";
-			selectAllCheckbox.title = __$1("markerSelectAllTitle");
+			selectAllCheckbox.title = __("markerSelectAllTitle");
 			this._selectAllCheckbox = selectAllCheckbox;
 			selectAllCheckbox.addEventListener("change", (e) => {
 				e.stopPropagation();
@@ -29554,7 +29656,7 @@
 			});
 			const title = document.createElement("div");
 			title.className = "tm-bottom-sheet-title";
-			title.textContent = __$1("sheetTitle") || "高光片段";
+			title.textContent = __("sheetTitle") || "高光片段";
 			const countBadge = document.createElement("span");
 			countBadge.className = "tm-sheet-count-badge";
 			this._sheetCountBadge = countBadge;
@@ -29565,7 +29667,7 @@
 			headerActions.className = "mp-sheet-header-actions";
 			const undoBtn = document.createElement("button");
 			undoBtn.className = "tm-sheet-undo-btn mp-sheet-undo-btn";
-			undoBtn.title = __$1("undoDelete") || "撤销删除";
+			undoBtn.title = __("undoDelete") || "撤销删除";
 			this._undoBtn = undoBtn;
 			bindActionWithoutBlurShift(undoBtn, () => {
 				const item = this._deletedHistory.pop();
@@ -29575,7 +29677,7 @@
 					this.loopManager._saveTabs();
 					this.loopManager.renderTabs();
 					this.updateBottomSheet();
-					Toast$1(__$1("undoRestored") || "已恢复片段", 1200, "success");
+					Toast(__("undoRestored") || "已恢复片段", 1200, "success");
 				}
 				if (this._deletedHistory.length === 0) {
 					undoBtn.classList.remove("is-active");
@@ -29586,17 +29688,17 @@
 			});
 			const shareBtn = document.createElement("button");
 			shareBtn.className = "tm-sheet-share-btn mp-sheet-share-btn";
-			shareBtn.title = __$1("shareSelected") || "分享高光片段";
+			shareBtn.title = __("shareSelected") || "分享高光片段";
 			this._shareBtn = shareBtn;
 			this._syncShareBtnLabel();
 			bindActionWithoutBlurShift(shareBtn, () => {
 				if (this.tabs.length === 0) {
-					Toast$1(__$1("markerNoShareToast"), 1400, "info");
+					Toast(__("markerNoShareToast"), 1400, "info");
 					return;
 				}
 				const selected = this._selectedTabIds.size > 0 ? this.tabs.filter((t) => this._selectedTabIds.has(t.id)) : [...this.tabs];
 				if (selected.length === 0) {
-					Toast$1(__$1("selectToShare") || "请先勾选需要分享的片段", 1500, "info");
+					Toast(__("selectToShare") || "请先勾选需要分享的片段", 1500, "info");
 					return;
 				}
 				this._showShareModal(selected);
@@ -29606,7 +29708,7 @@
 			const closeBtn = document.createElement("button");
 			closeBtn.className = "tm-sheet-close-btn";
 			closeBtn.innerHTML = CLOSE_LINE;
-			closeBtn.title = __$1("cancel") || "关闭";
+			closeBtn.title = __("cancel") || "关闭";
 			bindActionWithoutBlurShift(closeBtn, () => this.close(), (t) => {
 				this._lastInputTouchTime = t;
 			});
@@ -29628,7 +29730,7 @@
 		_syncShareBtnLabel() {
 			if (!this._shareBtn) return;
 			const selectedCount = this.tabs.filter((t) => this._selectedTabIds.has(t.id)).length;
-			const label = selectedCount > 0 ? _f("markerShareBtnCount", { n: selectedCount }) : __$1("markerShareBtn");
+			const label = selectedCount > 0 ? _f("markerShareBtnCount", { n: selectedCount }) : __("markerShareBtn");
 			this._shareBtn.innerHTML = `${ICON_SHARE_LINK}<span>${label}</span>`;
 			this._shareBtn.classList.toggle("is-disabled", this.tabs.length === 0);
 			if (this._selectAllCheckbox) {
@@ -29649,10 +29751,10 @@
 			dot.setAttribute("aria-hidden", "true");
 			const titleEl = document.createElement("span");
 			titleEl.className = "mp-sheet-shared-title";
-			titleEl.textContent = __$1("sharedPreviewSheetTitle");
+			titleEl.textContent = __("sharedPreviewSheetTitle");
 			const unsavedTag = document.createElement("span");
 			unsavedTag.className = "mp-sheet-shared-unsaved-tag";
-			unsavedTag.textContent = __$1("sharedPreviewUnsavedTag");
+			unsavedTag.textContent = __("sharedPreviewUnsavedTag");
 			titleGroup.appendChild(dot);
 			titleGroup.appendChild(titleEl);
 			titleGroup.appendChild(unsavedTag);
@@ -29668,7 +29770,7 @@
 			const saveAllBtn = document.createElement("button");
 			saveAllBtn.type = "button";
 			saveAllBtn.className = "mp-sheet-shared-save-all-btn";
-			saveAllBtn.textContent = unsavedCount === session.capsules.length ? __$1("sharedPreviewSaveAll") : _f("sharedPreviewSaveRemaining", { n: unsavedCount });
+			saveAllBtn.textContent = unsavedCount === session.capsules.length ? __("sharedPreviewSaveAll") : _f("sharedPreviewSaveRemaining", { n: unsavedCount });
 			bindActionWithoutBlurShift(saveAllBtn, () => {
 				this.loopManager.saveAllSharedCapsules();
 			}, (t) => {
@@ -29677,7 +29779,7 @@
 			const exitBtn = document.createElement("button");
 			exitBtn.type = "button";
 			exitBtn.className = "mp-sheet-shared-exit-btn";
-			exitBtn.textContent = __$1("sharedPreviewExit");
+			exitBtn.textContent = __("sharedPreviewExit");
 			bindActionWithoutBlurShift(exitBtn, () => {
 				this.loopManager.dismissSharedPreview();
 			}, (t) => {
@@ -29712,7 +29814,7 @@
 					pill.className = "tm-sheet-time-pill is-shared-preview";
 					pill.style.setProperty("--tab-color", color);
 					pill.textContent = formatTimeWithHours(sharedTab.startTime);
-					pill.title = __$1("markerJumpPillTitle");
+					pill.title = __("markerJumpPillTitle");
 					pill.addEventListener("click", () => {
 						this.loopManager.setViewScope("shared");
 						this.loopManager._handleTabClick(sharedTab);
@@ -29725,7 +29827,7 @@
 					const startSpan = document.createElement("span");
 					startSpan.className = "tm-time-part start";
 					startSpan.textContent = formatTimeWithHours(sharedTab.startTime);
-					startSpan.title = __$1("markerJumpStartTitle");
+					startSpan.title = __("markerJumpStartTitle");
 					startSpan.addEventListener("click", (e) => {
 						e.stopPropagation();
 						this.loopManager.setViewScope("shared");
@@ -29737,7 +29839,7 @@
 					const endSpan = document.createElement("span");
 					endSpan.className = "tm-time-part end";
 					endSpan.textContent = formatTimeWithHours(sharedTab.endTime);
-					endSpan.title = __$1("markerJumpEndTitle");
+					endSpan.title = __("markerJumpEndTitle");
 					endSpan.addEventListener("click", (e) => {
 						e.stopPropagation();
 						if (this.targetVideo) this.targetVideo.currentTime = sharedTab.endTime;
@@ -29767,13 +29869,13 @@
 				if (isSharedCapsuleDuplicate(sharedTab, this.tabs, 5)) {
 					const badge = document.createElement("span");
 					badge.className = "mp-sheet-shared-saved-badge";
-					badge.textContent = __$1("sharedPreviewSavedBadge");
+					badge.textContent = __("sharedPreviewSavedBadge");
 					row.appendChild(badge);
 				} else {
 					const saveBtn = document.createElement("button");
 					saveBtn.type = "button";
 					saveBtn.className = "mp-sheet-shared-save-btn";
-					saveBtn.textContent = __$1("sharedPreviewSaveOne");
+					saveBtn.textContent = __("sharedPreviewSaveOne");
 					bindActionWithoutBlurShift(saveBtn, () => {
 						this.loopManager.saveSingleSharedCapsule(sharedTab.id);
 					}, (t) => {
@@ -29803,7 +29905,7 @@
 			if (this.tabs.length === 0) {
 				const empty = document.createElement("div");
 				empty.className = "tm-bottom-sheet-empty";
-				empty.textContent = __$1("markerEmptyHint");
+				empty.textContent = __("markerEmptyHint");
 				this._sheetList.appendChild(empty);
 				return;
 			}
@@ -29840,7 +29942,7 @@
 					pill.className = "tm-sheet-time-pill";
 					pill.style.setProperty("--tab-color", color);
 					pill.textContent = formatTimeWithHours(tab.startTime);
-					pill.title = __$1("markerJumpPillTitle");
+					pill.title = __("markerJumpPillTitle");
 					pill.addEventListener("click", () => {
 						this.loopManager._handleTabClick(tab);
 					});
@@ -29852,7 +29954,7 @@
 					const startSpan = document.createElement("span");
 					startSpan.className = "tm-time-part start";
 					startSpan.textContent = formatTimeWithHours(tab.startTime);
-					startSpan.title = __$1("markerJumpStartTitle");
+					startSpan.title = __("markerJumpStartTitle");
 					startSpan.addEventListener("click", (e) => {
 						e.stopPropagation();
 						this.loopManager._handleTabClick(tab);
@@ -29863,7 +29965,7 @@
 					const endSpan = document.createElement("span");
 					endSpan.className = "tm-time-part end";
 					endSpan.textContent = formatTimeWithHours(tab.endTime);
-					endSpan.title = __$1("markerJumpEndTitle");
+					endSpan.title = __("markerJumpEndTitle");
 					endSpan.addEventListener("click", (e) => {
 						e.stopPropagation();
 						if (this.targetVideo) this.targetVideo.currentTime = tab.endTime;
@@ -29889,7 +29991,7 @@
 				const input = document.createElement("input");
 				input.type = "text";
 				input.className = "tm-sheet-item-comment-input";
-				input.placeholder = __$1("markerNotePlaceholder");
+				input.placeholder = __("markerNotePlaceholder");
 				input.value = tab.comment || "";
 				const stopKeyProp = (e) => {
 					e.stopPropagation();
@@ -29938,13 +30040,13 @@
 					aiTagBtn.type = "button";
 					aiTagBtn.className = "mp-sheet-ai-tag-btn";
 					aiTagBtn.innerHTML = ICON_SPARKLES;
-					aiTagBtn.title = __$1("markerAiTagTitle");
+					aiTagBtn.title = __("markerAiTagTitle");
 					bindKeepFocusAction(aiTagBtn, async () => {
 						if (aiTagBtn.disabled) return;
 						const subMgr = this.loopManager?.controlManager?.subtitleManager;
 						const cues = subMgr?.cues || [];
 						if (!cues.length) {
-							Toast$1(__$1("markerNeedSubForAi"), 2e3, "info");
+							Toast(__("markerNeedSubForAi"), 2e3, "info");
 							return;
 						}
 						aiTagBtn.disabled = true;
@@ -29967,11 +30069,11 @@
 									this.loopManager._saveTabs();
 									this.loopManager.renderTabs();
 									flashSaved();
-									Toast$1(__$1("markerAiTagged"), 1800, "success");
-								} else Toast$1(__$1("markerAlreadyCompleteTags"), 1800, "info");
-							} else Toast$1(res?.error || __$1("markerNoMatchingTags"), 2200, "info");
+									Toast(__("markerAiTagged"), 1800, "success");
+								} else Toast(__("markerAlreadyCompleteTags"), 1800, "info");
+							} else Toast(res?.error || __("markerNoMatchingTags"), 2200, "info");
 						} catch (err) {
-							Toast$1(LlmService.redactSecrets(err?.message || __$1("markerAiTagFailed")), 2200, "error");
+							Toast(LlmService.redactSecrets(err?.message || __("markerAiTagFailed")), 2200, "error");
 						} finally {
 							aiTagBtn.disabled = false;
 							aiTagBtn.classList.remove("is-loading");
@@ -29985,14 +30087,14 @@
 				tagToggleBtn.type = "button";
 				tagToggleBtn.className = "mp-sheet-tag-toggle-btn";
 				tagToggleBtn.innerHTML = ICON_TAG;
-				tagToggleBtn.title = __$1("markerQuickTagTitle");
+				tagToggleBtn.title = __("markerQuickTagTitle");
 				inputRow.appendChild(input);
 				inputRow.appendChild(tagToggleBtn);
 				const deleteBtn = document.createElement("button");
 				deleteBtn.type = "button";
 				deleteBtn.className = "tm-sheet-delete-btn";
 				deleteBtn.innerHTML = ICON_TRASH;
-				deleteBtn.title = __$1("markerDeleteTitle");
+				deleteBtn.title = __("markerDeleteTitle");
 				bindActionWithoutBlurShift(deleteBtn, () => {
 					const removedIndex = this.loopManager.tabs.findIndex((t) => t.id === tab.id);
 					this._deletedHistory.push({
@@ -30137,22 +30239,22 @@
 			const jsonStr = JSON.stringify(payload);
 			const deepLinkUrl = `${currentUrl}#mp_capsules=${encodeURIComponent(btoa(unescape(encodeURIComponent(jsonStr))))}`;
 			let mdText = `${_f("markerMdTitle", { code: videoCode })}\n\n`;
-			if (posterUrl) mdText += `![${__$1("markerMdCover")}](${posterUrl})\n\n`;
+			if (posterUrl) mdText += `![${__("markerMdCover")}](${posterUrl})\n\n`;
 			mdText += `${_f("markerMdSpeed", { speed: currentSpeed })}\n\n`;
 			selectedTabs.forEach((tab, i) => {
 				const timeStr = tab.type === "interval" ? `[${formatTimeWithHours(tab.startTime)} ~ ${formatTimeWithHours(tab.endTime)}]` : `[${formatTimeWithHours(tab.startTime)}]`;
-				mdText += `${i + 1}. **${timeStr}** ${tab.comment || __$1("markerDefaultClipComment")}\n`;
+				mdText += `${i + 1}. **${timeStr}** ${tab.comment || __("markerDefaultClipComment")}\n`;
 			});
-			mdText += `\n[${__$1("markerMdImportLink")}](${deepLinkUrl})\n`;
-			mdText += `${__$1("markerMdFooter")}\n`;
+			mdText += `\n[${__("markerMdImportLink")}](${deepLinkUrl})\n`;
+			mdText += `${__("markerMdFooter")}\n`;
 			const { modal, close } = createModal(`
             <div class="tm-custom-modal-content mp-sheet-share-modal">
                 <div class="tm-custom-modal-title">${_f("markerShareModalTitle", { n: selectedTabs.length })}</div>
-                <div class="mp-sheet-share-desc">${__$1("markerShareModalDesc")}</div>
+                <div class="mp-sheet-share-desc">${__("markerShareModalDesc")}</div>
                 <div class="tm-modal-buttons mp-sheet-share-actions">
-                    <button type="button" class="tm-custom-modal-copy-url-btn mp-sheet-share-btn-copy-url">${__$1("markerCopyDeepLinkBtn")}</button>
-                    <button type="button" class="tm-custom-modal-copy-md-btn mp-sheet-share-btn-copy-md">${__$1("markerCopyMarkdownBtn")}</button>
-                    <button type="button" class="tm-custom-modal-close-btn mp-sheet-share-btn-close">${__$1("cancel")}</button>
+                    <button type="button" class="tm-custom-modal-copy-url-btn mp-sheet-share-btn-copy-url">${__("markerCopyDeepLinkBtn")}</button>
+                    <button type="button" class="tm-custom-modal-copy-md-btn mp-sheet-share-btn-copy-md">${__("markerCopyMarkdownBtn")}</button>
+                    <button type="button" class="tm-custom-modal-close-btn mp-sheet-share-btn-close">${__("cancel")}</button>
                 </div>
             </div>
         `);
@@ -30165,18 +30267,18 @@
 				isCopying = true;
 				try {
 					if (await copyToClipboard(text)) {
-						Toast$1(successMsg, 2e3, "success");
+						Toast(successMsg, 2e3, "success");
 						close();
-					} else Toast$1(__$1("copyFailedToast"), 2500, "error");
+					} else Toast(__("copyFailedToast"), 2500, "error");
 				} finally {
 					isCopying = false;
 				}
 			};
 			copyUrlBtn?.addEventListener("click", () => {
-				handleCopyAction(deepLinkUrl, __$1("markerDeepLinkCopied"));
+				handleCopyAction(deepLinkUrl, __("markerDeepLinkCopied"));
 			});
 			copyMdBtn?.addEventListener("click", () => {
-				handleCopyAction(mdText, __$1("markerMarkdownCopied"));
+				handleCopyAction(mdText, __("markerMarkdownCopied"));
 			});
 			closeBtn?.addEventListener("click", close);
 		}
@@ -30301,7 +30403,7 @@
 						this.draftTab.startTime = this.targetVideo.currentTime;
 						this.draftTab.color = this._allocateDraftColor();
 						this.renderTabs();
-						Toast$1(_f("loopMarkedCurrent", { time: formatTimeWithHours(this.targetVideo.currentTime) }), "info");
+						Toast(_f("loopMarkedCurrent", { time: formatTimeWithHours(this.targetVideo.currentTime) }), "info");
 						if (window.navigator && window.navigator.vibrate) window.navigator.vibrate(5);
 						setTimeout(() => {
 							const el = this.tabScrollContainer?.querySelector(".tm-draft-pill");
@@ -30456,6 +30558,8 @@
 			};
 			window.addEventListener("mp_sync_applied", this._onSyncAppliedBound);
 			window.addEventListener("mp_avcode_migrated", this._onSyncAppliedBound);
+			this._onSharedCapsulesArrivedBound = () => this._handleIncomingSharedCapsules();
+			window.addEventListener("mp_shared_capsules_arrived", this._onSharedCapsulesArrivedBound);
 			this._parseUrlHashParams();
 			return this;
 		}
@@ -30489,7 +30593,7 @@
 			if (!this._pendingSharedToast) return;
 			const { msg, duration, type } = this._pendingSharedToast;
 			this._pendingSharedToast = null;
-			if (msg) Toast$1(msg, duration || 3e3, type || "info");
+			if (msg) Toast(msg, duration || 3e3, type || "info");
 		}
 		setViewScope(scope) {
 			const nextScope = scope === "shared" && this.hasActiveSharedPreview() ? "shared" : "personal";
@@ -30555,8 +30659,8 @@
 				dismissSharedCapsulesSession();
 				this.sharedPreviewSession = null;
 				this.viewScope = "personal";
-				Toast$1(__$1("sharedPreviewAllSavedToast"), 2200, "success");
-			} else Toast$1(__$1("sharedPreviewOneSavedToast"), 1800, "success");
+				Toast(__("sharedPreviewAllSavedToast"), 2200, "success");
+			} else Toast(__("sharedPreviewOneSavedToast"), 1800, "success");
 			this.renderTabs();
 			this.bottomSheet?.updateBottomSheet();
 			return {
@@ -30600,8 +30704,8 @@
 			this.viewScope = "personal";
 			this.renderTabs();
 			this.bottomSheet?.updateBottomSheet();
-			if (addedTabs.length > 0) Toast$1(_f("sharedPreviewSavedCountToast", { n: addedTabs.length }), 2200, "success");
-			else Toast$1(__$1("sharedPreviewAlreadySaved"), 2400, "info");
+			if (addedTabs.length > 0) Toast(_f("sharedPreviewSavedCountToast", { n: addedTabs.length }), 2200, "success");
+			else Toast(__("sharedPreviewAlreadySaved"), 2400, "info");
 			return {
 				added: addedTabs.length,
 				skipped
@@ -30631,7 +30735,7 @@
 			}
 			this.renderTabs();
 			this.bottomSheet?.updateBottomSheet();
-			if (!silent) Toast$1(__$1("sharedPreviewExitedToast"), 1800, "info");
+			if (!silent) Toast(__("sharedPreviewExitedToast"), 1800, "info");
 		}
 		renderSharedPreviewBar() {
 			if (!this.sharedPreviewBar) return;
@@ -30693,7 +30797,7 @@
 			if (session.isCodeMismatch) {
 				const mismatchBadge = document.createElement("span");
 				mismatchBadge.className = "mp-shared-mismatch-badge";
-				mismatchBadge.textContent = __$1("sharedPreviewCodeMismatchShort");
+				mismatchBadge.textContent = __("sharedPreviewCodeMismatchShort");
 				mismatchBadge.title = _f("sharedPreviewCodeMismatchDesc", {
 					sharedCode: session.videoCode,
 					currentCode: this.videoCode
@@ -30705,7 +30809,7 @@
 			const saveAllBtn = document.createElement("button");
 			saveAllBtn.type = "button";
 			saveAllBtn.className = "mp-shared-save-all-btn";
-			saveAllBtn.textContent = unsavedCount === sharedCount ? __$1("sharedPreviewSaveAll") : _f("sharedPreviewSaveRemaining", { n: unsavedCount });
+			saveAllBtn.textContent = unsavedCount === sharedCount ? __("sharedPreviewSaveAll") : _f("sharedPreviewSaveRemaining", { n: unsavedCount });
 			saveAllBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
 				this.saveAllSharedCapsules();
@@ -30713,8 +30817,8 @@
 			const exitBtn = document.createElement("button");
 			exitBtn.type = "button";
 			exitBtn.className = "mp-shared-exit-btn";
-			exitBtn.title = __$1("sharedPreviewExit");
-			exitBtn.setAttribute("aria-label", __$1("sharedPreviewExit"));
+			exitBtn.title = __("sharedPreviewExit");
+			exitBtn.setAttribute("aria-label", __("sharedPreviewExit"));
 			exitBtn.innerHTML = CLOSE_LINE;
 			exitBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
@@ -30903,7 +31007,7 @@
 				this.draftTab.startTime = this.targetVideo.currentTime;
 				this.draftTab.color = this._allocateDraftColor();
 				this.renderTabs();
-				Toast$1(_f("loopMarkedA", { time: formatTimeWithHours(this.draftTab.startTime) }), "info");
+				Toast(_f("loopMarkedA", { time: formatTimeWithHours(this.draftTab.startTime) }), "info");
 				if (window.navigator.vibrate) window.navigator.vibrate(10);
 			});
 			const bContainer = this._createABTimeContainer("B", this.draftTab.endTime, this.draftTab.startTime === null, () => {
@@ -30911,7 +31015,7 @@
 				this.draftTab.endTime = this.targetVideo.currentTime;
 				this.draftTab.color = this._allocateDraftColor();
 				this.renderTabs();
-				Toast$1(_f("loopMarkedB", { time: formatTimeWithHours(this.draftTab.endTime) }), "info");
+				Toast(_f("loopMarkedB", { time: formatTimeWithHours(this.draftTab.endTime) }), "info");
 				if (window.navigator.vibrate) window.navigator.vibrate(10);
 			});
 			pill.appendChild(aContainer);
@@ -30921,16 +31025,16 @@
 			const saveBtn = document.createElement("button");
 			saveBtn.className = "tm-draft-action save";
 			saveBtn.innerHTML = SVG_CHECK;
-			saveBtn.title = __$1("loopSaveBtnTitle");
+			saveBtn.title = __("loopSaveBtnTitle");
 			saveBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
 				if (this.draftTab.startTime === null && this.draftTab.endTime === null) {
-					Toast$1(__$1("loopNeedPointErr"), 2e3, "error");
+					Toast(__("loopNeedPointErr"), 2e3, "error");
 					return;
 				}
 				if (this.draftTab.startTime !== null && this.draftTab.endTime !== null) {
 					if (this.draftTab.endTime <= this.draftTab.startTime) {
-						Toast$1(__$1("loopEndBeforeStartErr"), 2e3, "error");
+						Toast(__("loopEndBeforeStartErr"), 2e3, "error");
 						return;
 					}
 					this.draftTab.type = "interval";
@@ -30947,12 +31051,12 @@
 			const cancelBtn = document.createElement("button");
 			cancelBtn.className = "tm-draft-action cancel";
 			cancelBtn.innerHTML = SVG_CROSS;
-			cancelBtn.title = __$1("cancel") || "取消";
+			cancelBtn.title = __("cancel") || "取消";
 			cancelBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
 				this._resetDraftTab();
 				this.renderTabs();
-				Toast$1(__$1("loopDraftCancelled"), "info");
+				Toast(__("loopDraftCancelled"), "info");
 			});
 			pill.appendChild(cancelBtn);
 			return pill;
@@ -30986,7 +31090,7 @@
 			const editCommentBtn = document.createElement("button");
 			editCommentBtn.className = "tm-draft-action edit-comment";
 			editCommentBtn.innerHTML = SVG_EDIT;
-			editCommentBtn.title = __$1("loopEditNoteTitle");
+			editCommentBtn.title = __("loopEditNoteTitle");
 			editCommentBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
 				this._showCommentDialog(copy);
@@ -30995,16 +31099,16 @@
 			const saveBtn = document.createElement("button");
 			saveBtn.className = "tm-draft-action save";
 			saveBtn.innerHTML = SVG_CHECK;
-			saveBtn.title = __$1("loopSaveEditTitle");
+			saveBtn.title = __("loopSaveEditTitle");
 			saveBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
 				if (copy.startTime === null && copy.endTime === null) {
-					Toast$1(__$1("loopNeedPointErr"), 2e3, "error");
+					Toast(__("loopNeedPointErr"), 2e3, "error");
 					return;
 				}
 				if (copy.startTime !== null && copy.endTime !== null) {
 					if (copy.endTime <= copy.startTime) {
-						Toast$1(__$1("loopEndBeforeStartErr"), 2e3, "error");
+						Toast(__("loopEndBeforeStartErr"), 2e3, "error");
 						return;
 					}
 					copy.type = "interval";
@@ -31030,7 +31134,7 @@
 			const deleteBtn = document.createElement("button");
 			deleteBtn.className = "tm-draft-action cancel";
 			deleteBtn.innerHTML = SVG_CROSS;
-			deleteBtn.title = __$1("loopDeleteTitle");
+			deleteBtn.title = __("loopDeleteTitle");
 			deleteBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
 				if (tab && tab.id) SyncManager.recordTombstone("markers", tab.id, this.storageKey);
@@ -31398,7 +31502,7 @@
 			popover.className = "tm-inline-remark-popover";
 			popover.innerHTML = `
             <div class="tm-inline-remark-body">
-                <input type="text" class="tm-inline-remark-input" placeholder="${__$1("addRemarkPlaceholder") || "输入高光备注..."}" value="${tab.comment || ""}" />
+                <input type="text" class="tm-inline-remark-input" placeholder="${__("addRemarkPlaceholder") || "输入高光备注..."}" value="${tab.comment || ""}" />
                 <div class="tm-inline-remark-footer">
                     <button type="button" class="tm-inline-remark-btn cancel">SKIP</button>
                     <button type="button" class="tm-inline-remark-btn submit">SAVE</button>
@@ -31515,7 +31619,7 @@
 					this._sortTabs();
 					this.renderTabs();
 					this._maybeAutoTagNewTab(newTab);
-					Toast$1(__$1("loopSavedToast"), 1500, "success");
+					Toast(__("loopSavedToast"), 1500, "success");
 					if (this.tabScrollContainer) setTimeout(() => {
 						const selector = "[data-tab-id=\"" + newTab.id + "\"]";
 						const pill = this.tabScrollContainer.querySelector(selector);
@@ -31579,7 +31683,7 @@
 			this.updateLoopMarkers();
 			this.renderProgressMarkers();
 			this.controlManager?.updatePlayPauseButton();
-			if (!silent) Toast$1(__$1("loopExitedToast"), "info");
+			if (!silent) Toast(__("loopExitedToast"), "info");
 		}
 		checkAndExitLoopIfOutside(targetTime) {
 			this.playerCore?.cancelInitialSeekGuard?.();
@@ -32073,6 +32177,10 @@
 				window.removeEventListener("mp_avcode_migrated", this._onSyncAppliedBound);
 				this._onSyncAppliedBound = null;
 			}
+			if (this._onSharedCapsulesArrivedBound) {
+				window.removeEventListener("mp_shared_capsules_arrived", this._onSharedCapsulesArrivedBound);
+				this._onSharedCapsulesArrivedBound = null;
+			}
 			if (this._onWindowMouseMoveBound) {
 				window.removeEventListener("mousemove", this._onWindowMouseMoveBound);
 				this._onWindowMouseMoveBound = null;
@@ -32119,11 +32227,49 @@
 			this._pendingSharedToast = null;
 			this._initialDeepLinkTargetTime = null;
 		}
+		_handleIncomingSharedCapsules() {
+			this._initialDeepLinkTargetTime = null;
+			this.checkAndLoadDeepLinkCapsules();
+			this.renderTabs();
+			this.bottomSheet?.updateBottomSheet();
+			const targetTime = this.getInitialDeepLinkTargetTime();
+			const progressMgr = this.playerCore?.uiManager?.progressManager || this.playerCore?.progressManager;
+			if (targetTime !== null && this.targetVideo) {
+				this.playerCore?.cancelInitialSeekGuard?.();
+				if ((this.targetVideo.readyState || 0) >= 1) {
+					try {
+						this.targetVideo.currentTime = targetTime;
+					} catch (_) {}
+					progressMgr?.updateProgressBar?.();
+					progressMgr?.updateCurrentTimeDisplay?.();
+					this.syncProximityState({
+						targetTime,
+						forceCenter: true
+					});
+				} else this.playerCore?.armInitialHighlightSeek?.(targetTime, {
+					progressManager: progressMgr,
+					loopManager: this
+				});
+			}
+			const previewSpeed = this.getSharedPreviewPlaybackRate();
+			if (previewSpeed !== null && this.targetVideo) {
+				try {
+					this.targetVideo.playbackRate = previewSpeed;
+				} catch (_) {}
+				if (this.playerCore) {
+					this.playerCore._activePlaybackRateTarget = previewSpeed;
+					if (this.playerCore.videoState) this.playerCore.videoState.playbackRate = previewSpeed;
+				}
+				this.controlManager?.playbackController?.syncPlaybackRateSlider?.(previewSpeed);
+			}
+			this.consumePendingSharedToast();
+		}
 		checkAndLoadDeepLinkCapsules() {
 			if (!hasDeepLinkEnabled(this.playerCore?.options?.playerState)) return;
 			const session = capturePendingSharedCapsules();
 			if (!session) return;
 			clearSharedCapsulesHashFromUrl();
+			consumeSharedCapsulesHandoff();
 			const firstTarget = session.capsules[0]?.startTime;
 			if (!session.appliedInitialSeek && typeof firstTarget === "number" && Number.isFinite(firstTarget)) {
 				this._hasUrlDeepLink = true;
@@ -32135,7 +32281,7 @@
 				this.sharedPreviewSession = null;
 				this.viewScope = "personal";
 				this._pendingSharedToast = {
-					msg: __$1("sharedPreviewAlreadySaved"),
+					msg: __("sharedPreviewAlreadySaved"),
 					duration: 2600,
 					type: "info"
 				};
@@ -32248,7 +32394,7 @@
 			this._isBufferingActive = isBuffering;
 			if (isBuffering) {
 				this.progressBarElement.classList.add("is-buffering");
-				Toast$1(__$1("progressBuffering"), "info");
+				Toast(__("progressBuffering"), "info");
 			} else this.progressBarElement.classList.remove("is-buffering");
 		}
 		updateProgressBar() {
@@ -33201,7 +33347,8 @@
 				const rawColorMode = getValue("betaColorPlayMode", "preview");
 				this.settings.betaColorPlayMode = rawColorMode === "review" ? "review" : "preview";
 				this.settings.betaCapsuleUndo = getBool("betaCapsuleUndo", true);
-				this.settings.betaDeepLinking = getBool("betaDeepLinking", true);
+				if (getValue("betaDeepLinking", true) !== true) setValue("betaDeepLinking", true);
+				this.settings.betaDeepLinking = true;
 				this.settings.betaDbEndpoint = getValue("betaDbEndpoint", "") || "";
 				this.settings.betaDbApiKey = getValue("betaDbApiKey", "") || "";
 				this.settings.betaSingleHandMode = getBool("betaSingleHandMode", false);
@@ -33294,7 +33441,7 @@
 				setValue("climaxDurationSeconds", this.settings.climaxDurationSeconds || 60);
 				setValue("betaColorPlayMode", this.settings.betaColorPlayMode || "preview");
 				setValue("betaCapsuleUndo", Boolean(this.settings.betaCapsuleUndo));
-				setValue("betaDeepLinking", Boolean(this.settings.betaDeepLinking));
+				setValue("betaDeepLinking", true);
 				setValue("betaDbEndpoint", this.settings.betaDbEndpoint || "");
 				setValue("betaDbApiKey", this.settings.betaDbApiKey || "");
 				setValue("betaSingleHandMode", Boolean(this.settings.betaSingleHandMode));
@@ -33416,13 +33563,13 @@
 				this._latestUpdateInfo = res;
 				this._isCheckingUpdate = false;
 				if (res && res.success) {
-					if (!res.hasUpdate && isManual) Toast$1.show(__$1("alreadyLatest") || "当前已是最新版本", 2500, "success");
-				} else if (isManual) Toast$1.show(__$1("checkUpdateError") || "检查更新失败，请稍后重试", 3e3, "error");
+					if (!res.hasUpdate && isManual) Toast.show(__("alreadyLatest") || "当前已是最新版本", 2500, "success");
+				} else if (isManual) Toast.show(__("checkUpdateError") || "检查更新失败，请稍后重试", 3e3, "error");
 				this.refreshAboutSection();
 				return res;
 			} catch (err) {
 				this._isCheckingUpdate = false;
-				if (isManual) Toast$1.show(__$1("checkUpdateError") || "检查更新失败，请稍后重试", 3e3, "error");
+				if (isManual) Toast.show(__("checkUpdateError") || "检查更新失败，请稍后重试", 3e3, "error");
 				this.refreshAboutSection();
 				return null;
 			}
@@ -33540,7 +33687,8 @@
 				const rawColorMode = getValue("betaColorPlayMode", "preview");
 				this.settings.betaColorPlayMode = rawColorMode === "review" ? "review" : "preview";
 				this.settings.betaCapsuleUndo = getBool("betaCapsuleUndo", true);
-				this.settings.betaDeepLinking = getBool("betaDeepLinking", true);
+				if (getValue("betaDeepLinking", true) !== true) setValue("betaDeepLinking", true);
+				this.settings.betaDeepLinking = true;
 				this.settings.betaDbEndpoint = getValue("betaDbEndpoint", "") || "";
 				this.settings.betaDbApiKey = getValue("betaDbApiKey", "") || "";
 				this.settings.viewportDebugEnabled = getBool("viewportDebugEnabled", false);
@@ -33582,7 +33730,7 @@
 				setValue("betaFirstCapsulePlay", Boolean(this.settings.betaFirstCapsulePlay));
 				setValue("betaColorPlayMode", this.settings.betaColorPlayMode || "preview");
 				setValue("betaCapsuleUndo", Boolean(this.settings.betaCapsuleUndo));
-				setValue("betaDeepLinking", Boolean(this.settings.betaDeepLinking));
+				setValue("betaDeepLinking", true);
 				setValue("betaDbEndpoint", this.settings.betaDbEndpoint || "");
 				setValue("betaDbApiKey", this.settings.betaDbApiKey || "");
 				setValue("viewportDebugEnabled", Boolean(this.settings.viewportDebugEnabled));
@@ -34573,7 +34721,7 @@
 					navigate: true,
 					preferInPlace: true
 				}).then((res) => {
-					if (res?.found && res.mode === "stream" && res.reason !== "already_applied") Toast$1(__$1("uncensoredSwitched"), 2200, "success");
+					if (res?.found && res.mode === "stream" && res.reason !== "already_applied") Toast(__("uncensoredSwitched"), 2200, "success");
 				}).catch(() => {});
 			};
 			if (!this._syncBound) {
@@ -34593,7 +34741,7 @@
 			this.sm = settingsManager;
 			this.settings = settingsManager.settings;
 			this.refreshFn = refreshFn;
-			this.element = createGroup(__$1("playbackGroupTitle") || "播放与控制");
+			this.element = createGroup(__("playbackGroupTitle") || "播放与控制");
 			this._render();
 		}
 		getElement() {
@@ -34640,7 +34788,7 @@
 						const rm = document.createElement("span");
 						rm.className = "mp-s2-chip-remove";
 						rm.textContent = "×";
-						rm.title = __$1("s2PlaybackDelStepTitle");
+						rm.title = __("s2PlaybackDelStepTitle");
 						rm.addEventListener("click", (e) => {
 							e.stopPropagation();
 							const cIdx = customSteps.indexOf(stepKey);
@@ -34659,7 +34807,7 @@
 						const idx = enabledSteps.indexOf(stepKey);
 						if (idx !== -1) {
 							if (enabledSteps.length <= 1) {
-								Toast$1(__$1("atLeastOneSeekStep") || "至少保留一个跳转步长", 1800, "warning");
+								Toast(__("atLeastOneSeekStep") || "至少保留一个跳转步长", 1800, "warning");
 								return;
 							}
 							enabledSteps.splice(idx, 1);
@@ -34673,13 +34821,13 @@
 				const addBtn = document.createElement("button");
 				addBtn.type = "button";
 				addBtn.className = "mp-s2-chip mp-s2-chip--add";
-				addBtn.textContent = __$1("s2CustomAdd") || "+ 自定义";
+				addBtn.textContent = __("s2CustomAdd") || "+ 自定义";
 				const inputWrap = document.createElement("div");
 				inputWrap.className = "mp-s2-chip-input-wrap is-hidden";
 				const stepInput = document.createElement("input");
 				stepInput.type = "text";
 				stepInput.className = "mp-s2-chip-input";
-				stepInput.placeholder = __$1("s2PlaybackStepPlaceholder");
+				stepInput.placeholder = __("s2PlaybackStepPlaceholder");
 				stepInput.maxLength = 6;
 				const confirmAddBtn = document.createElement("button");
 				confirmAddBtn.type = "button";
@@ -34688,7 +34836,7 @@
 				const commitCustomStep = () => {
 					const parsed = this._sanitizeStepValue(stepInput.value);
 					if (!parsed) {
-						Toast$1(__$1("s2PlaybackStepFormatWarn"), 1800, "warning");
+						Toast(__("s2PlaybackStepFormatWarn"), 1800, "warning");
 						stepInput.focus();
 						return;
 					}
@@ -34741,7 +34889,7 @@
 			textCol.className = "mp-s2-row-text";
 			const titleEl = document.createElement("div");
 			titleEl.className = "mp-s2-row-title";
-			titleEl.textContent = __$1("s2ClipDurations") || "快览与连播时长";
+			titleEl.textContent = __("s2ClipDurations") || "快览与连播时长";
 			textCol.appendChild(titleEl);
 			const inlineGroup = document.createElement("div");
 			inlineGroup.className = "mp-s2-inline-durations";
@@ -34766,7 +34914,7 @@
 					if (val > 300) val = 300;
 					input.value = String(val);
 					this.sm.updateSetting(settingKey, val);
-					Toast$1(_f("s2PlaybackPresetApplied", {
+					Toast(_f("s2PlaybackPresetApplied", {
 						label,
 						val
 					}), 1200, "info");
@@ -34780,8 +34928,8 @@
 				cell.appendChild(box);
 				return cell;
 			};
-			inlineGroup.appendChild(createCell(__$1("modePreviewShort") || "快览", "previewDurationSeconds", 5));
-			inlineGroup.appendChild(createCell(__$1("modeReplayShort") || "连播", "climaxDurationSeconds", 60));
+			inlineGroup.appendChild(createCell(__("modePreviewShort") || "快览", "previewDurationSeconds", 5));
+			inlineGroup.appendChild(createCell(__("modeReplayShort") || "连播", "climaxDurationSeconds", 60));
 			row.appendChild(textCol);
 			row.appendChild(inlineGroup);
 			return row;
@@ -34794,8 +34942,8 @@
 			card.appendChild(this._buildSeekStepsSubbox());
 			card.appendChild(this._buildDurationStepperRow());
 			const pauseBlurRow = createToggleRow({
-				title: __$1("pauseOnBlur"),
-				subtext: __$1("pauseOnBlurDesc"),
+				title: __("pauseOnBlur"),
+				subtext: __("pauseOnBlurDesc"),
 				checked: this.settings.pauseOnBlur !== false,
 				onChange: (checked) => {
 					this.sm.updateSetting("pauseOnBlur", checked);
@@ -34816,16 +34964,16 @@
 				const val = Math.max(1, Math.min(120, parseInt(muteInput.value, 10) || 5));
 				muteInput.value = String(val);
 				this.sm.updateSetting("muteResetMinutes", val);
-				Toast$1(`${__$1("muteResetMinutes") || "静音租约"}已设为: ${val} ${__$1("minutesUnit") || "分钟"}`, 1500, "info");
+				Toast(`${__("muteResetMinutes") || "静音租约"}已设为: ${val} ${__("minutesUnit") || "分钟"}`, 1500, "info");
 			});
 			const muteUnit = document.createElement("span");
 			muteUnit.className = "mp-s2-unit";
-			muteUnit.textContent = __$1("minutesUnit") || "分钟";
+			muteUnit.textContent = __("minutesUnit") || "分钟";
 			muteBox.appendChild(muteInput);
 			muteBox.appendChild(muteUnit);
 			const defaultMutedRow = createToggleRow({
-				title: __$1("defaultMuted"),
-				subtext: __$1("defaultMutedDesc"),
+				title: __("defaultMuted"),
+				subtext: __("defaultMutedDesc"),
 				checked: isDefaultMuted,
 				rightAddon: muteBox,
 				onChange: (checked) => {
@@ -34835,7 +34983,7 @@
 			});
 			card.appendChild(defaultMutedRow.element);
 			const soundRow = createToggleRow({
-				title: __$1("buttonSound") || "按键音效",
+				title: __("buttonSound") || "按键音效",
 				checked: this.settings.buttonSoundEnabled !== false,
 				onChange: (checked) => {
 					this.sm.updateSetting("buttonSoundEnabled", checked);
@@ -34843,20 +34991,20 @@
 			});
 			card.appendChild(soundRow.element);
 			const qualityRow = createToggleRow({
-				title: __$1("autoQuality"),
-				subtext: __$1("autoQualityDesc"),
+				title: __("autoQuality"),
+				subtext: __("autoQualityDesc"),
 				checked: this.settings.autoHighestQuality !== false,
 				onChange: (checked) => {
 					this.sm.updateSetting("autoHighestQuality", checked);
 					if (checked) {
-						if (new QualityManager().applyNow()) Toast$1(__$1("autoQualityApplied") || "已切换为最高可用画质", 1500, "info");
+						if (new QualityManager().applyNow()) Toast(__("autoQualityApplied") || "已切换为最高可用画质", 1500, "info");
 					}
 				}
 			});
 			card.appendChild(qualityRow.element);
-			const defaultUncensoredDesc = __$1("autoUncensoredDesc") || "MissAV 存在无码版时自动切换";
+			const defaultUncensoredDesc = __("autoUncensoredDesc") || "MissAV 存在无码版时自动切换";
 			const uncensoredRow = createToggleRow({
-				title: __$1("autoUncensored") || "自动无码",
+				title: __("autoUncensored") || "自动无码",
 				subtext: defaultUncensoredDesc,
 				checked: Boolean(this.settings.autoUncensored),
 				onChange: (checked) => {
@@ -34867,7 +35015,7 @@
 						return;
 					}
 					if (typeof window !== "undefined" && parseMissavVideoPage(window.location?.href)) {
-						if (subEl) subEl.textContent = __$1("s2PlaybackCheckingUncensored");
+						if (subEl) subEl.textContent = __("s2PlaybackCheckingUncensored");
 						new UncensoredSwitcher().checkAndSwitch({
 							force: true,
 							allowInTheater: true,
@@ -34875,24 +35023,24 @@
 							preferInPlace: true
 						}).then((res) => {
 							if (res?.found && res.mode === "stream") {
-								const msg = __$1("autoUncensoredStreamSwitched") || "已切换为无码版视频流";
+								const msg = __("autoUncensoredStreamSwitched") || "已切换为无码版视频流";
 								if (subEl) subEl.textContent = msg;
-								Toast$1(msg, 2e3, "success");
+								Toast(msg, 2e3, "success");
 							} else if (res?.found && res.url) {
-								const msg = __$1("autoUncensoredFound") || "已找到无码版，即将切换...";
+								const msg = __("autoUncensoredFound") || "已找到无码版，即将切换...";
 								if (subEl) subEl.textContent = msg;
-								Toast$1(msg, 1500, "info");
+								Toast(msg, 1500, "info");
 								setTimeout(() => {
 									navigateToUncensoredUrl(window, res.url);
 								}, 350);
 							} else if (res?.reason === "network_error") {
-								const msg = __$1("s2PlaybackNetError");
+								const msg = __("s2PlaybackNetError");
 								if (subEl) subEl.textContent = msg;
-								Toast$1(msg, 2e3, "info");
+								Toast(msg, 2e3, "info");
 							} else {
-								const msg = __$1("autoUncensoredNotFound") || "当前影片暂无无码版";
+								const msg = __("autoUncensoredNotFound") || "当前影片暂无无码版";
 								if (subEl) subEl.textContent = msg;
-								Toast$1(msg, 1800, "info");
+								Toast(msg, 1800, "info");
 							}
 						}).catch(() => {
 							if (subEl) subEl.textContent = defaultUncensoredDesc;
@@ -34908,7 +35056,7 @@
 		constructor(settingsManager) {
 			this.sm = settingsManager;
 			this.settings = settingsManager.settings;
-			this.element = createGroup(__$1("commentsGroupTitle") || "影片评论");
+			this.element = createGroup(__("commentsGroupTitle") || "影片评论");
 			this._render();
 		}
 		getElement() {
@@ -34925,7 +35073,7 @@
 			textCol.className = "mp-s2-row-text";
 			const titleEl = document.createElement("div");
 			titleEl.className = "mp-s2-row-title";
-			titleEl.textContent = __$1("commentSources") || "评论来源";
+			titleEl.textContent = __("commentSources") || "评论来源";
 			textCol.appendChild(titleEl);
 			const chipsWrap = document.createElement("div");
 			chipsWrap.className = "mp-s2-chips";
@@ -34965,7 +35113,7 @@
 							[src.id]: !isActive
 						};
 						if (Object.values(nextMap).filter(Boolean).length === 0) {
-							Toast$1(__$1("atLeastOneSource") || "请至少保留一个评论源", 2e3, "warning");
+							Toast(__("atLeastOneSource") || "请至少保留一个评论源", 2e3, "warning");
 							return;
 						}
 						this.sm.updateSetting("enabledCommentSources", nextMap);
@@ -35862,7 +36010,7 @@
 		const combined = `${structured} ${titleProbe} ${String(item.url || item.download_url || "").trim()}`;
 		if (/(?:双[语語]|bilingual|中[日英]|[.\-_](?:chs|cht)[.\-_]?eng)/i.test(combined)) return {
 			code: "zh",
-			label: __$1("subtitleLangZhDual")
+			label: __("subtitleLangZhDual")
 		};
 		if (/(?:繁[体體]|繁中|zh[-_]?tw|zh[-_]?hk|zh[-_]?hant|\bcht\b|traditional)/i.test(combined)) return {
 			code: "zh-TW",
@@ -36012,7 +36160,7 @@
 		};
 		return {
 			code: "unknown",
-			label: __$1("subtitleLangUnknown")
+			label: __("subtitleLangUnknown")
 		};
 	}
 	function resolveStaticSubtitleAnchorLang(anchorId = "", href = "") {
@@ -36474,7 +36622,7 @@
 		"vi": "Tiếng Việt"
 	};
 	function text(key, fallback) {
-		return __$1(key) || fallback;
+		return __(key) || fallback;
 	}
 	function formatStamp(seconds) {
 		const total = Math.max(0, Math.floor(Number(seconds) || 0));
@@ -36939,13 +37087,13 @@
 			const { silent = false } = options;
 			const prepared = await this._ensureContent(item);
 			if (!prepared) {
-				if (!silent) Toast$1(item?.provider === "local" ? "本地字幕缓存已失效，请重新导入" : text("subtitleDownloadFailed", "下载失败，请换个来源试试"), 2600, "error");
+				if (!silent) Toast(item?.provider === "local" ? "本地字幕缓存已失效，请重新导入" : text("subtitleDownloadFailed", "下载失败，请换个来源试试"), 2600, "error");
 				return;
 			}
 			const parsed = parseSubtitles(prepared.content || "", prepared.format || "");
 			const { cues, format } = parsed;
 			if (!cues.length) {
-				if (!silent) Toast$1(text("subtitleParseFailed", "字幕内容无法解析"), 2500, "error");
+				if (!silent) Toast(text("subtitleParseFailed", "字幕内容无法解析"), 2500, "error");
 				window.DebugLogPanel?.addLog?.(`[字幕] 解析失败: ${prepared.title} (${prepared.content?.length || 0} 字符)`, "warn");
 				return;
 			}
@@ -36989,7 +37137,7 @@
 				this.controlManager?.commentPanel?.onSubtitleApplied?.(this.avcode, this.cues);
 			} catch (_) {}
 			if (this.avcode && cues.length >= 12 && !prepared.aiQuality?.verified && LlmService.isEnabled() && !this._aiVerifiedCodes?.has(`${this.avcode}:${prepared.id}`)) this._verifyTrackWithAiAsync(prepared, parsed, this.avcode);
-			if (!silent) Toast$1(`${text("subtitleApplied", "已应用字幕")} · ${prepared.title || format.toUpperCase()}`, 2e3, "success");
+			if (!silent) Toast(`${text("subtitleApplied", "已应用字幕")} · ${prepared.title || format.toUpperCase()}`, 2e3, "success");
 		}
 		async _verifyTrackWithAiAsync(item, parsed, targetCode) {
 			const guardKey = `${targetCode}:${item.id}`;
@@ -37365,7 +37513,7 @@
 		}
 		_applyTimelineOffset(seconds) {
 			if (!this.activeItem) {
-				Toast$1(text("subtitleEmptyHint", "搜索或导入字幕后即可显示"), 2e3, "info");
+				Toast(text("subtitleEmptyHint", "搜索或导入字幕后即可显示"), 2e3, "info");
 				return;
 			}
 			this.activeItem.timeOffsetMs = Math.round((Number(seconds) || 0) * 1e3);
@@ -37584,7 +37732,7 @@
 				}
 			}
 			if (!this.cues.length) {
-				Toast$1(text("subtitleEmptyHint", "搜索或导入字幕后即可显示"), 2200, "info");
+				Toast(text("subtitleEmptyHint", "搜索或导入字幕后即可显示"), 2200, "info");
 				return;
 			}
 			this.adjustPanel?.classList.add("is-hidden");
@@ -37846,11 +37994,11 @@
 				this.bundle.favoriteId = item.id;
 				this.bundle.items = [item, ...this.bundle.items.filter((entry) => entry.id !== item.id)];
 				await this._persist({ dirtyItem: item });
-				Toast$1(text("subtitleSaved", "已收藏并同步"), 1800, "success");
+				Toast(text("subtitleSaved", "已收藏并同步"), 1800, "success");
 				if (!this.activeItem || this.isEnabled && this.activeItem.autoSaved) await this._applyItem(item, { silent: true });
 			} catch (err) {
 				console.warn("[SubtitleManager] 收藏失败:", err?.message);
-				Toast$1(text("subtitleSaveFailed", "同步失败，已存至本地"), 2400, "error");
+				Toast(text("subtitleSaveFailed", "同步失败，已存至本地"), 2400, "error");
 			} finally {
 				this._busyId = "";
 				this._renderList();
@@ -37870,7 +38018,7 @@
 			}
 			await this._persist();
 			if (item?.file) await SubtitleRepository.deleteRemoteItem(item, this.avcode);
-			Toast$1(text("subtitleDeleted", "已删除字幕"), 1800, "info");
+			Toast(text("subtitleDeleted", "已删除字幕"), 1800, "info");
 		}
 		async _handleFileImport(input) {
 			const file = input?.files?.[0];
@@ -37895,7 +38043,7 @@
 				await this._applyItem(item);
 			} catch (err) {
 				console.warn("[SubtitleManager] 导入失败:", err?.message);
-				Toast$1(text("subtitleImportFailed", "导入失败，请检查字幕文件"), 2600, "error");
+				Toast(text("subtitleImportFailed", "导入失败，请检查字幕文件"), 2600, "error");
 			} finally {
 				if (input) input.value = "";
 			}
@@ -37903,11 +38051,11 @@
 		async _searchOnline({ forceRefresh = false } = {}) {
 			if (this._searchPromise) return this._searchPromise;
 			if (!this.settings.betaMode) {
-				Toast$1(text("subtitleNeedBeta", "开启实验功能后可在线搜索字幕"), 2800, "info");
+				Toast(text("subtitleNeedBeta", "开启实验功能后可在线搜索字幕"), 2800, "info");
 				return;
 			}
 			if (!this.avcode) {
-				Toast$1(text("subtitleNoCode", "未识别影片番号"), 2500, "error");
+				Toast(text("subtitleNoCode", "未识别影片番号"), 2500, "error");
 				return;
 			}
 			const run = (async () => {
@@ -37949,14 +38097,14 @@
 							errorsCount: Array.isArray(errors) ? errors.length : 0
 						});
 					}
-					if (!this.onlineResults.length && !this.bundle.items.length) Toast$1(errors?.length ? text("subtitleSearchFailed", "搜索失败，请稍后重试") : text("subtitleSearchEmpty", "未找到字幕，可导入本地文件"), 2600, "info");
+					if (!this.onlineResults.length && !this.bundle.items.length) Toast(errors?.length ? text("subtitleSearchFailed", "搜索失败，请稍后重试") : text("subtitleSearchEmpty", "未找到字幕，可导入本地文件"), 2600, "info");
 				} catch (err) {
 					console.warn("[SubtitleManager] 搜索失败:", err?.message);
 					if (this.avcode && AiDebugLogger.isEnabled()) AiDebugLogger.recordSubtitleState(this.avcode, "searchOnline", {
 						durationMs: Date.now() - searchStartedAt,
 						error: err?.message || "SEARCH_FAILED"
 					});
-					Toast$1(text("subtitleSearchFailed", "搜索失败，请稍后重试"), 2600, "error");
+					Toast(text("subtitleSearchFailed", "搜索失败，请稍后重试"), 2600, "error");
 				} finally {
 					this._searching = false;
 					this._renderList();
@@ -38036,7 +38184,7 @@
 					} catch (err) {
 						console.warn("[SubtitleManager] 自动选优搜索失败:", err?.message);
 					}
-				} else if (userAction && !this.bundle.items.length && !this.onlineResults.length) Toast$1(text("subtitleNeedBeta", "开启实验功能后可在线搜索字幕"), 2800, "info");
+				} else if (userAction && !this.bundle.items.length && !this.onlineResults.length) Toast(text("subtitleNeedBeta", "开启实验功能后可在线搜索字幕"), 2800, "info");
 			}
 			let usingAmbiguousProbe = false;
 			if (!ranked.length) {
@@ -38192,7 +38340,7 @@
 				this._renderList();
 				this._updateButtonState();
 			}
-			Toast$1(item.aiQuality?.tier === "high" ? text("subtitleAiAutoLoadedToast", "AI已甄选并加载高质量字幕") : converted ? text("subtitleAutoSavedConverted", "已自动加载并完成繁简转换") : text("subtitleAutoSaved", "已自动加载并收藏偏好字幕"), 2e3, "success");
+			Toast(item.aiQuality?.tier === "high" ? text("subtitleAiAutoLoadedToast", "AI已甄选并加载高质量字幕") : converted ? text("subtitleAutoSavedConverted", "已自动加载并完成繁简转换") : text("subtitleAutoSaved", "已自动加载并收藏偏好字幕"), 2e3, "success");
 			return true;
 		}
 		async _downloadCandidate(candidate, { silent = false, preserveOnline = false } = {}) {
@@ -38214,7 +38362,7 @@
 				return item;
 			} catch (err) {
 				console.warn("[SubtitleManager] 下载失败:", err?.message);
-				if (!silent) Toast$1(text("subtitleDownloadFailed", "下载失败，请换个来源试试"), 2600, "error");
+				if (!silent) Toast(text("subtitleDownloadFailed", "下载失败，请换个来源试试"), 2600, "error");
 				return null;
 			}
 		}
@@ -38668,25 +38816,25 @@
 			const root = document.createElement("div");
 			root.className = "mp-batch-float is-hidden";
 			root.setAttribute("role", "dialog");
-			root.setAttribute("aria-label", __$1("batchTestTitle"));
+			root.setAttribute("aria-label", __("batchTestTitle"));
 			const head = document.createElement("div");
 			head.className = "mp-batch-float-head";
 			const titleGroup = document.createElement("div");
 			titleGroup.className = "mp-batch-float-title-group";
 			const titleEl = document.createElement("span");
 			titleEl.className = "mp-batch-float-title";
-			titleEl.textContent = __$1("batchTestTitle");
+			titleEl.textContent = __("batchTestTitle");
 			const badgeEl = document.createElement("span");
 			badgeEl.className = "mp-batch-float-badge";
-			badgeEl.textContent = __$1("batchTestReady");
+			badgeEl.textContent = __("batchTestReady");
 			titleGroup.append(titleEl, badgeEl);
 			const headBtns = document.createElement("div");
 			headBtns.className = "mp-batch-float-head-btns";
 			const minBtn = document.createElement("button");
 			minBtn.type = "button";
 			minBtn.className = "mp-batch-float-icon-btn";
-			minBtn.title = __$1("batchTestMinTitle");
-			minBtn.setAttribute("aria-label", __$1("batchTestMinTitle"));
+			minBtn.title = __("batchTestMinTitle");
+			minBtn.setAttribute("aria-label", __("batchTestMinTitle"));
 			minBtn.textContent = "−";
 			minBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
@@ -38695,14 +38843,14 @@
 			const closeBtn = document.createElement("button");
 			closeBtn.type = "button";
 			closeBtn.className = "mp-batch-float-icon-btn";
-			closeBtn.title = __$1("batchTestClose");
-			closeBtn.setAttribute("aria-label", __$1("batchTestClose"));
+			closeBtn.title = __("batchTestClose");
+			closeBtn.setAttribute("aria-label", __("batchTestClose"));
 			closeBtn.innerHTML = ICON_X_CLOSE;
 			closeBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
 				if (AiBatchTestRunner.isRunning()) {
 					this.setMinimized(true);
-					Toast$1(__$1("batchTestBgToast"), 2e3, "info");
+					Toast(__("batchTestBgToast"), 2e3, "info");
 					return;
 				}
 				LlmService.saveConfig({ aiDebugEnabled: false });
@@ -38719,12 +38867,12 @@
 			labelEl.className = "mp-batch-float-label";
 			const textareaEl = document.createElement("textarea");
 			textareaEl.className = "mp-batch-float-textarea";
-			textareaEl.placeholder = __$1("batchTestPlaceholder");
+			textareaEl.placeholder = __("batchTestPlaceholder");
 			textareaEl.value = loadSavedBatchText();
 			const syncCount = () => {
 				const count = parseBatchCodes(textareaEl.value).length;
-				labelEl.textContent = count > 0 ? _f("batchTestListCountLabel", { n: count }) : __$1("batchTestListEmptyLabel");
-				if (!AiBatchTestRunner.isRunning() && !this.statusEl?.dataset?.sticky) badgeEl.textContent = count > 0 ? _f("batchTestBadgeCount", { n: count }) : __$1("batchTestReady");
+				labelEl.textContent = count > 0 ? _f("batchTestListCountLabel", { n: count }) : __("batchTestListEmptyLabel");
+				if (!AiBatchTestRunner.isRunning() && !this.statusEl?.dataset?.sticky) badgeEl.textContent = count > 0 ? _f("batchTestBadgeCount", { n: count }) : __("batchTestReady");
 			};
 			textareaEl.addEventListener("input", () => {
 				saveBatchText(textareaEl.value);
@@ -38737,7 +38885,7 @@
 			track.appendChild(fill);
 			const statusEl = document.createElement("div");
 			statusEl.className = "mp-batch-float-status";
-			statusEl.textContent = __$1("batchTestEmptyHint");
+			statusEl.textContent = __("batchTestEmptyHint");
 			const logEl = document.createElement("div");
 			logEl.className = "mp-batch-float-log is-hidden";
 			const actions = document.createElement("div");
@@ -38745,7 +38893,7 @@
 			const runBtn = document.createElement("button");
 			runBtn.type = "button";
 			runBtn.className = "mp-s2-btn mp-s2-btn--primary";
-			runBtn.innerHTML = `${ICON_SERVER} <span>${__$1("batchTestStartBtn")}</span>`;
+			runBtn.innerHTML = `${ICON_SERVER} <span>${__("batchTestStartBtn")}</span>`;
 			runBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
 				this._handleRunToggle();
@@ -38753,11 +38901,11 @@
 			const clearCacheBtn = document.createElement("button");
 			clearCacheBtn.type = "button";
 			clearCacheBtn.className = "mp-s2-btn mp-s2-btn--danger";
-			const clearCacheHtml = `${ICON_TRASH} <span>${__$1("batchTestClearSubBtn")}</span>`;
+			const clearCacheHtml = `${ICON_TRASH} <span>${__("batchTestClearSubBtn")}</span>`;
 			clearCacheBtn.innerHTML = clearCacheHtml;
 			bindTwoStepConfirm(clearCacheBtn, {
 				normalHtml: clearCacheHtml,
-				confirmText: __$1("batchTestConfirmClear"),
+				confirmText: __("batchTestConfirmClear"),
 				onConfirm: async () => {
 					clearCacheBtn.disabled = true;
 					const sm = this.sm || (typeof window !== "undefined" ? window.__missPlayerUIManager?.settingsManager : null);
@@ -38765,13 +38913,13 @@
 					clearCacheBtn.disabled = false;
 					clearCacheBtn.innerHTML = clearCacheHtml;
 					statusEl.textContent = _f("batchTestClearedSub", { n: res.clearedCount });
-					Toast$1(_f("batchTestClearedSub", { n: res.clearedCount }), 2e3, "success");
+					Toast(_f("batchTestClearedSub", { n: res.clearedCount }), 2e3, "success");
 				}
 			});
 			const clearTextBtn = document.createElement("button");
 			clearTextBtn.type = "button";
 			clearTextBtn.className = "mp-s2-btn mp-batch-float-clear-btn";
-			clearTextBtn.textContent = __$1("batchTestClearBtn");
+			clearTextBtn.textContent = __("batchTestClearBtn");
 			clearTextBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
 				if (AiBatchTestRunner.isRunning()) return;
@@ -38818,27 +38966,27 @@
 			if (AiBatchTestRunner.isRunning()) {
 				AiBatchTestRunner.cancel();
 				this.runBtn.disabled = true;
-				this.runBtn.textContent = __$1("batchTestStopping");
+				this.runBtn.textContent = __("batchTestStopping");
 				return;
 			}
 			saveBatchText(this.textareaEl.value);
 			const codes = parseBatchCodes(this.textareaEl.value);
 			if (!codes.length) {
 				this.badgeEl.className = "mp-batch-float-badge is-err";
-				this.badgeEl.textContent = __$1("batchTestEmptyBadge");
-				this.statusEl.textContent = __$1("batchTestNeedCode");
-				Toast$1(__$1("batchTestNoCodeToast"), 2e3, "error");
+				this.badgeEl.textContent = __("batchTestEmptyBadge");
+				this.statusEl.textContent = __("batchTestNeedCode");
+				Toast(__("batchTestNoCodeToast"), 2e3, "error");
 				return;
 			}
 			if (!WebDavClient.hasValidEndpoint(SyncManager.getWebDavConfig())) {
 				this.badgeEl.className = "mp-batch-float-badge is-err";
-				this.badgeEl.textContent = __$1("batchTestNoSyncBadge");
-				this.statusEl.textContent = __$1("batchTestNeedWebdav");
-				Toast$1(__$1("batchTestNeedWebdavToast"), 2200, "error");
+				this.badgeEl.textContent = __("batchTestNoSyncBadge");
+				this.statusEl.textContent = __("batchTestNeedWebdav");
+				Toast(__("batchTestNeedWebdavToast"), 2200, "error");
 				return;
 			}
 			const sm = this.sm || (typeof window !== "undefined" ? window.__missPlayerUIManager?.settingsManager : null);
-			this.runBtn.innerHTML = `${ICON_SERVER} <span>${__$1("batchTestStopBtn")}</span>`;
+			this.runBtn.innerHTML = `${ICON_SERVER} <span>${__("batchTestStopBtn")}</span>`;
 			this.clearCacheBtn.disabled = true;
 			this.clearTextBtn.disabled = true;
 			this.logEl.innerHTML = "";
@@ -38865,8 +39013,8 @@
 							});
 							this.progressFillEl.style.width = `${Math.max(4, Math.round((p.index - 1) / p.total * 100))}%`;
 						} else if (p.phase === "done") {
-							const sqiTag = p.subSqi !== null ? `SQI:${p.subSqi}` : __$1("aiStatusNoSubtitles");
-							const upTag = p.uploadedOk ? __$1("batchTestUploadedTag") : _f("batchTestFailedTag", { err: p.uploadError });
+							const sqiTag = p.subSqi !== null ? `SQI:${p.subSqi}` : __("aiStatusNoSubtitles");
+							const upTag = p.uploadedOk ? __("batchTestUploadedTag") : _f("batchTestFailedTag", { err: p.uploadError });
 							const line = _f("batchTestLineSummary", {
 								idx: p.index,
 								total: p.total,
@@ -38884,27 +39032,27 @@
 				});
 				this.progressFillEl.style.width = "100%";
 				this.badgeEl.className = "mp-batch-float-badge is-ok";
-				this.badgeEl.textContent = `${summary.completed}/${summary.total} ${__$1("batchTestDoneSuffix")}`;
+				this.badgeEl.textContent = `${summary.completed}/${summary.total} ${__("batchTestDoneSuffix")}`;
 				this.statusEl.textContent = _f("batchTestSummaryDone", {
-					status: summary.aborted ? __$1("batchTestAborted") : __$1("batchTestAllDone"),
+					status: summary.aborted ? __("batchTestAborted") : __("batchTestAllDone"),
 					done: summary.completed,
 					total: summary.total,
 					up: summary.uploadedCount,
 					dir: LlmService.getConfig().aiDebugDir
 				});
-				Toast$1(_f("batchTestUploadDoneToast", {
+				Toast(_f("batchTestUploadDoneToast", {
 					up: summary.uploadedCount,
 					total: summary.total
 				}), 2600, "success");
 			} catch (err) {
-				const errMsg = LlmService.redactSecrets(err?.message || __$1("batchTestDefaultErr"));
+				const errMsg = LlmService.redactSecrets(err?.message || __("batchTestDefaultErr"));
 				this.badgeEl.className = "mp-batch-float-badge is-err";
-				this.badgeEl.textContent = __$1("batchTestErrorBadge");
+				this.badgeEl.textContent = __("batchTestErrorBadge");
 				this.statusEl.textContent = errMsg;
-				Toast$1(errMsg, 2400, "error");
+				Toast(errMsg, 2400, "error");
 			} finally {
 				this.runBtn.disabled = false;
-				this.runBtn.innerHTML = `${ICON_SERVER} <span>${__$1("batchTestStartBtn")}</span>`;
+				this.runBtn.innerHTML = `${ICON_SERVER} <span>${__("batchTestStartBtn")}</span>`;
 				this.clearCacheBtn.disabled = false;
 				this.clearTextBtn.disabled = false;
 			}
@@ -38914,7 +39062,7 @@
 			this.root?.classList.toggle("is-minimized", this.isMinimized);
 			if (this.minBtn) {
 				this.minBtn.textContent = this.isMinimized ? "□" : "−";
-				this.minBtn.title = this.isMinimized ? __$1("batchTestExpandTitle") : __$1("batchTestMinTitle");
+				this.minBtn.title = this.isMinimized ? __("batchTestExpandTitle") : __("batchTestMinTitle");
 			}
 			this._syncVideoLock();
 		}
@@ -38987,7 +39135,7 @@
 	}
 	function resolveStatusMeta(cfg) {
 		if (!cfg?.enabled) return {
-			text: __$1("s2StatusNotEnabled"),
+			text: __("s2StatusNotEnabled"),
 			tone: "muted"
 		};
 		const count = LlmService.getRotationPool(cfg).length;
@@ -38996,10 +39144,10 @@
 			tone: "ok"
 		};
 		return count === 1 ? {
-			text: __$1("s2Configured"),
+			text: __("s2Configured"),
 			tone: "ok"
 		} : {
-			text: __$1("s2StatusIncomplete"),
+			text: __("s2StatusIncomplete"),
 			tone: "warn"
 		};
 	}
@@ -39099,8 +39247,8 @@
 			return saved;
 		};
 		const enableRow = createToggleRow({
-			title: __$1("s2AiEnableTitle"),
-			subtext: __$1("s2AiEnableSub"),
+			title: __("s2AiEnableTitle"),
+			subtext: __("s2AiEnableSub"),
 			checked: Boolean(cfg.enabled),
 			onChange: persistConfig
 		});
@@ -39140,7 +39288,7 @@
 			const list = q && q !== cur.toLowerCase() ? models.filter((m) => m.toLowerCase().includes(q)) : models;
 			modelOptsEl.innerHTML = "";
 			if (list.length === 0) {
-				modelOptsEl.appendChild(el("div", "mp-s2-combobox-empty", models.length === 0 ? __$1("s2AiModelsEmpty") : __$1("s2AiModelsNoMatch")));
+				modelOptsEl.appendChild(el("div", "mp-s2-combobox-empty", models.length === 0 ? __("s2AiModelsEmpty") : __("s2AiModelsNoMatch")));
 				return;
 			}
 			list.forEach((id) => {
@@ -39160,10 +39308,10 @@
 		};
 		const fetchModelsToMenu = async (openMenu = true) => {
 			const cleanBase = LlmService.sanitizeBaseUrl(baseField.input.value);
-			if (!cleanBase) return Toast$1(__$1("llmNeedBaseUrl"), 2e3, "info");
+			if (!cleanBase) return Toast(__("llmNeedBaseUrl"), 2e3, "info");
 			if (openMenu) {
 				setMenuOpen(true);
-				modelOptsEl.innerHTML = `<div class="mp-s2-combobox-empty">${__$1("s2AiFetchingModels")}</div>`;
+				modelOptsEl.innerHTML = `<div class="mp-s2-combobox-empty">${__("s2AiFetchingModels")}</div>`;
 			}
 			const active = getActive();
 			const res = await LlmService.fetchModels({
@@ -39177,7 +39325,7 @@
 				if (!modelField.input.value.trim() && filtered[0]) modelField.input.value = filtered[0];
 				persistConfig();
 				renderModelOptions("");
-			} else if (openMenu) modelOptsEl.innerHTML = `<div class="mp-s2-combobox-empty">${res?.message || __$1("s2AiNoModelList")}</div>`;
+			} else if (openMenu) modelOptsEl.innerHTML = `<div class="mp-s2-combobox-empty">${res?.message || __("s2AiNoModelList")}</div>`;
 		};
 		const loadProvider = (id, fallback = null) => {
 			activeProviderId = id;
@@ -39226,18 +39374,18 @@
 			loadProvider(nid, getPresetMeta("openai-compat"));
 			persistConfig();
 		});
-		addCustomBtn.innerHTML = `${ICON_PLUS}<span>${__$1("s2AiAddCustomEndpoint")}</span>`;
+		addCustomBtn.innerHTML = `${ICON_PLUS}<span>${__("s2AiAddCustomEndpoint")}</span>`;
 		presetsWrap.appendChild(addCustomBtn);
 		const initP = getActive();
 		const initMeta = getPresetMeta(initP?.presetId || activeProviderId);
 		const rotateRow = createToggleRow({
-			title: __$1("s2AiRotateTitle"),
-			subtext: __$1("s2AiRotateSub"),
+			title: __("s2AiRotateTitle"),
+			subtext: __("s2AiRotateSub"),
 			checked: initP ? initP.enabled !== false : true,
 			onChange: persistConfig
 		});
 		const baseField = createField({
-			label: __$1("s2AiEndpointUrl"),
+			label: __("s2AiEndpointUrl"),
 			value: initP ? initP.baseUrl || "" : cfg.baseUrl || "",
 			placeholder: initMeta.basePlaceholder,
 			onChange: () => {
@@ -39256,9 +39404,9 @@
 			else setMenuOpen(true);
 		});
 		modelToggleBtn.innerHTML = ICON_CHEVRON_RIGHT;
-		modelToggleBtn.setAttribute("aria-label", __$1("s2AiToggleModelsAria"));
+		modelToggleBtn.setAttribute("aria-label", __("s2AiToggleModelsAria"));
 		const modelField = createField({
-			label: __$1("s2AiModelName"),
+			label: __("s2AiModelName"),
 			value: initP ? initP.model || "" : cfg.model || "",
 			placeholder: initMeta.modelPlaceholder,
 			trailingEl: modelToggleBtn,
@@ -39269,23 +39417,23 @@
 		});
 		const modelMenuEl = el("div", "mp-s2-combobox-menu is-hidden");
 		const menuHead = el("div", "mp-s2-combobox-head");
-		menuHead.appendChild(el("span", "", __$1("s2AiApiModelsLabel")));
-		menuHead.appendChild(el("button", "mp-s2-inline-link", __$1("s2AiRefreshModelsBtn"), () => fetchModelsToMenu(true)));
+		menuHead.appendChild(el("span", "", __("s2AiApiModelsLabel")));
+		menuHead.appendChild(el("button", "mp-s2-inline-link", __("s2AiRefreshModelsBtn"), () => fetchModelsToMenu(true)));
 		const modelOptsEl = el("div", "mp-s2-combobox-opts");
 		modelMenuEl.appendChild(menuHead);
 		modelMenuEl.appendChild(modelOptsEl);
 		modelField.element.appendChild(modelMenuEl);
 		const keyFieldWrap = el("div", "mp-s2-field");
 		const keyLabelRow = el("div", "mp-s2-field-label-row");
-		keyLabelRow.appendChild(el("label", "mp-s2-field-label", __$1("s2AiKeyLabel")));
-		const keyGetLink = el("a", "mp-s2-inline-link is-hidden", __$1("s2AiGetKeyLink"), () => {});
+		keyLabelRow.appendChild(el("label", "mp-s2-field-label", __("s2AiKeyLabel")));
+		const keyGetLink = el("a", "mp-s2-inline-link is-hidden", __("s2AiGetKeyLink"), () => {});
 		keyGetLink.href = "#";
 		keyGetLink.target = "_blank";
 		keyGetLink.rel = "noopener noreferrer";
 		keyLabelRow.appendChild(keyGetLink);
 		const keyInput = el("input", "mp-s2-input");
 		keyInput.type = "password";
-		keyInput.placeholder = __$1("s2AiKeyPlaceholder");
+		keyInput.placeholder = __("s2AiKeyPlaceholder");
 		const initKeys = initP?.apiKeys || cfg.apiKeys || [];
 		if (initP) initP._pinnedKeys = initKeys.length > 1 ? [...initKeys] : [];
 		keyInput.value = initKeys.length === 1 ? initKeys[0] : "";
@@ -39296,7 +39444,7 @@
 			eyeBtn.innerHTML = keyVisible ? ICON_EYE_OFF : ICON_EYE;
 		});
 		eyeBtn.innerHTML = ICON_EYE;
-		eyeBtn.setAttribute("aria-label", __$1("s2AiToggleKeyAria"));
+		eyeBtn.setAttribute("aria-label", __("s2AiToggleKeyAria"));
 		const commitKeys = () => {
 			const parsed = parseApiKeys(keyInput.value);
 			if (parsed.length === 0) return;
@@ -39309,7 +39457,7 @@
 		};
 		const addKeyBtn = el("button", "mp-s2-btn mp-s2-btn--icon mp-s2-key-add-btn", "", commitKeys);
 		addKeyBtn.innerHTML = ICON_PLUS;
-		addKeyBtn.setAttribute("aria-label", __$1("s2AiAddKeyAria"));
+		addKeyBtn.setAttribute("aria-label", __("s2AiAddKeyAria"));
 		keyInput.addEventListener("keydown", (e) => {
 			if (e.key === "Enter") {
 				e.preventDefault();
@@ -39336,10 +39484,10 @@
 				const row = el("div", `mp-s2-pool-row ${item.id === activeProviderId ? "is-active" : ""}`.trim());
 				const mainBtn = el("button", "mp-s2-pool-main", "", () => loadProvider(item.id));
 				mainBtn.appendChild(el("span", "mp-s2-pool-name", item.name || getAiProviderLabel(getPresetMeta(item.presetId))));
-				mainBtn.appendChild(el("span", "mp-s2-pool-meta", `${item.model || __$1("s2AiModelUnset")} · ${(item.apiKeys || []).length} Key`));
+				mainBtn.appendChild(el("span", "mp-s2-pool-meta", `${item.model || __("s2AiModelUnset")} · ${(item.apiKeys || []).length} Key`));
 				const actions = el("div", "mp-s2-pool-actions");
 				const isOn = item.enabled !== false;
-				actions.appendChild(el("button", `mp-s2-pool-toggle ${isOn ? "is-on" : ""}`.trim(), isOn ? __$1("s2AiPoolActive") : __$1("s2AiPoolPaused"), () => {
+				actions.appendChild(el("button", `mp-s2-pool-toggle ${isOn ? "is-on" : ""}`.trim(), isOn ? __("s2AiPoolActive") : __("s2AiPoolPaused"), () => {
 					item.enabled = !(item.enabled !== false);
 					if (item.id === activeProviderId) rotateRow.setChecked(item.enabled);
 					persistConfig();
@@ -39363,9 +39511,9 @@
 			const saved = persistConfig();
 			const target = saved.providers?.find((p) => p.id === activeProviderId) || saved;
 			testBtn.disabled = true;
-			syncPill(__$1("s2AiTestingBadge"), "info");
+			syncPill(__("s2AiTestingBadge"), "info");
 			statusBox.className = "mp-s2-status-box is-running";
-			statusBox.textContent = __$1("s2AiTestingConn");
+			statusBox.textContent = __("s2AiTestingConn");
 			try {
 				const res = await LlmService.testConnection(target);
 				if (res?.ok) {
@@ -39379,46 +39527,46 @@
 						if (modelMenuOpen) renderModelOptions("");
 					}
 					const note = res.models?.length > 0 ? _f("s2AiAvailableModelsNote", { n: res.models.length }) : "";
-					syncPill(__$1("s2AiConnectedBadge"), "ok");
+					syncPill(__("s2AiConnectedBadge"), "ok");
 					statusBox.className = "mp-s2-status-box is-ok";
-					statusBox.textContent = `${res.message || __$1("llmModelsConnected")}${note}`;
-					Toast$1(res.message || __$1("llmModelsConnected"), 2200, "success");
+					statusBox.textContent = `${res.message || __("llmModelsConnected")}${note}`;
+					Toast(res.message || __("llmModelsConnected"), 2200, "success");
 				} else {
-					const msg = res?.message || __$1("llmConnectFailed");
-					syncPill(__$1("s2AiDisconnectedBadge"), "err");
+					const msg = res?.message || __("llmConnectFailed");
+					syncPill(__("s2AiDisconnectedBadge"), "err");
 					statusBox.className = "mp-s2-status-box is-err";
 					statusBox.textContent = msg;
-					Toast$1(msg, 2500, "error");
+					Toast(msg, 2500, "error");
 				}
 			} catch (err) {
-				const msg = LlmService.redactSecrets(err?.message || __$1("llmConnectFailed"));
-				syncPill(__$1("s2AiDisconnectedBadge"), "err");
+				const msg = LlmService.redactSecrets(err?.message || __("llmConnectFailed"));
+				syncPill(__("s2AiDisconnectedBadge"), "err");
 				statusBox.className = "mp-s2-status-box is-err";
 				statusBox.textContent = msg;
-				Toast$1(msg, 2500, "error");
+				Toast(msg, 2500, "error");
 			} finally {
 				testBtn.disabled = false;
 			}
 		});
-		testBtn.innerHTML = `${ICON_SERVER} <span>${__$1("s2AiTestBtn")}</span>`;
+		testBtn.innerHTML = `${ICON_SERVER} <span>${__("s2AiTestBtn")}</span>`;
 		actionsRow.appendChild(testBtn);
 		const featuresBox = el("div", "mp-s2-conditional");
 		const guideRow = createToggleRow({
-			title: __$1("s2AiGuideTitle"),
-			subtext: __$1("s2AiGuideSub"),
+			title: __("s2AiGuideTitle"),
+			subtext: __("s2AiGuideSub"),
 			checked: cfg.featureCommentBrief !== false,
 			onChange: persistConfig
 		});
 		const vibeWrap = el("div", "mp-s2-field");
-		vibeWrap.appendChild(el("label", "mp-s2-field-label", __$1("s2AiVibesLabel")));
+		vibeWrap.appendChild(el("label", "mp-s2-field-label", __("s2AiVibesLabel")));
 		const vibeChipsWrap = el("div", "mp-s2-chips mp-s2-ai-vibes");
 		const vibeBtns = new Map();
 		const syncVibes = () => vibeBtns.forEach((b, id) => b.classList.toggle("is-active", activeVibeTags.includes(id)));
 		PRESET_VIBES.forEach((v) => {
-			const c = el("button", "mp-s2-chip", __$1(v.key), () => {
+			const c = el("button", "mp-s2-chip", __(v.key), () => {
 				if (activeVibeTags.includes(v.id)) activeVibeTags = activeVibeTags.filter((x) => x !== v.id);
 				else if (activeVibeTags.length < 6) activeVibeTags = [...activeVibeTags, v.id];
-				else return Toast$1(__$1("s2AiMaxVibesWarn"), 1800, "info");
+				else return Toast(__("s2AiMaxVibesWarn"), 1800, "info");
 				syncVibes();
 				persistConfig();
 			});
@@ -39429,15 +39577,15 @@
 		syncVibes();
 		vibeWrap.appendChild(vibeChipsWrap);
 		const autoTagRow = createToggleRow({
-			title: __$1("s2AiAutoTagTitle"),
-			subtext: __$1("s2AiAutoTagSub"),
+			title: __("s2AiAutoTagTitle"),
+			subtext: __("s2AiAutoTagSub"),
 			checked: cfg.featureAutoTag !== false,
 			onChange: persistConfig
 		});
 		const autoTagMarkWrap = el("div", "mp-s2-conditional");
 		const autoTagOnMarkRow = createToggleRow({
-			title: __$1("s2AiAutoTagOnMarkTitle"),
-			subtext: __$1("s2AiAutoTagOnMarkSub"),
+			title: __("s2AiAutoTagOnMarkTitle"),
+			subtext: __("s2AiAutoTagOnMarkSub"),
 			checked: Boolean(cfg.autoTagOnMark),
 			onChange: persistConfig
 		});
@@ -39449,15 +39597,15 @@
 			autoTagMarkWrap
 		].forEach((node) => featuresBox.appendChild(node));
 		const aiDebugRow = createToggleRow({
-			title: __$1("s2AiDebugTitle"),
-			subtext: __$1("s2AiDebugSub"),
+			title: __("s2AiDebugTitle"),
+			subtext: __("s2AiDebugSub"),
 			checked: Boolean(cfg.aiDebugEnabled),
 			onChange: (checked) => {
 				persistConfig();
 				if (checked) {
 					if (sm?.settingsV2Manager?.close) sm.settingsV2Manager.close();
 					else sm?.closeSettings?.();
-					if (!BatchTestFloatModal.open({ settingsManager: sm })) Toast$1(__$1("s2AiDebugToast"), 2200, "info");
+					if (!BatchTestFloatModal.open({ settingsManager: sm })) Toast(__("s2AiDebugToast"), 2200, "info");
 				} else {
 					if (AiBatchTestRunner.isRunning()) AiBatchTestRunner.cancel();
 					BatchTestFloatModal.destroyActive();
@@ -39475,7 +39623,7 @@
 			modelField.element,
 			keyFieldWrap,
 			poolWrap,
-			el("div", "mp-s2-meta-line", __$1("s2AiMetaSyncNote")),
+			el("div", "mp-s2-meta-line", __("s2AiMetaSyncNote")),
 			actionsRow,
 			statusBox,
 			featuresBox,
@@ -39488,7 +39636,7 @@
 		const expanded = sm?.isSectionExpanded ? sm.isSectionExpanded("s2_ai", false) : false;
 		return createAccordionCard({
 			iconSvg: iconSvg || ICON_SERVER,
-			title: __$1("s2AiServiceTitle"),
+			title: __("s2AiServiceTitle"),
 			statusText: initialStatus.text,
 			statusTone: initialStatus.tone,
 			expanded,
@@ -39500,7 +39648,7 @@
 		constructor(settingsManager) {
 			this.sm = settingsManager;
 			this.settings = settingsManager.settings;
-			this.element = createGroup(__$1("s2ConnectionsGroup") || "连接与同步");
+			this.element = createGroup(__("s2ConnectionsGroup") || "连接与同步");
 			this.peachAccordion = null;
 			this.cloudAccordion = null;
 			this._peachCheckTimer = null;
@@ -39513,9 +39661,9 @@
 			this._render();
 		}
 		_formatSyncTime(ts) {
-			if (!ts) return __$1("s2ConnNotSyncedYet");
+			if (!ts) return __("s2ConnNotSyncedYet");
 			const diffSec = Math.floor((Date.now() - ts) / 1e3);
-			if (diffSec < 60) return __$1("s2ConnJustNow");
+			if (diffSec < 60) return __("s2ConnJustNow");
 			if (diffSec < 3600) return _f("s2ConnMinsAgo", { n: Math.floor(diffSec / 60) });
 			const d = new Date(ts);
 			return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -39524,11 +39672,11 @@
 			const config = SyncManager.getWebDavConfig();
 			const hasConfig = WebDavClient.hasValidEndpoint(config);
 			const isExpanded = this.sm ? this.sm.isSectionExpanded("s2_cloudSync", false) : false;
-			const initialText = hasConfig ? config.autoSync ? __$1("webdavAutoSync") || "自动同步" : __$1("s2Configured") || "已配置" : __$1("s2Unconfigured") || "未配置";
+			const initialText = hasConfig ? config.autoSync ? __("webdavAutoSync") || "自动同步" : __("s2Configured") || "已配置" : __("s2Unconfigured") || "未配置";
 			const initialTone = hasConfig ? "ok" : "muted";
 			this.cloudAccordion = createAccordionCard({
 				iconSvg: ICON_CLOUD_SYNC,
-				title: __$1("webdavTitle") || "Webdav 备份与同步",
+				title: __("webdavTitle") || "Webdav 备份与同步",
 				statusText: initialText,
 				statusTone: initialTone,
 				expanded: isExpanded,
@@ -39537,19 +39685,19 @@
 				},
 				buildBody: (body, { setStatus }) => {
 					const autoSyncRow = createToggleRow({
-						title: __$1("webdavAutoSync") || "自动同步",
+						title: __("webdavAutoSync") || "自动同步",
 						checked: Boolean(config.autoSync),
 						onChange: (checked) => {
 							config.autoSync = checked;
 							SyncManager.saveWebDavConfig(config);
-							setStatus(WebDavClient.hasValidEndpoint(config) ? checked ? __$1("webdavAutoSync") || "自动同步" : __$1("s2Configured") || "已配置" : __$1("s2Unconfigured") || "未配置", WebDavClient.hasValidEndpoint(config) ? "ok" : "muted");
+							setStatus(WebDavClient.hasValidEndpoint(config) ? checked ? __("webdavAutoSync") || "自动同步" : __("s2Configured") || "已配置" : __("s2Unconfigured") || "未配置", WebDavClient.hasValidEndpoint(config) ? "ok" : "muted");
 						}
 					});
 					body.appendChild(autoSyncRow.element);
 					const form = document.createElement("div");
 					form.className = "mp-s2-form";
 					const urlField = createField({
-						label: __$1("webdavServerUrl") || "服务器地址",
+						label: __("webdavServerUrl") || "服务器地址",
 						value: config.url || "",
 						placeholder: "https://dav.example.com/dav/",
 						onChange: (val) => {
@@ -39559,9 +39707,9 @@
 						}
 					});
 					const lanField = createField({
-						label: __$1("webdavLanUrl") || "备用 / 局域网地址 (选填)",
+						label: __("webdavLanUrl") || "备用 / 局域网地址 (选填)",
 						value: config.lanUrl || "",
-						placeholder: __$1("webdavLanUrlPlaceholder") || "http://192.168.1.x:8080",
+						placeholder: __("webdavLanUrlPlaceholder") || "http://192.168.1.x:8080",
 						onChange: (val) => {
 							config.lanUrl = val.trim();
 							SyncManager.saveWebDavConfig(config);
@@ -39569,7 +39717,7 @@
 						}
 					});
 					const userField = createField({
-						label: __$1("webdavUsername") || "用户名",
+						label: __("webdavUsername") || "用户名",
 						value: config.user || "",
 						placeholder: "account@example.com",
 						onChange: (val) => {
@@ -39582,9 +39730,9 @@
 					eyeBtn.type = "button";
 					eyeBtn.className = "mp-s2-icon-btn";
 					eyeBtn.innerHTML = ICON_EYE;
-					eyeBtn.title = __$1("s2ConnShowPassTitle");
+					eyeBtn.title = __("s2ConnShowPassTitle");
 					const passField = createField({
-						label: __$1("webdavPassword") || "密码 / 应用专用密码",
+						label: __("webdavPassword") || "密码 / 应用专用密码",
 						type: "password",
 						value: config.pass || "",
 						placeholder: "••••••••",
@@ -39601,7 +39749,7 @@
 						eyeBtn.innerHTML = passVisible ? ICON_EYE_OFF : ICON_EYE;
 					});
 					const pathField = createField({
-						label: __$1("webdavRemotePath") || "远端存储目录",
+						label: __("webdavRemotePath") || "远端存储目录",
 						value: config.path || "/MissPlayer/",
 						placeholder: "/MissPlayer/",
 						onChange: (val) => {
@@ -39624,10 +39772,10 @@
 					const metaLine = document.createElement("div");
 					metaLine.className = "mp-s2-meta-line";
 					const deviceSpan = document.createElement("span");
-					deviceSpan.textContent = `${__$1("s2ConnDevicePrefix")}: ${getDeviceName()} (${getOrCreateClientId().slice(-6)})`;
+					deviceSpan.textContent = `${__("s2ConnDevicePrefix")}: ${getDeviceName()} (${getOrCreateClientId().slice(-6)})`;
 					const timeSpan = document.createElement("span");
 					const refreshTime = () => {
-						timeSpan.textContent = `${__$1("s2ConnLastSyncPrefix")}: ${this._formatSyncTime(SyncManager.getLastSyncTime())}`;
+						timeSpan.textContent = `${__("s2ConnLastSyncPrefix")}: ${this._formatSyncTime(SyncManager.getLastSyncTime())}`;
 					};
 					refreshTime();
 					metaLine.appendChild(deviceSpan);
@@ -39643,20 +39791,20 @@
 					const testBtn = document.createElement("button");
 					testBtn.type = "button";
 					testBtn.className = "mp-s2-btn";
-					testBtn.innerHTML = `${ICON_CHECK} <span>${__$1("webdavTestConn") || "测试连接"}</span>`;
+					testBtn.innerHTML = `${ICON_CHECK} <span>${__("webdavTestConn") || "测试连接"}</span>`;
 					const mergeBtn = document.createElement("button");
 					mergeBtn.type = "button";
 					mergeBtn.className = "mp-s2-btn mp-s2-btn--primary";
-					mergeBtn.innerHTML = `${ICON_REFRESH} <span>${__$1("webdavSyncMerge") || "合并同步"}</span>`;
+					mergeBtn.innerHTML = `${ICON_REFRESH} <span>${__("webdavSyncMerge") || "合并同步"}</span>`;
 					const uploadBtn = document.createElement("button");
 					uploadBtn.type = "button";
 					uploadBtn.className = "mp-s2-btn";
-					const uploadNormalHtml = `${ICON_CLOUD_UPLOAD} <span>${__$1("webdavUploadOverwrite") || "上传覆盖"}</span>`;
+					const uploadNormalHtml = `${ICON_CLOUD_UPLOAD} <span>${__("webdavUploadOverwrite") || "上传覆盖"}</span>`;
 					uploadBtn.innerHTML = uploadNormalHtml;
 					const downloadBtn = document.createElement("button");
 					downloadBtn.type = "button";
 					downloadBtn.className = "mp-s2-btn";
-					const downloadNormalHtml = `${ICON_CLOUD_DOWNLOAD} <span>${__$1("webdavDownloadOverwrite") || "恢复备份"}</span>`;
+					const downloadNormalHtml = `${ICON_CLOUD_DOWNLOAD} <span>${__("webdavDownloadOverwrite") || "恢复备份"}</span>`;
 					downloadBtn.innerHTML = downloadNormalHtml;
 					const setBusy = (busy) => {
 						[
@@ -39672,23 +39820,23 @@
 						e.stopPropagation();
 						const cfg = persistInputs();
 						if (!WebDavClient.hasValidEndpoint(cfg)) {
-							showStatusBox(__$1("s2ConnNeedDavUrl"), "err");
+							showStatusBox(__("s2ConnNeedDavUrl"), "err");
 							return;
 						}
 						setBusy(true);
-						showStatusBox(__$1("s2ConnTestingDav"), "running");
+						showStatusBox(__("s2ConnTestingDav"), "running");
 						try {
 							const res = await SyncManager.testConnection(cfg);
 							if (res && res.success) {
-								showStatusBox(res.message || __$1("s2ConnOk"), "ok");
-								setStatus(__$1("s2ConnOnlineBadge"), "ok");
+								showStatusBox(res.message || __("s2ConnOk"), "ok");
+								setStatus(__("s2ConnOnlineBadge"), "ok");
 							} else {
-								showStatusBox(res?.message || __$1("s2ConnConnectFailed"), "err");
-								setStatus(__$1("s2ConnErrorBadge"), "err");
+								showStatusBox(res?.message || __("s2ConnConnectFailed"), "err");
+								setStatus(__("s2ConnErrorBadge"), "err");
 							}
 						} catch (err) {
-							showStatusBox(err.message || __$1("s2ConnConnectFailed"), "err");
-							setStatus(__$1("s2ConnErrorBadge"), "err");
+							showStatusBox(err.message || __("s2ConnConnectFailed"), "err");
+							setStatus(__("s2ConnErrorBadge"), "err");
 						} finally {
 							setBusy(false);
 						}
@@ -39697,48 +39845,48 @@
 						e.stopPropagation();
 						const cfg = persistInputs();
 						if (!WebDavClient.hasValidEndpoint(cfg)) {
-							showStatusBox(__$1("s2ConnNeedDavUrl"), "err");
+							showStatusBox(__("s2ConnNeedDavUrl"), "err");
 							return;
 						}
 						setBusy(true);
-						showStatusBox(__$1("s2ConnMerging"), "running");
+						showStatusBox(__("s2ConnMerging"), "running");
 						try {
 							const res = await SyncManager.executeSync({
 								mode: "merge",
 								config: cfg,
 								playerState: this.sm.playerCore?.options?.playerState
 							});
-							showStatusBox(res.message || __$1("s2ConnSyncSuccess"), "ok");
+							showStatusBox(res.message || __("s2ConnSyncSuccess"), "ok");
 							refreshTime();
 							this.sm.syncState();
-							Toast$1(res.message || __$1("s2ConnSyncSuccess"), 2200, "success");
+							Toast(res.message || __("s2ConnSyncSuccess"), 2200, "success");
 						} catch (err) {
-							showStatusBox(err.message || __$1("s2ConnSyncFailed"), "err");
+							showStatusBox(err.message || __("s2ConnSyncFailed"), "err");
 						} finally {
 							setBusy(false);
 						}
 					});
 					bindTwoStepConfirm(uploadBtn, {
 						normalHtml: uploadNormalHtml,
-						confirmText: __$1("s2ConnConfirmUpload"),
+						confirmText: __("s2ConnConfirmUpload"),
 						onConfirm: async () => {
 							const cfg = persistInputs();
 							if (!WebDavClient.hasValidEndpoint(cfg)) {
-								showStatusBox(__$1("s2ConnNeedDavUrl"), "err");
+								showStatusBox(__("s2ConnNeedDavUrl"), "err");
 								return;
 							}
 							setBusy(true);
-							showStatusBox(__$1("s2ConnUploading"), "running");
+							showStatusBox(__("s2ConnUploading"), "running");
 							try {
 								const res = await SyncManager.executeSync({
 									mode: "upload",
 									config: cfg,
 									playerState: this.sm.playerCore?.options?.playerState
 								});
-								showStatusBox(res.message || __$1("s2ConnUploadedOk"), "ok");
+								showStatusBox(res.message || __("s2ConnUploadedOk"), "ok");
 								refreshTime();
 							} catch (err) {
-								showStatusBox(err.message || __$1("s2ConnUploadFailed"), "err");
+								showStatusBox(err.message || __("s2ConnUploadFailed"), "err");
 							} finally {
 								setBusy(false);
 							}
@@ -39746,26 +39894,26 @@
 					});
 					bindTwoStepConfirm(downloadBtn, {
 						normalHtml: downloadNormalHtml,
-						confirmText: __$1("s2ConnConfirmDownload"),
+						confirmText: __("s2ConnConfirmDownload"),
 						onConfirm: async () => {
 							const cfg = persistInputs();
 							if (!WebDavClient.hasValidEndpoint(cfg)) {
-								showStatusBox(__$1("s2ConnNeedDavUrl"), "err");
+								showStatusBox(__("s2ConnNeedDavUrl"), "err");
 								return;
 							}
 							setBusy(true);
-							showStatusBox(__$1("s2ConnDownloading"), "running");
+							showStatusBox(__("s2ConnDownloading"), "running");
 							try {
 								const res = await SyncManager.executeSync({
 									mode: "download",
 									config: cfg,
 									playerState: this.sm.playerCore?.options?.playerState
 								});
-								showStatusBox(res.message || __$1("s2ConnDownloadedOk"), "ok");
+								showStatusBox(res.message || __("s2ConnDownloadedOk"), "ok");
 								refreshTime();
 								this.sm.syncState();
 							} catch (err) {
-								showStatusBox(err.message || __$1("s2ConnDownloadFailed"), "err");
+								showStatusBox(err.message || __("s2ConnDownloadFailed"), "err");
 							} finally {
 								setBusy(false);
 							}
@@ -39791,10 +39939,10 @@
 		_openPeachWeb(targetUrl) {
 			const clean = PeachService.sanitizeBaseUrl(targetUrl);
 			if (!clean) {
-				Toast$1(__$1("s2ConnNeedPeachUrl"), 2e3, "warning");
+				Toast(__("s2ConnNeedPeachUrl"), 2e3, "warning");
 				return;
 			}
-			Toast$1(__$1("s2ConnOpeningPeach"), 2e3, "info");
+			Toast(__("s2ConnOpeningPeach"), 2e3, "info");
 			if (typeof GM_openInTab === "function") GM_openInTab(clean, {
 				active: true,
 				insert: true
@@ -39808,23 +39956,23 @@
 		_buildPeachAccordion() {
 			const config = PeachService.getConfig();
 			const isExpanded = this.sm ? this.sm.isSectionExpanded("s2_peach", false) : false;
-			const initialText = config.enabled ? PeachService.hasDedicatedToken() ? __$1("s2Configured") : __$1("s2ConnPeachPendingPair") : __$1("s2StatusNotEnabled");
+			const initialText = config.enabled ? PeachService.hasDedicatedToken() ? __("s2Configured") : __("s2ConnPeachPendingPair") : __("s2StatusNotEnabled");
 			const initialTone = config.enabled ? PeachService.hasDedicatedToken() ? "ok" : "warn" : "muted";
 			const scheduleStatusCheck = (setPillStatus) => {
 				if (this._peachCheckTimer) clearTimeout(this._peachCheckTimer);
-				setPillStatus(__$1("s2AiTestingBadge"), "info");
+				setPillStatus(__("s2AiTestingBadge"), "info");
 				this._peachCheckTimer = setTimeout(async () => {
 					const res = await PeachService.testConnection();
-					if (res && res.ok) setPillStatus(res.status === "full" ? __$1("s2ConnPeachFullBadge") : __$1("s2ConnPeachIngestBadge"), "ok");
+					if (res && res.ok) setPillStatus(res.status === "full" ? __("s2ConnPeachFullBadge") : __("s2ConnPeachIngestBadge"), "ok");
 					else {
 						const latest = PeachService.getConfig();
-						setPillStatus(latest.enabled ? __$1("s2AiDisconnectedBadge") : __$1("s2StatusNotEnabled"), latest.enabled ? "err" : "muted");
+						setPillStatus(latest.enabled ? __("s2AiDisconnectedBadge") : __("s2StatusNotEnabled"), latest.enabled ? "err" : "muted");
 					}
 				}, 350);
 			};
 			this.peachAccordion = createAccordionCard({
 				iconSvg: ICON_PEACH,
-				title: __$1("s2ConnPeachTitle"),
+				title: __("s2ConnPeachTitle"),
 				statusText: initialText,
 				statusTone: initialTone,
 				expanded: isExpanded,
@@ -39838,14 +39986,14 @@
 						if (uiManager && typeof uiManager.updatePeachButtonVisibility === "function") uiManager.updatePeachButtonVisibility();
 					};
 					const enableRow = createToggleRow({
-						title: __$1("s2ConnPeachEnableTitle"),
-						subtext: __$1("s2ConnPeachEnableSub"),
+						title: __("s2ConnPeachEnableTitle"),
+						subtext: __("s2ConnPeachEnableSub"),
 						checked: Boolean(config.enabled),
 						onChange: (checked) => {
 							PeachService.saveConfig({ enabled: checked });
 							refreshPeachButtons();
 							if (checked) scheduleStatusCheck(setStatus);
-							else setStatus(__$1("s2StatusNotEnabled"), "muted");
+							else setStatus(__("s2StatusNotEnabled"), "muted");
 						}
 					});
 					body.appendChild(enableRow.element);
@@ -39854,13 +40002,13 @@
 					const clearBaseBtn = document.createElement("button");
 					clearBaseBtn.type = "button";
 					clearBaseBtn.className = `mp-s2-btn mp-s2-btn--danger mp-s2-btn--sm ${config.base ? "" : "is-hidden"}`.trim();
-					clearBaseBtn.textContent = __$1("s2ConnDeleteBtn");
+					clearBaseBtn.textContent = __("s2ConnDeleteBtn");
 					const tokenStatusRow = document.createElement("div");
 					tokenStatusRow.className = "mp-s2-meta-line";
 					const originsWrap = document.createElement("div");
 					originsWrap.className = "mp-s2-chips";
 					const baseField = createField({
-						label: __$1("s2ConnPeachUrlLabel"),
+						label: __("s2ConnPeachUrlLabel"),
 						value: config.base || "",
 						placeholder: "http://192.168.1.x:8000",
 						trailingEl: clearBaseBtn,
@@ -39873,11 +40021,11 @@
 						const latest = PeachService.getConfig();
 						if (!(baseField.input.value.trim() || latest.base)) return;
 						const hasToken = PeachService.hasDedicatedToken();
-						const pill = createPill(hasToken ? __$1("s2ConnTokenBound") : __$1("s2ConnTokenMissing"), hasToken ? "ok" : "warn");
+						const pill = createPill(hasToken ? __("s2ConnTokenBound") : __("s2ConnTokenMissing"), hasToken ? "ok" : "warn");
 						const actionBtn = document.createElement("button");
 						actionBtn.type = "button";
 						actionBtn.className = "mp-s2-btn";
-						actionBtn.textContent = hasToken ? __$1("s2ConnPeachRefreshToken") : __$1("s2ConnPeachOpenPair");
+						actionBtn.textContent = hasToken ? __("s2ConnPeachRefreshToken") : __("s2ConnPeachOpenPair");
 						actionBtn.addEventListener("click", async (e) => {
 							e.stopPropagation();
 							const target = baseField.input.value.trim() || PeachService.getConfig().base;
@@ -39885,7 +40033,7 @@
 								actionBtn.disabled = true;
 								const res = await PeachService.acquireDedicatedToken(target);
 								actionBtn.disabled = false;
-								Toast$1(res?.ok ? __$1("s2ConnTokenRefreshed") : res?.message || __$1("s2ConnFetchFailed"), 1800, res?.ok ? "success" : "warning");
+								Toast(res?.ok ? __("s2ConnTokenRefreshed") : res?.message || __("s2ConnFetchFailed"), 1800, res?.ok ? "success" : "warning");
 								renderTokenRow();
 								scheduleStatusCheck(setStatus);
 							} else this._openPeachWeb(target);
@@ -39946,7 +40094,7 @@
 								});
 								baseField.input.value = newBase;
 								enableRow.setChecked(true, false);
-								Toast$1(__$1("s2ConnPeachImported"), 1800, "success");
+								Toast(__("s2ConnPeachImported"), 1800, "success");
 							}
 						} catch (_) {}
 						else {
@@ -39970,10 +40118,10 @@
 						refreshPeachButtons();
 						renderOriginChips();
 						renderTokenRow();
-						setStatus(__$1("s2StatusNotEnabled"), "muted");
+						setStatus(__("s2StatusNotEnabled"), "muted");
 					});
 					const gwBaseField = createField({
-						label: __$1("s2ConnGatewayUrl"),
+						label: __("s2ConnGatewayUrl"),
 						value: config.gatewayBase || "",
 						placeholder: "http://host.docker.internal:8765",
 						onChange: (val) => {
@@ -39982,7 +40130,7 @@
 						}
 					});
 					const gwTokenField = createField({
-						label: __$1("s2ConnGatewayToken"),
+						label: __("s2ConnGatewayToken"),
 						value: config.gatewayToken || "dev",
 						placeholder: "dev",
 						onChange: (val) => {
@@ -40007,7 +40155,7 @@
 							subpanelHost.appendChild(note);
 						} else if (mode === "sync_custom" && hasSync) {
 							const dirField = createField({
-								label: __$1("s2ConnModeBLabel"),
+								label: __("s2ConnModeBLabel"),
 								value: config.webdavCustomDir || config.strmDir || "/Media/STRM/",
 								placeholder: "/Media/STRM/",
 								onChange: (val) => PeachService.saveConfig({ webdavCustomDir: val.trim() })
@@ -40015,28 +40163,28 @@
 							subpanelHost.appendChild(dirField.element);
 						} else {
 							const sUrl = createField({
-								label: __$1("s2ConnStandaloneUrl"),
+								label: __("s2ConnStandaloneUrl"),
 								value: config.webdavStandaloneUrl || "",
 								placeholder: "https://dav.example.com/dav/"
 							});
 							const sLan = createField({
-								label: __$1("s2ConnStandaloneLanUrl"),
+								label: __("s2ConnStandaloneLanUrl"),
 								value: config.webdavStandaloneLanUrl || "",
 								placeholder: "http://192.168.1.x:8080"
 							});
 							const sUser = createField({
-								label: __$1("s2ConnUsername"),
+								label: __("s2ConnUsername"),
 								value: config.webdavStandaloneUser || "",
-								placeholder: __$1("s2ConnUsername")
+								placeholder: __("s2ConnUsername")
 							});
 							const sPass = createField({
-								label: __$1("s2ConnPassword"),
+								label: __("s2ConnPassword"),
 								type: "password",
 								value: config.webdavStandalonePass || "",
 								placeholder: "••••••••"
 							});
 							const sDir = createField({
-								label: __$1("s2ConnSubdir"),
+								label: __("s2ConnSubdir"),
 								value: config.webdavStandaloneDir || "/Media/STRM/",
 								placeholder: "/Media/STRM/"
 							});
@@ -40065,22 +40213,22 @@
 					modeWrap.className = "mp-s2-field";
 					const modeLbl = document.createElement("label");
 					modeLbl.className = "mp-s2-field-label";
-					modeLbl.textContent = __$1("s2ConnStrmMode");
+					modeLbl.textContent = __("s2ConnStrmMode");
 					modeWrap.appendChild(modeLbl);
 					if (hasSync) {
 						const seg = createSegmentedControl({
 							fullWidth: true,
 							options: [
 								{
-									label: __$1("s2ConnModeReuse"),
+									label: __("s2ConnModeReuse"),
 									value: PEACH_WEBDAV_MODE_SYNC_DEFAULT
 								},
 								{
-									label: __$1("s2ConnModeCustom"),
+									label: __("s2ConnModeCustom"),
 									value: PEACH_WEBDAV_MODE_SYNC_CUSTOM
 								},
 								{
-									label: __$1("s2ConnModeStandalone"),
+									label: __("s2ConnModeStandalone"),
 									value: PEACH_WEBDAV_MODE_STANDALONE
 								}
 							],
@@ -40100,19 +40248,19 @@
 					const testPeachBtn = document.createElement("button");
 					testPeachBtn.type = "button";
 					testPeachBtn.className = "mp-s2-btn mp-s2-btn--primary";
-					testPeachBtn.innerHTML = `${ICON_SERVER} <span>${__$1("s2ConnTestPeachBtn")}</span>`;
+					testPeachBtn.innerHTML = `${ICON_SERVER} <span>${__("s2ConnTestPeachBtn")}</span>`;
 					testPeachBtn.addEventListener("click", async (e) => {
 						e.stopPropagation();
 						testPeachBtn.disabled = true;
-						setStatus(__$1("s2AiTestingBadge"), "info");
+						setStatus(__("s2AiTestingBadge"), "info");
 						const res = await PeachService.testConnection();
 						testPeachBtn.disabled = false;
 						if (res && res.ok) {
-							setStatus(res.status === "full" ? __$1("s2ConnPeachFullBadge") : __$1("s2ConnPeachIngestBadge"), "ok");
-							Toast$1(res.message || __$1("s2ConnPeachOk"), 2e3, "success");
+							setStatus(res.status === "full" ? __("s2ConnPeachFullBadge") : __("s2ConnPeachIngestBadge"), "ok");
+							Toast(res.message || __("s2ConnPeachOk"), 2e3, "success");
 						} else {
-							setStatus(__$1("s2AiDisconnectedBadge"), "err");
-							Toast$1(res?.message || __$1("s2ConnConnectFailed"), 2500, "warning");
+							setStatus(__("s2AiDisconnectedBadge"), "err");
+							Toast(res?.message || __("s2ConnConnectFailed"), 2500, "warning");
 						}
 					});
 					actionRow.appendChild(testPeachBtn);
@@ -40151,7 +40299,7 @@
 		constructor(settingsManager) {
 			this.sm = settingsManager;
 			this.settings = settingsManager.settings;
-			this.element = createGroup(__$1("s2AdvancedGroup") || "高级与关于");
+			this.element = createGroup(__("s2AdvancedGroup") || "高级与关于");
 			this.aboutAccordion = null;
 			this._crazyRow = null;
 			this._render();
@@ -40165,7 +40313,7 @@
 		refreshCrazyAvailability() {
 			if (!this._crazyRow) return;
 			const canEnable = CrazyScraper.canEnable();
-			const desc = canEnable ? __$1("crazyScrapeDesc") || "浏览列表时在后台自动抓取关联影片评论" : __$1("crazyScrapeDisabledDesc") || "需开启「实验功能 → 社区共享」或配置 WebDAV 后方可启用";
+			const desc = canEnable ? __("crazyScrapeDesc") || "浏览列表时在后台自动抓取关联影片评论" : __("crazyScrapeDisabledDesc") || "需开启「实验功能 → 社区共享」或配置 WebDAV 后方可启用";
 			this._crazyRow.setDisabled(!canEnable, desc);
 			if (!canEnable) {
 				this._crazyRow.setChecked(false);
@@ -40178,8 +40326,8 @@
 			const isExpanded = this.sm ? this.sm.isSectionExpanded("s2_beta", false) : false;
 			return createAccordionCard({
 				iconSvg: ICON_FLASK,
-				title: __$1("s2BetaLabs") || "实验功能",
-				statusText: isBetaOn ? __$1("s2Enabled") || "已开启" : __$1("s2Disabled") || "已关闭",
+				title: __("s2BetaLabs") || "实验功能",
+				statusText: isBetaOn ? __("s2Enabled") || "已开启" : __("s2Disabled") || "已关闭",
 				statusTone: isBetaOn ? "info" : "muted",
 				expanded: isExpanded,
 				onToggle: (open) => {
@@ -40189,12 +40337,12 @@
 					const subWrap = document.createElement("div");
 					subWrap.className = `mp-s2-conditional ${isBetaOn ? "" : "is-hidden"}`.trim();
 					const masterRow = createToggleRow({
-						title: __$1("betaMode") || "开启实验功能",
+						title: __("betaMode") || "开启实验功能",
 						checked: isBetaOn,
 						onChange: (checked) => {
 							this.sm.updateSetting("betaMode", checked);
 							subWrap.classList.toggle("is-hidden", !checked);
-							setStatus(checked ? __$1("s2Enabled") || "已开启" : __$1("s2Disabled") || "已关闭", checked ? "info" : "muted");
+							setStatus(checked ? __("s2Enabled") || "已开启" : __("s2Disabled") || "已关闭", checked ? "info" : "muted");
 							const hm = this.sm.playerCore?.heatmapManager || this.sm.controlManager?.heatmapManager;
 							if (hm) {
 								if (typeof hm.setEnabled === "function") hm.setEnabled(Boolean(checked && this.settings.betaHeatmap));
@@ -40205,7 +40353,7 @@
 					});
 					body.appendChild(masterRow.element);
 					const firstCapRow = createToggleRow({
-						title: __$1("betaFirstCapsulePlay") || "开播定位首个高光",
+						title: __("betaFirstCapsulePlay") || "开播定位首个高光",
 						checked: Boolean(this.settings.betaFirstCapsulePlay),
 						onChange: (checked) => {
 							this.sm.updateSetting("betaFirstCapsulePlay", checked);
@@ -40213,7 +40361,7 @@
 					});
 					subWrap.appendChild(firstCapRow.element);
 					const heatmapRow = createToggleRow({
-						title: __$1("betaHeatmap") || "显示播放热度",
+						title: __("betaHeatmap") || "显示播放热度",
 						checked: Boolean(this.settings.betaHeatmap),
 						onChange: (checked) => {
 							this.sm.updateSetting("betaHeatmap", checked);
@@ -40224,13 +40372,13 @@
 					subWrap.appendChild(heatmapRow.element);
 					const initDataMode = this.settings.dataMode === "shared" ? "shared" : "local";
 					const dataModeRow = createSegmentedRow({
-						title: __$1("dataMode"),
-						subtext: initDataMode === "shared" ? __$1("dataModeSharedDesc") : __$1("dataModeLocalDesc"),
+						title: __("dataMode"),
+						subtext: initDataMode === "shared" ? __("dataModeSharedDesc") : __("dataModeLocalDesc"),
 						options: [{
-							label: __$1("dataModeLocal"),
+							label: __("dataModeLocal"),
 							value: "local"
 						}, {
-							label: __$1("dataModeShared"),
+							label: __("dataModeShared"),
 							value: "shared"
 						}],
 						value: initDataMode,
@@ -40238,7 +40386,7 @@
 						onChange: (val) => {
 							this.sm.updateSetting("dataMode", val);
 							const subEl = dataModeRow.element.querySelector(".mp-s2-row-sub");
-							if (subEl) subEl.textContent = val === "shared" ? __$1("dataModeSharedDesc") : __$1("dataModeLocalDesc");
+							if (subEl) subEl.textContent = val === "shared" ? __("dataModeSharedDesc") : __("dataModeLocalDesc");
 							const hm = this.sm.playerCore?.heatmapManager || this.sm.controlManager?.heatmapManager;
 							if (hm && typeof hm.setCrowdEnabled === "function") hm.setCrowdEnabled(Boolean(this.settings.betaMode) && val === "shared");
 							this.refreshCrazyAvailability();
@@ -40254,8 +40402,8 @@
 			const isExpanded = this.sm ? this.sm.isSectionExpanded("s2_debug", false) : false;
 			return createAccordionCard({
 				iconSvg: ICON_TERMINAL,
-				title: __$1("s2DebugCache") || "调试与缓存",
-				statusText: isDebugOn ? __$1("s2DebugActive") || "调试开启" : __$1("s2NormalState") || "正常",
+				title: __("s2DebugCache") || "调试与缓存",
+				statusText: isDebugOn ? __("s2DebugActive") || "调试开启" : __("s2NormalState") || "正常",
 				statusTone: isDebugOn ? "warn" : "muted",
 				expanded: isExpanded,
 				onToggle: (open) => {
@@ -40263,21 +40411,21 @@
 				},
 				buildBody: (body, { setStatus }) => {
 					const debugRow = createToggleRow({
-						title: __$1("debugModeTitle") || "悬浮调试日志",
+						title: __("debugModeTitle") || "悬浮调试日志",
 						checked: isDebugOn,
 						onChange: (checked) => {
 							this.sm.updateSetting("debugMode", checked);
 							DebugLogPanel.updateDebugState(checked);
 							const commentPanel = this.sm.controlManager?.commentPanel;
 							if (commentPanel && typeof commentPanel.updateDebugMode === "function") commentPanel.updateDebugMode(checked);
-							setStatus(checked ? __$1("s2DebugActive") || "调试开启" : __$1("s2NormalState") || "正常", checked ? "warn" : "muted");
+							setStatus(checked ? __("s2DebugActive") || "调试开启" : __("s2NormalState") || "正常", checked ? "warn" : "muted");
 						}
 					});
 					body.appendChild(debugRow.element);
 					const canEnableCrazy = CrazyScraper.canEnable();
 					const preloadRow = createToggleRow({
-						title: __$1("crazyScrapeTitle") || "疯狂采集模式",
-						subtext: canEnableCrazy ? __$1("crazyScrapeDesc") || "浏览列表时在后台自动抓取关联影片评论" : __$1("crazyScrapeDisabledDesc") || "需开启「实验功能 → 社区共享」或配置 WebDAV 后方可启用",
+						title: __("crazyScrapeTitle") || "疯狂采集模式",
+						subtext: canEnableCrazy ? __("crazyScrapeDesc") || "浏览列表时在后台自动抓取关联影片评论" : __("crazyScrapeDisabledDesc") || "需开启「实验功能 → 社区共享」或配置 WebDAV 后方可启用",
 						checked: canEnableCrazy && Boolean(this.settings.crazyScrapeMode),
 						disabled: !canEnableCrazy,
 						onChange: (checked) => {
@@ -40293,8 +40441,8 @@
 					this._crazyRow = preloadRow;
 					body.appendChild(preloadRow.element);
 					const hidePrivateRow = createToggleRow({
-						title: __$1("hidePrivateData") || "不显示私有数据",
-						subtext: __$1("hidePrivateDataDesc") || "隐藏本机与云盘足迹，仅观察全网波形",
+						title: __("hidePrivateData") || "不显示私有数据",
+						subtext: __("hidePrivateDataDesc") || "隐藏本机与云盘足迹，仅观察全网波形",
 						checked: Boolean(this.settings.hidePrivateData),
 						onChange: (checked) => {
 							this.sm.updateSetting("hidePrivateData", checked);
@@ -40307,13 +40455,13 @@
 					actionForm.className = "mp-s2-form";
 					const cacheLabel = document.createElement("div");
 					cacheLabel.className = "mp-s2-field-label";
-					cacheLabel.textContent = __$1("s2CacheGroupLabel");
+					cacheLabel.textContent = __("s2CacheGroupLabel");
 					actionForm.appendChild(cacheLabel);
 					const cacheGrid = document.createElement("div");
 					cacheGrid.className = "mp-s2-actions";
 					const statusLine = document.createElement("div");
 					statusLine.className = "mp-s2-meta-line";
-					statusLine.textContent = __$1("s2CachePrivacyNote");
+					statusLine.textContent = __("s2CachePrivacyNote");
 					const clearCommentsCache = async () => {
 						await CommentCacheManager.clearAll();
 						CrazyScraper._completedCodes.clear();
@@ -40323,33 +40471,33 @@
 					[
 						{
 							id: "comments",
-							label: __$1("s2CacheClearComments"),
-							confirmText: __$1("confirmClearComments"),
+							label: __("s2CacheClearComments"),
+							confirmText: __("confirmClearComments"),
 							run: async () => {
 								await clearCommentsCache();
-								return __$1("clearedCommentsToast");
+								return __("clearedCommentsToast");
 							}
 						},
 						{
 							id: "subtitles",
-							label: __$1("s2CacheClearSubtitles"),
-							confirmText: __$1("confirmClearSubtitles"),
+							label: __("s2CacheClearSubtitles"),
+							confirmText: __("confirmClearSubtitles"),
 							run: async () => {
 								return _f("clearedSubtitlesMsg", { n: (await SubtitleRepository.clearLocal({ subtitleManager: this.sm?.controlManager?.subtitleManager })).clearedCount });
 							}
 						},
 						{
 							id: "ai",
-							label: __$1("s2CacheClearAi"),
-							confirmText: __$1("confirmClearAi"),
+							label: __("s2CacheClearAi"),
+							confirmText: __("confirmClearAi"),
 							run: async () => {
 								return _f("clearedAiMsg", { n: (await LlmCache.clearAll()).clearedLocal });
 							}
 						},
 						{
 							id: "metadata",
-							label: __$1("s2CacheClearMeta"),
-							confirmText: __$1("confirmClearMeta"),
+							label: __("s2CacheClearMeta"),
+							confirmText: __("confirmClearMeta"),
 							run: async () => {
 								return _f("clearedMetaMsg", { n: (await AvMetadataService.clearLocalCache()).clearedCount });
 							}
@@ -40369,7 +40517,7 @@
 								try {
 									const msg = await item.run();
 									statusLine.textContent = msg;
-									Toast$1(msg, 2200, "success");
+									Toast(msg, 2200, "success");
 								} finally {
 									btn.disabled = false;
 									btn.innerHTML = normalHtml;
@@ -40384,11 +40532,11 @@
 					clearAllBtn.type = "button";
 					clearAllBtn.className = "mp-s2-btn mp-s2-btn--danger";
 					clearAllBtn.dataset.cacheType = "all";
-					const normalAllHtml = `${ICON_TRASH} <span>${__$1("s2CacheClearAllBtn")}</span>`;
+					const normalAllHtml = `${ICON_TRASH} <span>${__("s2CacheClearAllBtn")}</span>`;
 					clearAllBtn.innerHTML = normalAllHtml;
 					bindTwoStepConfirm(clearAllBtn, {
 						normalHtml: normalAllHtml,
-						confirmText: __$1("confirmClearAllCaches"),
+						confirmText: __("confirmClearAllCaches"),
 						onConfirm: async () => {
 							clearAllBtn.disabled = true;
 							try {
@@ -40404,7 +40552,7 @@
 									meta: metaRes.clearedCount
 								});
 								statusLine.textContent = summary;
-								Toast$1(__$1("s2CacheClearedAll"), 2200, "success");
+								Toast(__("s2CacheClearedAll"), 2200, "success");
 							} finally {
 								clearAllBtn.disabled = false;
 								clearAllBtn.innerHTML = normalAllHtml;
@@ -40429,7 +40577,7 @@
 			const statusText = hasUpdate && latestVersion ? `v${currentVersion} -> v${latestVersion}` : `v${currentVersion}`;
 			this.aboutAccordion = createAccordionCard({
 				iconSvg: ICON_INFO_CIRCLE,
-				title: __$1("s2About") || "版本与更新",
+				title: __("s2About") || "版本与更新",
 				statusText,
 				statusTone: hasUpdate ? "warn" : "muted",
 				expanded: isExpanded,
@@ -40444,12 +40592,12 @@
 					const isBetaChannel = currentChannel === "beta";
 					const meta = updateInfo?.meta;
 					const channelRow = createSegmentedRow({
-						title: __$1("updateChannel") || "更新通道",
+						title: __("updateChannel") || "更新通道",
 						options: [{
-							label: __$1("channelStable") || "正式版",
+							label: __("channelStable") || "正式版",
 							value: "stable"
 						}, {
-							label: __$1("channelBeta") || "测试版",
+							label: __("channelBeta") || "测试版",
 							value: "beta"
 						}],
 						value: currentChannel,
@@ -40471,7 +40619,7 @@
 					checkBtn.type = "button";
 					checkBtn.className = hasUpdate || isUpToDate ? "mp-s2-btn" : "mp-s2-btn mp-s2-btn--primary";
 					checkBtn.disabled = isChecking;
-					checkBtn.innerHTML = `${ICON_REFRESH} <span>${isChecking ? "检查中…" : isUpToDate ? __$1("s2AlreadyLatest") || "已是最新版本" : __$1("checkUpdate") || "检查更新"}</span>`;
+					checkBtn.innerHTML = `${ICON_REFRESH} <span>${isChecking ? "检查中…" : isUpToDate ? __("s2AlreadyLatest") || "已是最新版本" : __("checkUpdate") || "检查更新"}</span>`;
 					checkBtn.addEventListener("click", async (e) => {
 						e.stopPropagation();
 						await this.sm.checkUpdate(true, true);
@@ -40483,19 +40631,19 @@
 					const installBtn = document.createElement("button");
 					installBtn.type = "button";
 					installBtn.className = hasUpdate ? "mp-s2-btn is-update-available" : "mp-s2-btn";
-					installBtn.innerHTML = `${ICON_DOWNLOAD} <span>${__$1("s2UpdateInstall") || "更新/安装"}</span>`;
+					installBtn.innerHTML = `${ICON_DOWNLOAD} <span>${__("s2UpdateInstall") || "更新/安装"}</span>`;
 					installBtn.addEventListener("click", (e) => {
 						e.stopPropagation();
 						dispatchScriptInstall(handler === "unknown" ? "tampermonkey" : handler, cleanUrl, {
 							isUpdate: hasUpdate,
-							onToast: (msg, type) => Toast$1.show(msg, 2500, type)
+							onToast: (msg, type) => Toast.show(msg, 2500, type)
 						});
 					});
 					actions.appendChild(installBtn);
 					const logBtn = document.createElement("button");
 					logBtn.type = "button";
 					logBtn.className = "mp-s2-btn";
-					logBtn.innerHTML = `${ICON_EXTERNAL_LINK} <span>${__$1("updateChangelog") || "版本日志"}</span>`;
+					logBtn.innerHTML = `${ICON_EXTERNAL_LINK} <span>${__("updateChangelog") || "版本日志"}</span>`;
 					logBtn.addEventListener("click", (e) => {
 						e.stopPropagation();
 						const logUrl = isBetaChannel ? GITHUB_COMMITS_URL : "https://sleazyfork.org/scripts/453300/versions";
@@ -40568,12 +40716,12 @@
 			titleWrap.className = "mp-s2-title-wrap";
 			const titleEl = document.createElement("span");
 			titleEl.className = "mp-s2-title";
-			titleEl.textContent = __$1("settings") || "设置";
+			titleEl.textContent = __("settings") || "设置";
 			titleWrap.appendChild(titleEl);
 			const closeBtn = document.createElement("button");
 			closeBtn.type = "button";
 			closeBtn.className = "mp-s2-close";
-			closeBtn.setAttribute("aria-label", __$1("close") || "关闭");
+			closeBtn.setAttribute("aria-label", __("close") || "关闭");
 			closeBtn.innerHTML = ICON_X_CLOSE;
 			closeBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
@@ -40605,13 +40753,13 @@
 			if (prevScrollTop > 0) scrollBody.scrollTop = prevScrollTop;
 		}
 		_buildGlobalLangGroup() {
-			const group = createGroup(__$1("globalLangTitle"));
+			const group = createGroup(__("globalLangTitle"));
 			const card = createCard();
 			const row = document.createElement("div");
 			row.className = "mp-s2-row mp-s2-row--stacked";
 			const sub = document.createElement("div");
 			sub.className = "mp-s2-row-sub";
-			sub.textContent = __$1("globalLangDesc");
+			sub.textContent = __("globalLangDesc");
 			row.appendChild(sub);
 			const chips = document.createElement("div");
 			chips.className = "mp-s2-chips";
@@ -40619,7 +40767,7 @@
 			[
 				{
 					value: "auto",
-					label: __$1("globalLangAuto")
+					label: __("globalLangAuto")
 				},
 				{
 					value: "zh-CN",
@@ -40649,7 +40797,7 @@
 				btn.addEventListener("click", (e) => {
 					e.stopPropagation();
 					this.sm.updateSetting("globalLang", opt.value);
-					Toast$1(__$1("globalLangSaved"), 1500, "info");
+					Toast(__("globalLangSaved"), 1500, "info");
 				});
 				chips.appendChild(btn);
 			});
@@ -42131,7 +42279,7 @@
 			try {
 				this.controlManager?.showJumpHint?.(to);
 			} catch (_) {}
-			if (typeof Toast$1 === "function") Toast$1(`${__$1("jumpedTo") || "已跳转至"} ${formatTime(to)}`, 1200, "info");
+			if (typeof Toast === "function") Toast(`${__("jumpedTo") || "已跳转至"} ${formatTime(to)}`, 1200, "info");
 		}
 	};
 	var ALIAS_MAP_KEY = "mp_avcode_migrated_aliases";
@@ -42713,7 +42861,7 @@
 				if (!this.playerCore.targetVideo) {
 					console.error("[CustomVideoPlayer] 核心初始化失败: 未找到视频元素");
 					telemetry.track("player_open_fail");
-					Toast$1(__$1("loadingError") || "Failed to load video", 3e3, "error");
+					Toast(__("loadingError") || "Failed to load video", 3e3, "error");
 					if (this.callingButton) this.callingButton.style.display = "flex";
 					return;
 				}
@@ -42870,7 +43018,7 @@
 						progressManager,
 						loopManager
 					});
-					if (prevTime > 0 && Math.abs(prevTime - targetTime) > 3) Toast$1(__$1("playbackResumeBookmark"), 5e3, "info", () => {
+					if (prevTime > 0 && Math.abs(prevTime - targetTime) > 3) Toast(__("playbackResumeBookmark"), 5e3, "info", () => {
 						this.playerCore?.cancelInitialSeekGuard?.();
 						if (this.playerCore?.targetVideo) {
 							this.playerCore.targetVideo.currentTime = prevTime;
@@ -42920,7 +43068,7 @@
 			} catch (err) {
 				console.error("[CustomVideoPlayer] 初始化发生异常:", err);
 				telemetry.track("player_open_error", { error: String(err) });
-				Toast$1(_f("playerLoadFailed", { msg: err.message || err }), 4e3, "error");
+				Toast(_f("playerLoadFailed", { msg: err.message || err }), 4e3, "error");
 				if (this.callingButton) this.callingButton.style.display = "flex";
 			}
 		}
@@ -42993,8 +43141,19 @@
 			this.videoPlayer = null;
 			this.resizeTimeout = null;
 			this.playerState = options.playerState || null;
+			this._playerClass = options.playerClass || null;
 			this.autoTriggerTheater = Boolean(options.autoTriggerTheater);
 			this._autoTriggered = false;
+			this._isLaunching = false;
+			this._autoTriggerTimer = null;
+			this._manualRetryTimer = null;
+			this._autoTriggerStartAt = 0;
+			this._autoTriggerDeadline = 0;
+			this._autoTriggerVisibilityHandler = null;
+			this._autoTriggerHydrationGraceMs = Number.isFinite(options.autoTriggerHydrationGraceMs) ? options.autoTriggerHydrationGraceMs : 2500;
+			this._autoTriggerCompleteGraceMs = Number.isFinite(options.autoTriggerCompleteGraceMs) ? options.autoTriggerCompleteGraceMs : 1200;
+			this._autoTriggerIframeGraceMs = Number.isFinite(options.autoTriggerIframeGraceMs) ? options.autoTriggerIframeGraceMs : 2e3;
+			this._autoTriggerMaxWaitMs = Number.isFinite(options.autoTriggerMaxWaitMs) ? options.autoTriggerMaxWaitMs : 15e3;
 			this.videoCheckInterval = null;
 			this.mutationObserver = null;
 			this._listenersAttached = false;
@@ -43012,6 +43171,7 @@
 				this.startVideoElementCheck();
 				this.setupMutationObserver();
 			}
+			if (this.autoTriggerTheater && !this._autoTriggered) this.requestAutoTriggerTheater();
 		}
 		setupOrientationListeners() {
 			if (this._listenersAttached) return;
@@ -43044,7 +43204,97 @@
 			});
 		}
 		isPlayerActive() {
-			return Boolean(document.body && document.body.classList.contains("tm-player-active") || document.documentElement && document.documentElement.classList.contains("tm-player-active") || document.querySelector("miss-player-root"));
+			return Boolean(this._isLaunching || document.body && document.body.classList.contains("tm-player-active") || document.documentElement && document.documentElement.classList.contains("tm-player-active") || document.querySelector("miss-player-root"));
+		}
+		_clearAutoTriggerSchedule() {
+			if (this._autoTriggerTimer) {
+				clearTimeout(this._autoTriggerTimer);
+				this._autoTriggerTimer = null;
+			}
+			if (this._autoTriggerVisibilityHandler && typeof document !== "undefined") {
+				document.removeEventListener("visibilitychange", this._autoTriggerVisibilityHandler);
+				this._autoTriggerVisibilityHandler = null;
+			}
+		}
+		_isVideoMediaReady(video) {
+			if (!video) return false;
+			if (video.currentSrc || video.src || video.readyState >= 1 || video.hls) return true;
+			return Boolean(typeof video.querySelector === "function" && video.querySelector("source[src], source"));
+		}
+		requestAutoTriggerTheater({ resetGuard = false } = {}) {
+			this.autoTriggerTheater = true;
+			if (resetGuard) this._autoTriggered = false;
+			if (this._autoTriggered || this.isPlayerActive()) return;
+			this._autoTriggerStartAt = Date.now();
+			this._autoTriggerDeadline = this._autoTriggerStartAt + this._autoTriggerMaxWaitMs;
+			this._scheduleAutoTriggerCheck(120);
+		}
+		_scheduleAutoTriggerCheck(delayMs = 150) {
+			if (!this.autoTriggerTheater || this._autoTriggered || this.isPlayerActive()) return;
+			if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+				if (this._autoTriggerTimer) {
+					clearTimeout(this._autoTriggerTimer);
+					this._autoTriggerTimer = null;
+				}
+				if (!this._autoTriggerVisibilityHandler) {
+					this._autoTriggerVisibilityHandler = () => {
+						if (document.visibilityState === "visible") {
+							document.removeEventListener("visibilitychange", this._autoTriggerVisibilityHandler);
+							this._autoTriggerVisibilityHandler = null;
+							if (this.autoTriggerTheater && !this._autoTriggered && !this.isPlayerActive()) {
+								this._autoTriggerStartAt = Date.now();
+								this._autoTriggerDeadline = this._autoTriggerStartAt + this._autoTriggerMaxWaitMs;
+								this._scheduleAutoTriggerCheck(120);
+							}
+						}
+					};
+					document.addEventListener("visibilitychange", this._autoTriggerVisibilityHandler);
+				}
+				return;
+			}
+			if (this._autoTriggerTimer) clearTimeout(this._autoTriggerTimer);
+			this._autoTriggerTimer = setTimeout(() => this._attemptAutoTriggerTheater(), delayMs);
+		}
+		_attemptAutoTriggerTheater() {
+			this._autoTriggerTimer = null;
+			if (!this.autoTriggerTheater || this._autoTriggered || this.isPlayerActive()) return;
+			if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+				this._scheduleAutoTriggerCheck(120);
+				return;
+			}
+			const now = Date.now();
+			if (!this._autoTriggerStartAt) this._autoTriggerStartAt = now;
+			if (!this._autoTriggerDeadline) this._autoTriggerDeadline = this._autoTriggerStartAt + this._autoTriggerMaxWaitMs;
+			const elapsed = now - this._autoTriggerStartAt;
+			const video = findVideoElement(false);
+			if (video) {
+				if (!this.button) {
+					this.createButton();
+					this.setupOrientationListeners();
+				}
+				if (!this._isVideoMediaReady(video)) {
+					if (elapsed < (typeof document !== "undefined" && document.readyState === "complete" ? Math.min(this._autoTriggerHydrationGraceMs, this._autoTriggerCompleteGraceMs) : this._autoTriggerHydrationGraceMs)) {
+						this._scheduleAutoTriggerCheck(160);
+						return;
+					}
+				}
+				this.handleButtonClick({
+					isAutoTrigger: true,
+					preResolvedVideo: video
+				});
+				return;
+			}
+			const nodeWithIframe = findVideoElement(true);
+			if (nodeWithIframe && nodeWithIframe.tagName === "IFRAME" && elapsed >= this._autoTriggerIframeGraceMs) {
+				if (!this.button) {
+					this.createButton();
+					this.setupOrientationListeners();
+				}
+				this._autoTriggered = true;
+				this.handleButtonClick({ isAutoTrigger: true });
+				return;
+			}
+			if (now < this._autoTriggerDeadline) this._scheduleAutoTriggerCheck(250);
 		}
 		getActiveDialog() {
 			const candidates = document.querySelectorAll("dialog[open], dialog#stage, [data-stage-host] dialog, [data-stage-dialog]");
@@ -43164,6 +43414,7 @@
 						console.log("[FloatingButton] DOM变化检测到视频元素已添加，已显示浮动按钮");
 					}
 					this.updateButtonPosition();
+					if (this.autoTriggerTheater && !this._autoTriggered && !this._autoTriggerTimer && !this.isPlayerActive()) this._scheduleAutoTriggerCheck(120);
 				}
 			}, 250);
 		}
@@ -43186,6 +43437,7 @@
 						}
 						this.ensureTopLayerMount();
 						this.updateButtonPosition();
+						if (this.autoTriggerTheater && !this._autoTriggered && !this._autoTriggerTimer && !this.isPlayerActive()) this._scheduleAutoTriggerCheck(120);
 					}
 				} else if (this.button && this.button.style.display !== "none") this.button.style.display = "none";
 			}, 1500);
@@ -43235,12 +43487,7 @@
 			this.button._floatingButtonInstance = this;
 			this.ensureTopLayerMount();
 			this.updateButtonPosition();
-			if (this.autoTriggerTheater && !this._autoTriggered) {
-				this._autoTriggered = true;
-				setTimeout(() => {
-					if (!this.isPlayerActive() && this.button) this.handleButtonClick();
-				}, 120);
-			}
+			if (this.autoTriggerTheater && !this._autoTriggered && !this._autoTriggerTimer) this._scheduleAutoTriggerCheck(120);
 			return this.button;
 		}
 		updateButtonPosition() {
@@ -43260,10 +43507,16 @@
 			if (this.button.style.getPropertyValue("--mp-fab-offset-x") !== nextX) this.button.style.setProperty("--mp-fab-offset-x", nextX);
 			if (this.button.style.getPropertyValue("--mp-fab-offset-y") !== nextY) this.button.style.setProperty("--mp-fab-offset-y", nextY);
 		}
-		handleButtonClick() {
+		handleButtonClick(options = {}) {
+			const { isAutoTrigger = false, preResolvedVideo = null } = options || {};
+			if (this._isLaunching) return;
+			this._clearAutoTriggerSchedule();
+			if (!isAutoTrigger) this._autoTriggered = true;
 			telemetry.trackPluginTrigger();
-			const targetNode = findVideoElement(true);
-			if (targetNode && targetNode.tagName === "IFRAME") {
+			const resolvedVideo = preResolvedVideo && preResolvedVideo.isConnected ? preResolvedVideo : null;
+			const targetNode = resolvedVideo || findVideoElement(true);
+			if (!resolvedVideo && targetNode && targetNode.tagName === "IFRAME") {
+				this._autoTriggered = true;
 				console.log("[FloatingButton] 命中播放器 iframe，发送跨帧全屏广播");
 				try {
 					targetNode.contentWindow.postMessage({ type: "MP_TRIGGER_PLAYER" }, "*");
@@ -43286,15 +43539,21 @@
 				}
 				return;
 			}
-			const preTargetVideo = targetNode && targetNode.tagName === "VIDEO" ? targetNode : findVideoElement(false);
+			const preTargetVideo = resolvedVideo || (targetNode && targetNode.tagName === "VIDEO" ? targetNode : findVideoElement(false));
 			if (!preTargetVideo) {
+				if (isAutoTrigger) {
+					if (this.autoTriggerTheater && !this._autoTriggered && Date.now() < this._autoTriggerDeadline) this._scheduleAutoTriggerCheck(300);
+					return;
+				}
 				console.warn("[FloatingButton] 初始未找到视频元素，等待异步渲染...");
 				Toast(__("loadingVideo") || "正在定位视频源...", 1500, "info");
-				setTimeout(() => {
+				if (this._manualRetryTimer) clearTimeout(this._manualRetryTimer);
+				this._manualRetryTimer = setTimeout(() => {
+					this._manualRetryTimer = null;
 					if (findVideoElement(false)) this.handleButtonClick();
 					else {
 						Toast(__("videoNotFound") || "未检测到视频，请确认视频已在页面上加载", 3e3, "warning");
-						this.button.style.display = "flex";
+						if (this.button) this.button.style.display = "flex";
 					}
 				}, 600);
 				return;
@@ -43305,17 +43564,38 @@
 					preTargetVideo.webkitExitFullscreen();
 				} catch (_) {}
 			}
-			this.button.style.display = "none";
-			requestAnimationFrame(() => {
-				this.videoPlayer = new CustomVideoPlayer$1({
-					playerState: this.playerState,
-					callingButton: this.button,
-					targetVideo: preTargetVideo
-				});
-				this.videoPlayer.init();
-			});
+			this._isLaunching = true;
+			if (this.button) this.button.style.display = "none";
+			const launchPlayer = () => {
+				try {
+					const liveVideo = preTargetVideo && preTargetVideo.isConnected ? preTargetVideo : findVideoElement(false);
+					if (!liveVideo) {
+						if (this.button) this.button.style.display = "flex";
+						if (isAutoTrigger && this.autoTriggerTheater && !this._autoTriggered && Date.now() < this._autoTriggerDeadline) this._scheduleAutoTriggerCheck(300);
+						return;
+					}
+					const PlayerCtor = this._playerClass || CustomVideoPlayer$1;
+					this.videoPlayer = new PlayerCtor({
+						playerState: this.playerState,
+						callingButton: this.button,
+						targetVideo: liveVideo
+					});
+					this.videoPlayer.init();
+					if (this.videoPlayer.initialized) this._autoTriggered = true;
+					else if (isAutoTrigger && this.autoTriggerTheater && !this._autoTriggered && Date.now() < this._autoTriggerDeadline) this._scheduleAutoTriggerCheck(400);
+				} finally {
+					this._isLaunching = false;
+				}
+			};
+			if (isAutoTrigger) launchPlayer();
+			else requestAnimationFrame(launchPlayer);
 		}
 		remove() {
+			this._clearAutoTriggerSchedule();
+			if (this._manualRetryTimer) {
+				clearTimeout(this._manualRetryTimer);
+				this._manualRetryTimer = null;
+			}
 			if (this.button && this.button.parentNode) this.button.parentNode.removeChild(this.button);
 			if (this._listenersAttached) {
 				window.removeEventListener("resize", this._handleResize);
@@ -43606,6 +43886,7 @@
 		}
 		applyAdBlockStyles() {
 			if (this.config.adSelectors.length === 0 && this.config.customStyles.length === 0) return;
+			if (document.getElementById("adblock-styles")) return;
 			const styleElement = document.createElement("style");
 			styleElement.id = "adblock-styles";
 			styleElement.type = "text/css";
@@ -43613,7 +43894,11 @@
 			if (this.config.adSelectors.length > 0) css += this.config.adSelectors.join(", ") + " { display: none !important; visibility: hidden !important; height: 0 !important; min-height: 0 !important; }";
 			if (this.config.customStyles.length > 0) css += "\n" + this.config.customStyles.map((item) => `${item.selector} { ${item.styles} }`).join("\n");
 			styleElement.textContent = css;
-			document.head.appendChild(styleElement);
+			const mountTarget = document.head || document.documentElement;
+			if (mountTarget) mountTarget.appendChild(styleElement);
+			else if (typeof document.addEventListener === "function") document.addEventListener("DOMContentLoaded", () => {
+				if (!document.getElementById("adblock-styles")) (document.head || document.documentElement)?.appendChild(styleElement);
+			}, { once: true });
 		}
 	};
 	var DOMCleaner = class {
@@ -43918,10 +44203,14 @@
 	var _earlyIsJavLib = _earlyProtocolOk && isSiteDomain("JAVLIBRARY");
 	if (_earlyProtocolOk && !_earlyIsJavLib && (!_earlyInIframe || _earlyIsPlayerIframe)) {
 		initIosInlinePlaybackGuard();
-		new AdBlocker().init();
+		capturePendingSharedCapsules();
+		try {
+			new AdBlocker().init();
+		} catch (e) {
+			console.warn("[MissPlayer] earlyAdBlocker init skipped:", e);
+		}
 		performance.mark("mp:adblock-done");
 		mediaSniffer.init();
-		capturePendingSharedCapsules();
 		earlyUrlRedirector.checkAndRedirect();
 	} else performance.mark("mp:adblock-done");
 	performance.mark("mp:early-init-done");
@@ -43971,7 +44260,7 @@
 		};
 		document.addEventListener("focusin", resetViewportScroll, { passive: true });
 		document.addEventListener("focusout", resetViewportScroll, { passive: true });
-		console.log(`[${__$1("scriptName")}] ${__$1("viewportConfigured")}`);
+		console.log(`[${__("scriptName")}] ${__("viewportConfigured")}`);
 	}
 	(function() {
 		"use strict";
@@ -43987,7 +44276,7 @@
 		function injectStyles() {
 			if (document.getElementById("tm-player-styles")) return;
 			setupViewport();
-			console.log(`[${__$1("scriptName")}] ${__$1("stylesInjected")}`);
+			console.log(`[${__("scriptName")}] ${__("stylesInjected")}`);
 		}
 		async function startScript() {
 			try {
@@ -43998,7 +44287,7 @@
 				PeachWebBridge.detectAndStart();
 				injectStyles();
 				initUserExperienceEnhancer(true);
-				console.log(`[${__$1("scriptName")}] ${__$1("enhancerInitialized")}`);
+				console.log(`[${__("scriptName")}] ${__("enhancerInitialized")}`);
 				playerState = new PlayerState();
 				performance.mark("mp:state-created");
 				playerState.loadSettings();
@@ -44040,18 +44329,33 @@
 				capturePendingSharedCapsules();
 				const isGatewayWatchPage = Boolean(document.querySelector("meta[name=\"miss-player-auto-theater\"][content=\"1\"]"));
 				const hasSharedDeepLink = hasDeepLinkEnabled(playerState) && Boolean(getActiveSharedCapsulesSession());
-				new FloatingButton({
+				const floatingButton = new FloatingButton({
 					playerState,
 					autoTriggerTheater: Boolean(isGatewayWatchPage || hasSharedDeepLink)
-				}).init();
+				});
+				floatingButton.init();
+				const handleIncomingSharedLink = (fromHashChange = false) => {
+					const incoming = capturePendingSharedCapsules();
+					if (!incoming || !hasDeepLinkEnabled(playerState)) return;
+					if (fromHashChange && typeof window !== "undefined" && window.location?.hash?.includes("mp_capsules=")) {
+						incoming.appliedInitialSeek = false;
+						incoming.toasted = false;
+					}
+					if (floatingButton.isPlayerActive()) window.dispatchEvent(new CustomEvent("mp_shared_capsules_arrived", { detail: incoming }));
+					else floatingButton.requestAutoTriggerTheater({ resetGuard: true });
+				};
+				window.addEventListener("hashchange", () => handleIncomingSharedLink(true));
+				window.addEventListener("pageshow", (e) => {
+					if (e && e.persisted) handleIncomingSharedLink(false);
+				});
 				performance.mark("mp:ui-ready");
 				performance.measure("mp:startup", "mp:module-loaded", "mp:ui-ready");
 				initAutoLogin().then((loginManager) => {
 					if (loginManager) window.loginManager = loginManager;
 				}).catch(() => {});
-				console.log(`[${__$1("scriptName")}] ${__$1("initializationComplete")}`);
+				console.log(`[${__("scriptName")}] ${__("initializationComplete")}`);
 			} catch (error) {
-				console.error(`[${__$1("scriptName")}] ${__$1("initializationFailed")}:`, error);
+				console.error(`[${__("scriptName")}] ${__("initializationFailed")}:`, error);
 			}
 		}
 		function handleJavLibraryVerification() {

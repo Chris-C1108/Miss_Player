@@ -37,6 +37,7 @@ class StyleManager {
   
   applyAdBlockStyles() {
     if (this.config.adSelectors.length === 0 && this.config.customStyles.length === 0) return;
+    if (document.getElementById('adblock-styles')) return;
     const styleElement = document.createElement('style');
     styleElement.id = 'adblock-styles';
     styleElement.type = 'text/css';
@@ -50,7 +51,16 @@ class StyleManager {
       css += '\n' + this.config.customStyles.map(item => `${item.selector} { ${item.styles} }`).join('\n');
     }
     styleElement.textContent = css;
-    document.head.appendChild(styleElement);
+    const mountTarget = document.head || document.documentElement;
+    if (mountTarget) {
+      mountTarget.appendChild(styleElement);
+    } else if (typeof document.addEventListener === 'function') {
+      document.addEventListener('DOMContentLoaded', () => {
+        if (!document.getElementById('adblock-styles')) {
+          (document.head || document.documentElement)?.appendChild(styleElement);
+        }
+      }, { once: true });
+    }
   }
 }
 
