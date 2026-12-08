@@ -6,9 +6,6 @@ import { LOOP_INTERVAL, CLOSE_LINE } from '../../constants/icons.js';
 import { telemetry } from '../../telemetry/index.js';
 import { MarkerBottomSheet } from './MarkerBottomSheet.js';
 import { SyncManager } from '../../sync/index.js';
-import { LlmService } from '../../services/LlmService.js';
-import { autoTagMarkerWithLlm, mergeAutoTagsIntoComment } from '../../services/LlmTasks.js';
-import { AvMetadataService } from '../../services/AvMetadataService.js';
 import { UISurfaceMachine, SURFACE_TYPES, bindActionWithoutBlurShift } from '../state/UISurfaceMachine.js';
 import {
     CAPSULE_STATES,
@@ -1606,33 +1603,8 @@ export class LoopManager {
         return { added, skipped };
     }
 
-    async _maybeAutoTagNewTab(tab) {
-        if (!tab || String(tab.comment || '').trim()) return;
-        const cfg = LlmService.getConfig();
-        if (!cfg.enabled || !cfg.baseUrl || !cfg.model || !cfg.featureAutoTag || !cfg.autoTagOnMark) return;
-        const subMgr = this.controlManager?.subtitleManager;
-        const cues = subMgr?.cues || [];
-        if (!cues.length) return;
-        try {
-            const code = this._resolveVideoCode();
-            const res = await autoTagMarkerWithLlm({
-                avcode: code,
-                startTime: tab.startTime,
-                cues,
-                title: subMgr?.activeItem?.title || '',
-                metadata: AvMetadataService.getCachedOrDom(code)
-            });
-            if (!res || !res.ok || (!res.tags?.length && !res.comment)) return;
-            const liveTab = (this.tabs || []).find((t) => t.id === tab.id);
-            if (!liveTab || String(liveTab.comment || '').trim()) return;
-            const merged = mergeAutoTagsIntoComment('', res.tags, res.comment);
-            if (!merged) return;
-            liveTab.comment = merged;
-            liveTab.updatedAt = Date.now();
-            this._saveTabs();
-            this.renderTabs();
-            this._updateBottomSheet();
-        } catch (_) {}
+    async _maybeAutoTagNewTab(_tab) {
+        // 已下线 AI 自动写备注（不准确则宁缺勿滥），保留空钩子兼容历史调用
     }
 
     // =====================================================================

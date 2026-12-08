@@ -265,8 +265,9 @@ assert.ok(
     !markerSheetJs.includes('.tm-sheet-toolbar') &&
     markerSheetJs.includes('const color = tab.color || this.tabColors[index % this.tabColors.length];') &&
     markerSheetJs.includes('tm-sheet-item-main') &&
+    markerSheetJs.includes('mp-sheet-accessory-bar') &&
     !markerSheetJs.includes('tm-sheet-save-btn'),
-    'MarkerBottomSheet 必须合并单顶栏、保留 tab.color 持久色彩、分离主行与标签展开抽屉并移除冗余保存按钮'
+    'MarkerBottomSheet 必须合并单顶栏、保留 tab.color 持久色彩、分离主行与输入框激活快捷词栏并移除冗余保存按钮'
 );
 assert.ok(
     commentComposerJs.includes('this.sendBtn = sendBtn;') &&
@@ -333,7 +334,7 @@ assert.ok(
     loopManagerJs.includes('SURFACE_TYPES.INLINE_REMARK') &&
     loopManagerJs.includes('bindActionWithoutBlurShift(saveBtn') &&
     markerSheetJs.includes('SURFACE_TYPES.MARKER_SHEET') &&
-    markerSheetJs.includes('bindKeepFocusAction(tagToggleBtn'),
+    markerSheetJs.includes('bindKeepFocusAction(chip'),
     'SettingsV2Manager、LoopManager、MarkerBottomSheet 必须统一接入 UISurfaceMachine 与 iOS 防失焦辅助函数，并使用捕获阶段 composedPath 处理外部点击'
 );
 assert.ok(

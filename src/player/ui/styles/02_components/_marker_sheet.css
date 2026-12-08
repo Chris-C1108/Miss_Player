@@ -623,6 +623,10 @@
     background: rgba(10, 132, 255, 0.075);
 }
 
+.tm-sheet-item.is-editing {
+    background: rgba(10, 132, 255, 0.09);
+}
+
 .tm-sheet-item.is-near,
 .tm-sheet-item.is-inside,
 .tm-sheet-item.is-looping {
@@ -785,63 +789,6 @@
     flex-shrink: 0;
 }
 
-.mp-sheet-ai-tag-btn {
-    width: 28px;
-    height: 28px;
-    box-sizing: border-box;
-    border-radius: 8px;
-    background: transparent;
-    border: none;
-    color: rgba(100, 181, 255, 0.72);
-    cursor: pointer;
-    padding: 0;
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    transition: color 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
-}
-
-.mp-sheet-ai-tag-btn:hover {
-    color: #82c6ff;
-    background: rgba(10, 132, 255, 0.18);
-}
-
-.mp-sheet-ai-tag-btn.is-loading {
-    opacity: 0.55;
-    cursor: wait;
-}
-
-.mp-sheet-ai-tag-btn svg {
-    width: 14px;
-    height: 14px;
-}
-
-.mp-sheet-tag-toggle-btn {
-    width: 28px;
-    height: 28px;
-    box-sizing: border-box;
-    border-radius: 8px;
-    background: transparent;
-    border: none;
-    color: rgba(255, 255, 255, 0.42);
-    cursor: pointer;
-    padding: 0;
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    transition: color 0.15s ease, background-color 0.15s ease;
-}
-.mp-sheet-tag-toggle-btn.has-tags {
-    color: rgba(100, 181, 255, 0.8);
-}
-.mp-sheet-tag-toggle-btn:hover,
-.mp-sheet-tag-toggle-btn.is-active {
-    color: #0a84ff;
-    background: rgba(10, 132, 255, 0.16);
-}
-
 /* 删除按钮（轻量幽灵图标按钮，告别刺眼红框 Emoji） */
 .tm-sheet-delete-btn {
     width: 28px;
@@ -873,55 +820,107 @@
     color: rgba(255, 255, 255, 0.38);
 }
 
-/* 多维语义标签抽屉 */
-.mp-sheet-tag-drawer,
-.tm-sheet-tag-drawer {
+/* 输入框聚焦自动激活的极简横滑快捷词 Accessory Bar */
+.mp-sheet-accessory-bar {
     display: none;
+    flex-direction: column;
     flex: 0 0 auto;
-    flex-wrap: wrap;
     gap: 6px;
-    padding: 8px 10px;
-    margin: 6px 0 4px 27px;
+    padding-top: 8px;
+    margin-top: 4px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
     box-sizing: border-box;
-    max-width: calc(100% - 27px);
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 12px;
+    max-width: 100%;
 }
 
-.mp-sheet-tag-drawer.is-open,
-.tm-sheet-tag-drawer.is-open {
+.mp-sheet-accessory-bar.is-visible {
     display: flex;
 }
 
-.mp-sheet-tag-chip,
-.tm-tag-chip {
+.mp-sheet-accessory-strip {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x;
+    scrollbar-width: none;
+    padding: 2px 0;
+    box-sizing: border-box;
+    max-width: 100%;
+}
+
+.mp-sheet-accessory-strip::-webkit-scrollbar {
+    display: none;
+}
+
+.mp-sheet-accessory-extra {
+    display: none;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 2px 0;
+    box-sizing: border-box;
+    max-width: 100%;
+}
+
+.mp-sheet-accessory-extra.is-open {
+    display: flex;
+}
+
+.mp-sheet-accessory-chip,
+.mp-sheet-accessory-more-btn {
     appearance: none;
-    font-size: 11.5px;
-    font-weight: 500;
-    padding: 3px 9px;
+    flex: 0 0 auto;
+    white-space: nowrap;
+    height: 28px;
+    padding: 0 11px;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.08);
-    border: 1px solid transparent;
-    color: rgba(255, 255, 255, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.84);
+    font-size: 12px;
+    font-weight: 500;
     cursor: pointer;
     user-select: none;
     -webkit-user-select: none;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
-.mp-sheet-tag-chip:hover,
-.tm-tag-chip:hover {
-    background: rgba(255, 255, 255, 0.15);
+.mp-sheet-accessory-chip.is-personal {
+    background: rgba(100, 181, 255, 0.11);
+    border-color: rgba(100, 181, 255, 0.24);
+    color: rgba(215, 238, 255, 0.94);
+}
+
+.mp-sheet-accessory-chip:hover,
+.mp-sheet-accessory-more-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
     color: #ffffff;
 }
 
-.mp-sheet-tag-chip.is-selected,
-.tm-tag-chip.is-selected {
-    background: rgba(10, 132, 255, 0.22);
-    border-color: rgba(10, 132, 255, 0.55);
+.mp-sheet-accessory-chip.is-selected {
+    background: rgba(10, 132, 255, 0.26);
+    border-color: rgba(10, 132, 255, 0.65);
+    color: #ffffff;
+}
+
+.mp-sheet-accessory-more-btn {
+    padding: 0 10px;
+    color: rgba(255, 255, 255, 0.56);
+    letter-spacing: 1px;
+}
+
+.mp-sheet-accessory-more-btn.is-active {
+    background: rgba(255, 255, 255, 0.18);
+    border-color: rgba(255, 255, 255, 0.28);
     color: #ffffff;
 }
 

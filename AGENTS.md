@@ -121,7 +121,7 @@ Miss Player 遵循高内聚、单一职责的微前端模块化设计：
 * **ControlManager**：播放控制栏总装配、一体化居中播放胶囊挂载、清晰度与倍速调节
 * **ProgressManager**：进度条更新、时间格式化与微秒级 Seek
 * **LoopManager**：A-B 点片段循环、时间胶囊动态居中与莫兰迪随机色彩、URL 深链参数化装载
-* **MarkerBottomSheet**：胶囊标签管理面板、60秒软删除撤销、多维语义标签选择、批量分享导出
+* **MarkerBottomSheet**：胶囊标签管理面板、60秒软删除撤销、备注输入框聚焦自动唤起底部单行横滑快捷词 Accessory Bar（个人常用词置顶 + 核心动作词 + 按需展开补充词）、批量分享导出
 * **DragManager**：Minimap 缩略图平移拖拽与跟手手势
 * **EventManager**：集中式事件委托、快捷键绑定与全屏监听
 * **SettingsManager & SettingsV2Manager**：`SettingsManager` 负责设置状态持久化、全局语言联动、控制行可见性与更新检测；`src/player/managers/settings_v2/` 承载统一单入口设置抽屉（顶部全局语言总控 + 4 组平级卡片：播放控制、影片评论、连接与同步、高级与关于；无旧版设置面板，有更新时仅“更新/安装”按钮呼吸发光提示）
@@ -132,7 +132,7 @@ Miss Player 遵循高内聚、单一职责的微前端模块化设计：
 * **评论系统**：`src/player/controls/CommentPanel.js`、`CommentScraper.js` 与模块化视图/辅助组件（`src/player/comments/`：`CommentCardRenderer.js` 安全渲染、`CommentCodePreview.js` 番号预览、`CommentReportModal.js` 问题上报；多源异步抓取 Jable / JavDB / JavLibrary、时间戳解析、逆向倒数时间校准）
 * **疯狂采集引擎**：`src/player/comments/CrazyScraper.js`（宿主页面全量番号多页循环爬取、四级防重跳过）
 * **字幕系统**：`src/player/subtitles/`（`SubtitleEngine.js` 多源并发检索 + 7 天 IndexedDB 搜索结果缓存 + 置信度排序、`providers/` 迅雷 Oracle 与 SubtitleCat 适配器、`SubtitleDecoder.js` 常用字频加权编码嗅探、`SubtitleFormat.js` SRT/ASS/VTT 容错解析与 WebVTT 标准化、`SubtitleLanguageDetector.js` 内容优先语种纠偏与中日/中英双语拆轨、`SubtitleQualityScorer.js` SQI + AI 批量质量分级与最优轨融合优选、`SubtitlePlotAnalyzer.js` 剧情锚点聚类与 30s 去重安全高亮、`SubtitleChineseConverter.js` / `SubtitleChineseMaps.js` 零依赖简繁互备选与格式保真双向转换、`SubtitleRepository.js` IndexedDB (`STORES.SUBTITLES` 正文 + `STORES.MEDIA` `sub_search:` 搜索缓存) + WebDAV 番号独立文件仓储、`SubtitleManager.js` 并行候选下载、AI 严选 (`AI严选`) 标记展示、视频内嵌渲染与时间轴看点导航）。在线采集受「实验功能 (`betaMode`)」总开关约束
-* **多维语义标签库**：`src/player/managers/tagTaxonomy.js`（体位姿势、相貌身材、行为特征等系统化标签矩阵）
+* **快捷备注词库与个人高频记忆**：`src/player/managers/tagTaxonomy.js`（第一性原理时间动作核心词 + 按需补充场景词 + 基于历史手动笔记与点选频次的本地个人常用词自动置顶；保留 `SEMANTIC_TAG_TAXONOMY` 兼容历史语义词典引用）
 * **自动登录**：`src/autologin/`（多站点凭据管理、跨域 iframe 签名桥接）
 * **广告拦截**：`src/adblock/`（DOM 净化与弹窗拦截）
 * **体验增强器 (`src/userExperienceEnhancer/`)**：`QualityManager.js`（受「播放与控制 → 自动画质 (`autoHighestQuality`, 默认开)」控制，兼容 Plyr 与 HLS.js 多分辨率流最高画质自动切换，且在影院模式活跃期间不重装流防止进度重置）、`UncensoredSwitcher.js`（受「播放与控制 → 自动无码 (`autoUncensored`, 默认关)」控制，支持 MissAV 影片详情页自动探测无码版并解包提取 `.m3u8` 原地替换当前视频流，无法原地替换时回退整页跳转）、`DetailExpander.js`、`UrlRedirector.js`
@@ -143,7 +143,7 @@ Miss Player 遵循高内聚、单一职责的微前端模块化设计：
 * **社区高能边缘缓存**：`services/cf-heatmap-cache/`（Cloudflare Worker）— 社区高能进度条边缘 24h 缓存只读网关，单番号恒定 160 字符 Base64，免费层 10 万次/天充沛覆盖。
 
 ### 4. 服务与数据通道 (`src/services/` & `src/sync/`)
-* **BYOK AI 服务 (可选)**：`src/services/LlmService.js`、`src/services/LlmTasks.js`、`src/services/AiDebugLogger.js`、`src/services/AiBatchTestRunner.js` 与 `src/player/managers/settings_v2/sections/S2AiSectionBuilder.js` — OpenAI 兼容接口（支持本地 Ollama / OpenRouter / 中转，经 `GM_xmlhttpRequest` 穿透 CORS）、服务配置/偏好与密钥随 WebDAV 多端同步、拒答检测与降级、IndexedDB + WebDAV (`ai-cache/`) 7 天 TTL 跨端缓存（含 `mp_llm_cache_epoch` 跨端失效纪元）；首次进入播放器自动静默生成，卡片内提供手动「重新生成」、事实生成依据与免责声明展示、左侧时间胶囊左对齐时间点清单以及单条/批量时间点一键导入高光胶囊清单；聚焦三大高价值能力：选片导览（跨站评论去灌水高信噪比摘要 + 精简 `跳过开场` 直达互动现场 + 优先以 AI 认证高质量字幕结合偏好提取参考时间点、无明确起止依据不猜区间）、批量候选字幕 AI 质量甄别、评论降级简报与收藏片段自动打标（已下线 AI 字幕分幕，不向 LLM 注入低样本热力波峰）；Debug 面板内置批量番号实测队列（仅本地保存）与本地字幕缓存清理
+* **BYOK AI 服务 (可选)**：`src/services/LlmService.js`、`src/services/LlmTasks.js`、`src/services/AiDebugLogger.js`、`src/services/AiBatchTestRunner.js` 与 `src/player/managers/settings_v2/sections/S2AiSectionBuilder.js` — OpenAI 兼容接口（支持本地 Ollama / OpenRouter / 中转，经 `GM_xmlhttpRequest` 穿透 CORS）、服务配置/偏好与密钥随 WebDAV 多端同步、拒答检测与降级、IndexedDB + WebDAV (`ai-cache/`) 7 天 TTL 跨端缓存（含 `mp_llm_cache_epoch` 跨端失效纪元）；首次进入播放器自动静默生成，卡片内提供手动「重新生成」、事实生成依据与免责声明展示、左侧时间胶囊左对齐时间点清单以及单条/批量时间点一键导入高光胶囊清单；聚焦核心高价值能力：选片导览（跨站评论去灌水高信噪比摘要 + 精简 `跳过开场` 直达互动现场 + 优先以 AI 认证高质量字幕结合偏好提取参考时间点、无明确起止依据不猜区间）、批量候选字幕 AI 质量甄别与评论降级简报（已下线 AI 字幕分幕、收藏片段自动打标/AI 备注按钮，不向 LLM 注入低样本热力波峰）；Debug 面板内置批量番号实测队列（仅本地保存）与本地字幕缓存清理
 * **Supabase 服务**：`src/services/SupabaseService.js` — 方案 1 高密度 JSONB 聚合仓储读取与服务端 RPC 原子合并
 * **版本检测与更新**：`src/services/SleazyForkService.js` — 官方只读 JSON API 握手与语义化 Semver 版本比对
 * **WebDAV 客户端**：`src/sync/WebDavClient.js` — 跨域原子文件落盘、PROPFIND 嗅探与目录逐级自愈

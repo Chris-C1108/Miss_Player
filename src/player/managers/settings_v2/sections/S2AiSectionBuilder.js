@@ -88,9 +88,8 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
         else setStatus(text, tone);
     };
 
-    const syncVisibility = (en, autoTag) => {
+    const syncVisibility = (en) => {
         featuresBox.classList.toggle('is-hidden', !en);
-        autoTagMarkWrap.classList.toggle('is-hidden', !autoTag);
     };
 
     const persistConfig = () => {
@@ -114,8 +113,8 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
             activeProviderId,
             featureCommentBrief: guideRow.getChecked(),
             featureHighlightFusion: guideRow.getChecked(),
-            featureAutoTag: autoTagRow.getChecked(),
-            autoTagOnMark: autoTagOnMarkRow.getChecked(),
+            featureAutoTag: false,
+            autoTagOnMark: false,
             vibeTags: activeVibeTags,
             aiDebugEnabled: aiDebugRow.getChecked()
         });
@@ -124,7 +123,7 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
             return { ...p, apiKeys: [...(p.apiKeys || [])], _pinnedKeys: old?._pinnedKeys ? [...old._pinnedKeys] : [...(p.apiKeys || [])], models: [...(p.models || [])] };
         });
         activeProviderId = saved.activeProviderId || activeProviderId;
-        syncVisibility(saved.enabled, saved.featureAutoTag);
+        syncVisibility(saved.enabled);
         const meta = resolveStatusMeta(saved);
         syncPill(meta.text, meta.tone);
         renderPoolList();
@@ -478,11 +477,7 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
     syncVibes();
     vibeWrap.appendChild(vibeChipsWrap);
 
-    const autoTagRow = createToggleRow({ title: __('s2AiAutoTagTitle'), subtext: __('s2AiAutoTagSub'), checked: cfg.featureAutoTag !== false, onChange: persistConfig });
-    const autoTagMarkWrap = el('div', 'mp-s2-conditional');
-    const autoTagOnMarkRow = createToggleRow({ title: __('s2AiAutoTagOnMarkTitle'), subtext: __('s2AiAutoTagOnMarkSub'), checked: Boolean(cfg.autoTagOnMark), onChange: persistConfig });
-    autoTagMarkWrap.appendChild(autoTagOnMarkRow.element);
-    [guideRow.element, vibeWrap, autoTagRow.element, autoTagMarkWrap]
+    [guideRow.element, vibeWrap]
         .forEach((node) => featuresBox.appendChild(node));
 
     const aiDebugRow = createToggleRow({
@@ -507,7 +502,7 @@ function buildAiSectionBody(body, setStatus, onConfigChange, sm) {
     updatePresetHighlight();
     renderKeyChips();
     renderPoolList();
-    syncVisibility(Boolean(cfg.enabled), Boolean(cfg.featureAutoTag));
+    syncVisibility(Boolean(cfg.enabled));
 
     [
         presetsWrap, rotateRow.element, baseField.element, modelField.element,

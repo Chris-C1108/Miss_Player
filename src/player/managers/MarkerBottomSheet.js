@@ -1,14 +1,11 @@
-import { SEMANTIC_TAG_TAXONOMY } from './tagTaxonomy.js';
+import { collectQuickChipCandidates, recordQuickChipUsage } from './tagTaxonomy.js';
 import { copyToClipboard, Toast, createModal, isImeConfirmEnter, formatCompactTime } from '../../utils/index.js';
 import { SyncManager } from '../../sync/index.js';
 import { __, _f } from '../../constants/i18n.js';
-import { LOOP_INTERVAL, CLOSE_LINE, ICON_TAG, ICON_TRASH, ICON_SHARE_LINK, ICON_UNDO, ICON_SPARKLES } from '../../constants/icons.js';
+import { LOOP_INTERVAL, CLOSE_LINE, ICON_TRASH, ICON_SHARE_LINK, ICON_UNDO } from '../../constants/icons.js';
 import { UIManager } from '../ui/UIManager.js';
 import { SURFACE_TYPES, bindKeepFocusAction, bindActionWithoutBlurShift } from '../state/UISurfaceMachine.js';
 import { applyCapsuleStateClasses } from './capsuleStateMachine.js';
-import { LlmService } from '../../services/LlmService.js';
-import { autoTagMarkerWithLlm, mergeAutoTagsIntoComment } from '../../services/LlmTasks.js';
-import { AvMetadataService } from '../../services/AvMetadataService.js';
 import { isSharedCapsuleDuplicate, SHARED_CAPSULE_COLOR } from './sharedCapsules.js';
 
 /**
@@ -31,6 +28,13 @@ export class MarkerBottomSheet {
         this._deletedHistory = [];
         this._selectedTabIds = new Set();
         this._lastInputTouchTime = 0;
+        this._accessoryBar = null;
+        this._accessoryStrip = null;
+        this._accessoryExtra = null;
+        this._activeNoteContext = null;
+        this._accessoryBlurTimer = null;
+        this._accessoryTouchActive = false;
+        this._accessoryExtraOpen = false;
     }
 
     get tabs() {
@@ -153,6 +157,7 @@ export class MarkerBottomSheet {
     }
 
     close() {
+        this._deactivateNoteAccessory({ immediate: true });
         if (this._sheetPanel) {
             const root = this._sheetPanel.getRootNode?.();
             const active = (root && root.activeElement) ? root.activeElement : document.activeElement;
@@ -323,8 +328,14 @@ export class MarkerBottomSheet {
         this._sheetList = document.createElement('div');
         this._sheetList.className = 'tm-bottom-sheet-list';
 
+        // 备注输入聚焦时自动激活的极简快捷词 Accessory Bar（紧贴键盘上沿，不增加行内按钮与列表挤压）
+        this._buildAccessoryBar();
+
         this._sheetPanel.appendChild(header);
         this._sheetPanel.appendChild(this._sheetList);
+        if (this._accessoryBar) {
+            this._sheetPanel.appendChild(this._accessoryBar);
+        }
 
         const rootHost = document.querySelector('miss-player-root');
         const shadow = rootHost?.shadowRoot;
@@ -541,8 +552,203 @@ export class MarkerBottomSheet {
         return section;
     }
 
+    _buildAccessoryBar() {
+        if (this._accessoryBar) this._accessoryBar.remove();
+
+        const bar = document.createElement('div');
+        bar.className = 'mp-sheet-accessory-bar';
+        bar.setAttribute('aria-label', __('markerQuickTagTitle'));
+
+        const strip = document.createElement('div');
+        strip.className = 'mp-sheet-accessory-strip';
+
+        const extra = document.createElement('div');
+        extra.className = 'mp-sheet-accessory-extra';
+
+        bar.appendChild(strip);
+        bar.appendChild(extra);
+
+        bar.addEventListener('mousedown', (e) => {
+            this._lastInputTouchTime = Date.now();
+            if (e.cancelable) e.preventDefault();
+        });
+        bar.addEventListener('touchstart', () => {
+            this._lastInputTouchTime = Date.now();
+            this._accessoryTouchActive = true;
+            if (this._accessoryBlurTimer) {
+                clearTimeout(this._accessoryBlurTimer);
+                this._accessoryBlurTimer = null;
+            }
+        }, { passive: true });
+        const releaseTouch = () => {
+            setTimeout(() => {
+                this._accessoryTouchActive = false;
+            }, 180);
+        };
+        bar.addEventListener('touchend', releaseTouch, { passive: true });
+        bar.addEventListener('touchcancel', releaseTouch, { passive: true });
+
+        this._accessoryBar = bar;
+        this._accessoryStrip = strip;
+        this._accessoryExtra = extra;
+    }
+
+    _createAccessoryChip(token, { isPersonal = false } = {}) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = isPersonal
+            ? 'mp-sheet-accessory-chip is-personal'
+            : 'mp-sheet-accessory-chip';
+        chip.dataset.tag = token;
+        chip.textContent = token;
+        if (isPersonal) {
+            chip.title = __('markerAccessoryPersonalBadge');
+        }
+        bindKeepFocusAction(chip, () => {
+            this._toggleTokenOnActiveNote(token);
+        }, () => this._activeNoteContext?.input, {
+            alwaysFocus: true,
+            onTouchTimestamp: (ts) => { this._lastInputTouchTime = ts; }
+        });
+        return chip;
+    }
+
+    _renderAccessoryChips() {
+        if (!this._accessoryStrip || !this._accessoryExtra) return;
+        this._accessoryStrip.innerHTML = '';
+        this._accessoryExtra.innerHTML = '';
+
+        const { personalTokens, coreTokens, extraTokens } = collectQuickChipCandidates({
+            currentTabs: this.tabs,
+            maxPersonal: 5
+        });
+
+        personalTokens.forEach((token) => {
+            this._accessoryStrip.appendChild(this._createAccessoryChip(token, { isPersonal: true }));
+        });
+        coreTokens.forEach((token) => {
+            this._accessoryStrip.appendChild(this._createAccessoryChip(token));
+        });
+
+        if (extraTokens.length > 0) {
+            const moreBtn = document.createElement('button');
+            moreBtn.type = 'button';
+            moreBtn.className = 'mp-sheet-accessory-more-btn';
+            moreBtn.textContent = '···';
+            moreBtn.title = __('markerMoreTagsTitle');
+            moreBtn.classList.toggle('is-active', Boolean(this._accessoryExtraOpen));
+            bindKeepFocusAction(moreBtn, () => {
+                this._accessoryExtraOpen = !this._accessoryExtraOpen;
+                this._accessoryExtra?.classList.toggle('is-open', this._accessoryExtraOpen);
+                moreBtn.classList.toggle('is-active', this._accessoryExtraOpen);
+            }, () => this._activeNoteContext?.input, {
+                alwaysFocus: true,
+                onTouchTimestamp: (ts) => { this._lastInputTouchTime = ts; }
+            });
+            this._accessoryStrip.appendChild(moreBtn);
+
+            extraTokens.forEach((token) => {
+                this._accessoryExtra.appendChild(this._createAccessoryChip(token));
+            });
+            this._accessoryExtra.classList.toggle('is-open', Boolean(this._accessoryExtraOpen));
+        } else {
+            this._accessoryExtraOpen = false;
+            this._accessoryExtra.classList.remove('is-open');
+        }
+    }
+
+    _syncAccessorySelectedState() {
+        if (!this._accessoryBar) return;
+        const raw = this._activeNoteContext?.input?.value || '';
+        const currentTokens = new Set(raw.split(/\s+/).filter(Boolean));
+        this._accessoryBar.querySelectorAll('.mp-sheet-accessory-chip').forEach((chipEl) => {
+            chipEl.classList.toggle('is-selected', currentTokens.has(chipEl.dataset.tag));
+        });
+    }
+
+    _toggleTokenOnActiveNote(token) {
+        const ctx = this._activeNoteContext;
+        if (!ctx || !ctx.input || !ctx.tab) return;
+        const tokens = (ctx.input.value || '').split(/\s+/).filter(Boolean);
+        const idx = tokens.indexOf(token);
+        const added = idx < 0;
+        if (idx >= 0) {
+            tokens.splice(idx, 1);
+        } else {
+            tokens.push(token);
+        }
+        ctx.input.value = tokens.join(' ');
+        ctx.tab.comment = ctx.input.value;
+        ctx.tab.isAiSuggestion = false;
+        ctx.tab.updatedAt = Date.now();
+        this.loopManager._saveTabs();
+        this.loopManager.renderTabs();
+        this._syncAccessorySelectedState();
+        ctx.flashSaved?.();
+        if (added) {
+            recordQuickChipUsage(token);
+        }
+    }
+
+    _activateNoteAccessory(ctx) {
+        if (this._accessoryBlurTimer) {
+            clearTimeout(this._accessoryBlurTimer);
+            this._accessoryBlurTimer = null;
+        }
+        const prevRow = this._activeNoteContext?.row;
+        if (prevRow && prevRow !== ctx?.row) {
+            prevRow.classList.remove('is-editing');
+        }
+        this._activeNoteContext = ctx;
+        if (ctx?.row) {
+            ctx.row.classList.add('is-editing');
+        }
+        if (!this._accessoryBar) return;
+        this._renderAccessoryChips();
+        this._syncAccessorySelectedState();
+        this._accessoryBar.classList.add('is-visible');
+    }
+
+    _deactivateNoteAccessory({ immediate = false } = {}) {
+        if (this._accessoryBlurTimer) {
+            clearTimeout(this._accessoryBlurTimer);
+            this._accessoryBlurTimer = null;
+        }
+        const hideNow = () => {
+            if (this._activeNoteContext?.row) {
+                this._activeNoteContext.row.classList.remove('is-editing');
+            }
+            this._activeNoteContext = null;
+            this._accessoryExtraOpen = false;
+            if (this._accessoryExtra) {
+                this._accessoryExtra.classList.remove('is-open');
+            }
+            if (this._accessoryBar) {
+                this._accessoryBar.classList.remove('is-visible');
+            }
+        };
+        if (immediate) {
+            hideNow();
+            return;
+        }
+        this._accessoryBlurTimer = setTimeout(() => {
+            this._accessoryBlurTimer = null;
+            if (this._accessoryTouchActive) {
+                this._deactivateNoteAccessory({ immediate: false });
+                return;
+            }
+            const root = this._sheetPanel?.getRootNode?.();
+            const active = (root && root.activeElement) ? root.activeElement : (typeof document !== 'undefined' ? document.activeElement : null);
+            if (active && this._sheetPanel?.contains?.(active) && active.classList?.contains?.('tm-sheet-item-comment-input')) {
+                return;
+            }
+            hideNow();
+        }, 150);
+    }
+
     updateBottomSheet() {
         if (!this._sheetList) return;
+        this._deactivateNoteAccessory({ immediate: true });
         this._sheetList.innerHTML = '';
 
         // 清理已不存在的选中 ID
@@ -705,15 +911,6 @@ export class MarkerBottomSheet {
             input.addEventListener('mousedown', () => {
                 this._lastInputTouchTime = Date.now();
             });
-            input.addEventListener('focus', () => {
-                this._lastInputTouchTime = Date.now();
-                setTimeout(() => {
-                    if (this._sheetPanel?.classList.contains('visible')) {
-                        this._scrollToRow(row);
-                    }
-                }, 160);
-            });
-
             let saveFeedbackTimer = null;
             const flashSaved = () => {
                 input.classList.add('is-saved');
@@ -721,11 +918,28 @@ export class MarkerBottomSheet {
                 saveFeedbackTimer = setTimeout(() => input.classList.remove('is-saved'), 650);
             };
 
+            input.addEventListener('focus', () => {
+                this._lastInputTouchTime = Date.now();
+                this._activateNoteAccessory({ tab, input, row, flashSaved });
+                setTimeout(() => {
+                    if (this._sheetPanel?.classList.contains('visible')) {
+                        this._scrollToRow(row);
+                    }
+                }, 160);
+            });
+
+            input.addEventListener('blur', () => {
+                this._deactivateNoteAccessory({ immediate: false });
+            });
+
             input.addEventListener('input', (e) => {
                 tab.comment = e.target.value;
                 tab.isAiSuggestion = false;
                 this.loopManager._saveTabs();
                 this.loopManager.renderTabs();
+                if (this._activeNoteContext?.input === input) {
+                    this._syncAccessorySelectedState();
+                }
             });
 
             input.addEventListener('change', () => {
@@ -733,6 +947,12 @@ export class MarkerBottomSheet {
                 tab.isAiSuggestion = false;
                 this.loopManager._saveTabs();
                 this.loopManager.renderTabs();
+                if (tab.comment) {
+                    recordQuickChipUsage(tab.comment);
+                }
+                if (this._activeNoteContext?.input === input) {
+                    this._syncAccessorySelectedState();
+                }
                 flashSaved();
             });
 
@@ -741,70 +961,7 @@ export class MarkerBottomSheet {
             const actionsGroup = document.createElement('div');
             actionsGroup.className = 'mp-sheet-row-actions';
 
-            const aiEnabled = LlmService.isFeatureEnabled('featureAutoTag');
-            if (aiEnabled) {
-                const aiTagBtn = document.createElement('button');
-                aiTagBtn.type = 'button';
-                aiTagBtn.className = 'mp-sheet-ai-tag-btn';
-                aiTagBtn.innerHTML = ICON_SPARKLES;
-                aiTagBtn.title = __('markerAiTagTitle');
-                bindKeepFocusAction(aiTagBtn, async () => {
-                    if (aiTagBtn.disabled) return;
-                    const subMgr = this.loopManager?.controlManager?.subtitleManager;
-                    const cues = subMgr?.cues || [];
-                    if (!cues.length) {
-                        Toast(__('markerNeedSubForAi'), 2000, 'info');
-                        return;
-                    }
-                    aiTagBtn.disabled = true;
-                    aiTagBtn.classList.add('is-loading');
-                    try {
-                        const code = this.loopManager?._resolveVideoCode?.() || '';
-                        const res = await autoTagMarkerWithLlm({
-                            avcode: code,
-                            startTime: tab.startTime,
-                            cues,
-                            title: subMgr?.activeItem?.title || '',
-                            metadata: AvMetadataService.getCachedOrDom(code)
-                        });
-                        if (res && res.ok && (res.tags?.length || res.comment)) {
-                            const merged = mergeAutoTagsIntoComment(tab.comment, res.tags, res.comment);
-                            if (merged && merged !== tab.comment) {
-                                tab.comment = merged;
-                                tab.updatedAt = Date.now();
-                                input.value = merged;
-                                this.loopManager._saveTabs();
-                                this.loopManager.renderTabs();
-                                flashSaved();
-                                Toast(__('markerAiTagged'), 1800, 'success');
-                            } else {
-                                Toast(__('markerAlreadyCompleteTags'), 1800, 'info');
-                            }
-                        } else {
-                            Toast(res?.error || __('markerNoMatchingTags'), 2200, 'info');
-                        }
-                    } catch (err) {
-                        Toast(LlmService.redactSecrets(err?.message || __('markerAiTagFailed')), 2200, 'error');
-                    } finally {
-                        aiTagBtn.disabled = false;
-                        aiTagBtn.classList.remove('is-loading');
-                    }
-                }, () => input, {
-                    alwaysFocus: false,
-                    onTouchTimestamp: (ts) => { this._lastInputTouchTime = ts; }
-                });
-                actionsGroup.appendChild(aiTagBtn);
-            }
-
-            // 语义标签展开按钮
-            const tagToggleBtn = document.createElement('button');
-            tagToggleBtn.type = 'button';
-            tagToggleBtn.className = 'mp-sheet-tag-toggle-btn';
-            tagToggleBtn.innerHTML = ICON_TAG;
-            tagToggleBtn.title = __('markerQuickTagTitle');
-            actionsGroup.appendChild(tagToggleBtn);
-
-            // 4. 删除按钮 (精炼矢量图标)
+            // 删除按钮 (精炼矢量图标，移除 AI/标签冗余按钮)
             const deleteBtn = document.createElement('button');
             deleteBtn.type = 'button';
             deleteBtn.className = 'tm-sheet-delete-btn';
@@ -830,79 +987,18 @@ export class MarkerBottomSheet {
             }, (t) => { this._lastInputTouchTime = t; });
             actionsGroup.appendChild(deleteBtn);
 
-            // 多维快捷标签选择抽屉 (位于 mainRow 下方，展开时自然撑开行高，绝不裁切)
-            const tagDrawer = document.createElement('div');
-            tagDrawer.className = 'tm-sheet-tag-drawer mp-sheet-tag-drawer';
-
-            const syncChipSelectedState = () => {
-                const currentTokens = new Set((input.value || '').split(/\s+/).filter(Boolean));
-                let matchedCount = 0;
-                tagDrawer.querySelectorAll('.mp-sheet-tag-chip').forEach(chipEl => {
-                    const matched = currentTokens.has(chipEl.dataset.tag);
-                    if (matched) matchedCount += 1;
-                    chipEl.classList.toggle('is-selected', matched);
-                });
-                tagToggleBtn.classList.toggle('has-tags', matchedCount > 0);
-            };
-
-            SEMANTIC_TAG_TAXONOMY.forEach(cat => {
-                cat.tags.forEach(t => {
-                    const chip = document.createElement('button');
-                    chip.type = 'button';
-                    chip.className = 'tm-tag-chip mp-sheet-tag-chip';
-                    chip.dataset.tag = t;
-                    chip.textContent = t;
-                    // 若用户原本正聚焦输入框打字，点按语义标签芯片时保持 iOS 键盘与光标不消失
-                    bindKeepFocusAction(chip, () => {
-                        const tokens = (input.value || '').split(/\s+/).filter(Boolean);
-                        const idx = tokens.indexOf(t);
-                        if (idx >= 0) {
-                            tokens.splice(idx, 1);
-                        } else {
-                            tokens.push(t);
-                        }
-                        input.value = tokens.join(' ');
-                        tab.comment = input.value;
-                        this.loopManager._saveTabs();
-                        this.loopManager.renderTabs();
-                        syncChipSelectedState();
-                        flashSaved();
-                    }, () => input, {
-                        alwaysFocus: false,
-                        onTouchTimestamp: (ts) => { this._lastInputTouchTime = ts; }
-                    });
-                    tagDrawer.appendChild(chip);
-                });
-            });
-            syncChipSelectedState();
-            input.addEventListener('input', syncChipSelectedState);
-
-            // 点击标签图标展开/收起语义标签抽屉：若当前输入框正处于聚焦态，保持焦点与 iOS 虚拟键盘不闪退
-            bindKeepFocusAction(tagToggleBtn, () => {
-                const isOpen = tagDrawer.classList.toggle('is-open');
-                tagToggleBtn.classList.toggle('is-active', isOpen);
-                if (isOpen) {
-                    setTimeout(() => {
-                        this._scrollToRow(row);
-                    }, 180);
-                }
-            }, () => input, {
-                alwaysFocus: false,
-                onTouchTimestamp: (ts) => { this._lastInputTouchTime = ts; }
-            });
-
             mainRow.appendChild(rowCheckbox);
             mainRow.appendChild(timeContainer);
             mainRow.appendChild(inputRow);
             mainRow.appendChild(actionsGroup);
 
             row.appendChild(mainRow);
-            row.appendChild(tagDrawer);
             this._sheetList.appendChild(row);
         });
     }
 
     cleanup() {
+        this._deactivateNoteAccessory({ immediate: true });
         if (this._undoTimer) {
             clearInterval(this._undoTimer);
             this._undoTimer = null;
@@ -915,6 +1011,9 @@ export class MarkerBottomSheet {
             this._sheetPanel.remove();
             this._sheetPanel = null;
             this._sheetList = null;
+            this._accessoryBar = null;
+            this._accessoryStrip = null;
+            this._accessoryExtra = null;
             this._sheetCountBadge = null;
             this._selectAllCheckbox = null;
             this._shareBtn = null;
