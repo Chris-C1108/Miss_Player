@@ -1,9 +1,8 @@
 import { __, _f } from '../../constants/i18n.js';
-import { Toast, createModal, isImeConfirmEnter } from '../../utils/index.js';
+import { Toast, createModal, isImeConfirmEnter, formatCompactTime } from '../../utils/index.js';
 import { getVideoCodeFromUrl, cleanAvCode } from '../../utils/videoCode.js';
 import { isSiteDomain, getSiteUrls } from '../../constants/domains.js';
 import { logger } from '../../utils/logger.js';
-import { formatSeconds } from '../comments/index.js';
 import { UIManager } from '../ui/UIManager.js';
 import { UISurfaceMachine } from '../state/UISurfaceMachine.js';
 
@@ -154,6 +153,7 @@ export class CommentComposer {
         const deselectAllBtn = container.querySelector('.tm-tag-deselect-all-btn');
         const closeBtn = container.querySelector('.tm-tag-select-close-btn');
         const tagSelectList = container.querySelector('.tm-tag-select-list');
+        const tagSelectCountBadge = container.querySelector('.tm-tag-select-count');
         const fabBtn = container.querySelector('.tm-comment-fab-btn');
         const backdrop = container.querySelector('.tm-comment-backdrop');
         const submitBarWrapper = container.querySelector('.tm-comment-submit-bar-wrapper');
@@ -163,6 +163,9 @@ export class CommentComposer {
         this.commentInput = commentInput;
         this.tagSelectModal = tagSelectModal;
         this.tagSelectList = tagSelectList;
+        this.tagSelectCountBadge = tagSelectCountBadge;
+        this.tagSelectAllBtn = selectAllBtn;
+        this.tagDeselectAllBtn = deselectAllBtn;
         this.fabBtn = fabBtn;
         this.backdrop = backdrop;
         this.submitBarWrapper = submitBarWrapper;
@@ -393,6 +396,7 @@ export class CommentComposer {
             if (!validIds.has(id)) this.selectedTagIds.delete(id);
         }
         const count = this.selectedTagIds.size;
+        const total = tabs.length;
         if (this.addTagBtn) {
             this.addTagBtn.classList.toggle('has-selected', count > 0);
             this.addTagBtn.classList.toggle('is-open', Boolean(this.tagSelectModal?.classList.contains('visible')));
@@ -401,6 +405,17 @@ export class CommentComposer {
                 badge.textContent = `${count}`;
                 badge.classList.toggle('is-hidden', count === 0);
             }
+        }
+        if (this.tagSelectCountBadge) {
+            this.tagSelectCountBadge.classList.toggle('is-hidden', total === 0);
+            this.tagSelectCountBadge.classList.toggle('has-selection', count > 0);
+            this.tagSelectCountBadge.textContent = total > 0 ? `${count}/${total}` : '0';
+        }
+        if (this.tagSelectAllBtn) {
+            this.tagSelectAllBtn.classList.toggle('is-satisfied', total > 0 && count === total);
+        }
+        if (this.tagDeselectAllBtn) {
+            this.tagDeselectAllBtn.classList.toggle('is-muted', count === 0);
         }
     }
 
@@ -650,14 +665,18 @@ export class CommentComposer {
 
         tabs.forEach((tab, index) => {
             const color = tab.color || (lm ? lm.tabColors[index % lm.tabColors.length] : '200, 100%, 55%');
+            const isChecked = this.selectedTagIds.has(tab.id);
+            const isInterval = tab.type !== 'highlight';
             const row = document.createElement('div');
             row.className = 'tm-tag-select-item';
+            if (!isChecked) row.classList.add('is-unchecked');
+            if (isInterval) row.classList.add('is-interval');
 
             // 勾选复选框（保持输入框焦点不丢失）
             const checkbox = document.createElement('input');
             checkbox.type = 'checkbox';
             checkbox.className = 'tm-tag-checkbox';
-            checkbox.checked = this.selectedTagIds.has(tab.id);
+            checkbox.checked = isChecked;
             let activeInputBeforeCheck = null;
             checkbox.addEventListener('mousedown', (e) => {
                 e.stopPropagation();
@@ -678,6 +697,7 @@ export class CommentComposer {
                 } else {
                     this.selectedTagIds.delete(tab.id);
                 }
+                row.classList.toggle('is-unchecked', !checkbox.checked);
                 this.updateTagButtonBadge();
                 if (activeInputBeforeCheck && !this.submitBarWrapper?.classList.contains('is-collapsed')) {
                     try {
@@ -715,7 +735,7 @@ export class CommentComposer {
                                   document.querySelector('video');
                 if (targetVid && tab.startTime !== null && tab.startTime !== undefined) {
                     targetVid.currentTime = tab.startTime;
-                    Toast(`${__('jumpedTo')} ${formatSeconds(tab.startTime)}`, 1500, 'info');
+                    Toast(`${__('jumpedTo')} ${formatCompactTime(tab.startTime)}`, 1500, 'info');
                 }
                 const targetInput = activeInputBeforeSeek || this.commentInput;
                 if (targetInput && !this.submitBarWrapper?.classList.contains('is-collapsed')) {
@@ -742,7 +762,7 @@ export class CommentComposer {
                 pill.type = 'button';
                 pill.className = 'tm-sheet-time-pill';
                 pill.style.setProperty('--tab-color', color);
-                pill.textContent = formatSeconds(tab.startTime);
+                pill.textContent = formatCompactTime(tab.startTime);
                 timeContainer.appendChild(pill);
             } else {
                 const pill = document.createElement('div');
@@ -751,7 +771,7 @@ export class CommentComposer {
 
                 const startSpan = document.createElement('span');
                 startSpan.className = 'tm-time-part start';
-                startSpan.textContent = formatSeconds(tab.startTime);
+                startSpan.textContent = formatCompactTime(tab.startTime);
 
                 const sepSpan = document.createElement('span');
                 sepSpan.className = 'tm-time-sep';
@@ -759,7 +779,7 @@ export class CommentComposer {
 
                 const endSpan = document.createElement('span');
                 endSpan.className = 'tm-time-part end';
-                endSpan.textContent = formatSeconds(tab.endTime);
+                endSpan.textContent = formatCompactTime(tab.endTime);
 
                 pill.appendChild(startSpan);
                 pill.appendChild(sepSpan);
@@ -859,11 +879,11 @@ export class CommentComposer {
             const remark = (tab.comment || '').trim();
             const remarkStr = remark ? ` ${remark} ；` : ' ；';
             if (tab.type === 'highlight') {
-                const timeStr = formatSeconds(tab.startTime);
+                const timeStr = formatCompactTime(tab.startTime);
                 lines.push(`[${timeStr}]${remarkStr}`);
             } else {
-                const startStr = formatSeconds(tab.startTime);
-                const endStr = formatSeconds(tab.endTime);
+                const startStr = formatCompactTime(tab.startTime);
+                const endStr = formatCompactTime(tab.endTime);
                 lines.push(`[${startStr} ~ ${endStr}]${remarkStr}`);
             }
         });

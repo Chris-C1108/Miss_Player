@@ -36,3 +36,20 @@ export function formatTimeWithHours(timeInSeconds) {
 
     return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
 }
+
+/**
+ * 紧凑时间戳格式化：小于 1 小时显示 MM:SS，满 1 小时显示 H:MM:SS（统一采用 Math.floor）
+ * @param {number} seconds - 秒数
+ * @returns {string}
+ */
+export function formatCompactTime(seconds) {
+    if (!Number.isFinite(seconds) || seconds < 0) {
+        return '00:00';
+    }
+    const total = Math.floor(seconds);
+    const hrs = Math.floor(total / 3600);
+    const mins = Math.floor((total % 3600) / 60);
+    const secs = total % 60;
+    const pad = (n) => String(n).padStart(2, '0');
+    return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+}

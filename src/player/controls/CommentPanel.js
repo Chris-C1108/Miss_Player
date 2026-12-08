@@ -1910,7 +1910,10 @@ export class CommentPanel {
                 <div class="tm-comment-drawer-pill" title="收起"></div>
                 <div class="tm-comment-tag-select-modal">
                     <div class="tm-tag-select-header">
-                        <span class="tm-tag-select-title">${__('commentAttachHighlights')}</span>
+                        <div class="tm-tag-select-title-wrap">
+                            <span class="tm-tag-select-title">${__('commentAttachHighlights')}</span>
+                            <span class="tm-tag-select-count is-hidden">0</span>
+                        </div>
                         <div class="tm-tag-select-btn-group">
                             <button type="button" class="tm-tag-select-all-btn">${__('selectAll')}</button>
                             <button type="button" class="tm-tag-deselect-all-btn">${__('clearAll')}</button>

@@ -1,6 +1,5 @@
 import { SEMANTIC_TAG_TAXONOMY } from './tagTaxonomy.js';
-import { copyToClipboard, Toast, createModal, isImeConfirmEnter } from '../../utils/index.js';
-import { formatTimeWithHours } from '../../utils/index.js';
+import { copyToClipboard, Toast, createModal, isImeConfirmEnter, formatCompactTime } from '../../utils/index.js';
 import { SyncManager } from '../../sync/index.js';
 import { __, _f } from '../../constants/i18n.js';
 import { LOOP_INTERVAL, CLOSE_LINE, ICON_TAG, ICON_TRASH, ICON_SHARE_LINK, ICON_UNDO, ICON_SPARKLES } from '../../constants/icons.js';
@@ -239,6 +238,7 @@ export class MarkerBottomSheet {
 
         selectAllCheckbox.addEventListener('change', (e) => {
             e.stopPropagation();
+            e.target.indeterminate = false;
             const checked = e.target.checked;
             this._selectedTabIds.clear();
             if (checked) {
@@ -339,15 +339,25 @@ export class MarkerBottomSheet {
     }
 
     _syncShareBtnLabel() {
-        if (!this._shareBtn) return;
+        const totalCount = this.tabs.length;
         const selectedCount = this.tabs.filter(t => this._selectedTabIds.has(t.id)).length;
-        const label = selectedCount > 0 ? _f('markerShareBtnCount', { n: selectedCount }) : __('markerShareBtn');
-        this._shareBtn.innerHTML = `${ICON_SHARE_LINK}<span>${label}</span>`;
-        this._shareBtn.classList.toggle('is-disabled', this.tabs.length === 0);
+        if (this._sheetCountBadge) {
+            this._sheetCountBadge.textContent = (selectedCount > 0 && selectedCount < totalCount)
+                ? `${selectedCount}/${totalCount}`
+                : `${totalCount}`;
+            this._sheetCountBadge.classList.toggle('has-selection', selectedCount > 0);
+        }
+        if (this._shareBtn) {
+            const label = selectedCount > 0 ? _f('markerShareBtnCount', { n: selectedCount }) : __('markerShareBtn');
+            this._shareBtn.innerHTML = `${ICON_SHARE_LINK}<span>${label}</span>`;
+            this._shareBtn.classList.toggle('is-disabled', totalCount === 0);
+            this._shareBtn.classList.toggle('has-selection', selectedCount > 0);
+        }
         if (this._selectAllCheckbox) {
-            const hasTabs = this.tabs.length > 0;
+            const hasTabs = totalCount > 0;
             this._selectAllCheckbox.classList.toggle('is-hidden', !hasTabs);
-            this._selectAllCheckbox.checked = hasTabs && selectedCount === this.tabs.length;
+            this._selectAllCheckbox.checked = hasTabs && selectedCount === totalCount;
+            this._selectAllCheckbox.indeterminate = hasTabs && selectedCount > 0 && selectedCount < totalCount;
         }
     }
 
@@ -440,7 +450,7 @@ export class MarkerBottomSheet {
                 pill.type = 'button';
                 pill.className = 'tm-sheet-time-pill is-shared-preview';
                 pill.style.setProperty('--tab-color', color);
-                pill.textContent = formatTimeWithHours(sharedTab.startTime);
+                pill.textContent = formatCompactTime(sharedTab.startTime);
                 pill.title = __('markerJumpPillTitle');
                 pill.addEventListener('click', () => {
                     this.loopManager.setViewScope('shared');
@@ -454,7 +464,7 @@ export class MarkerBottomSheet {
 
                 const startSpan = document.createElement('span');
                 startSpan.className = 'tm-time-part start';
-                startSpan.textContent = formatTimeWithHours(sharedTab.startTime);
+                startSpan.textContent = formatCompactTime(sharedTab.startTime);
                 startSpan.title = __('markerJumpStartTitle');
                 startSpan.addEventListener('click', (e) => {
                     e.stopPropagation();
@@ -468,7 +478,7 @@ export class MarkerBottomSheet {
 
                 const endSpan = document.createElement('span');
                 endSpan.className = 'tm-time-part end';
-                endSpan.textContent = formatTimeWithHours(sharedTab.endTime);
+                endSpan.textContent = formatCompactTime(sharedTab.endTime);
                 endSpan.title = __('markerJumpEndTitle');
                 endSpan.addEventListener('click', (e) => {
                     e.stopPropagation();
@@ -565,8 +575,12 @@ export class MarkerBottomSheet {
 
         this.tabs.forEach((tab, index) => {
             const color = tab.color || this.tabColors[index % this.tabColors.length];
+            const isInterval = tab.type !== 'highlight';
+            const isSelected = this._selectedTabIds.has(tab.id);
             const row = document.createElement('div');
             row.className = 'tm-sheet-item';
+            if (isInterval) row.classList.add('is-interval');
+            if (isSelected) row.classList.add('is-selected');
             row.dataset.tabId = tab.id || '';
             const stateEntry = this.loopManager?._capsuleStates?.get(tab.id) || null;
             if (stateEntry) {
@@ -576,13 +590,13 @@ export class MarkerBottomSheet {
             }
 
             const mainRow = document.createElement('div');
-            mainRow.className = 'tm-sheet-item-main';
+            mainRow.className = isInterval ? 'tm-sheet-item-main is-interval' : 'tm-sheet-item-main';
 
             // 1. 圆形复选框
             const rowCheckbox = document.createElement('input');
             rowCheckbox.type = 'checkbox';
             rowCheckbox.className = 'tm-sheet-row-checkbox mp-sheet-row-checkbox tm-tag-checkbox';
-            rowCheckbox.checked = this._selectedTabIds.has(tab.id);
+            rowCheckbox.checked = isSelected;
             rowCheckbox.addEventListener('mousedown', (e) => {
                 e.stopPropagation();
                 this._lastInputTouchTime = Date.now();
@@ -596,6 +610,7 @@ export class MarkerBottomSheet {
                 } else {
                     this._selectedTabIds.delete(tab.id);
                 }
+                row.classList.toggle('is-selected', e.target.checked);
                 this._syncShareBtnLabel();
             });
 
@@ -603,11 +618,12 @@ export class MarkerBottomSheet {
             const timeContainer = document.createElement('div');
             timeContainer.className = 'tm-sheet-item-time-container';
 
-            if (tab.type === 'highlight') {
+            if (!isInterval) {
                 const pill = document.createElement('button');
+                pill.type = 'button';
                 pill.className = 'tm-sheet-time-pill';
                 pill.style.setProperty('--tab-color', color);
-                pill.textContent = formatTimeWithHours(tab.startTime);
+                pill.textContent = formatCompactTime(tab.startTime);
                 pill.title = __('markerJumpPillTitle');
                 pill.addEventListener('click', () => {
                     this.loopManager._handleTabClick(tab);
@@ -620,7 +636,7 @@ export class MarkerBottomSheet {
 
                 const startSpan = document.createElement('span');
                 startSpan.className = 'tm-time-part start';
-                startSpan.textContent = formatTimeWithHours(tab.startTime);
+                startSpan.textContent = formatCompactTime(tab.startTime);
                 startSpan.title = __('markerJumpStartTitle');
                 startSpan.addEventListener('click', (e) => {
                     e.stopPropagation();
@@ -633,7 +649,7 @@ export class MarkerBottomSheet {
 
                 const endSpan = document.createElement('span');
                 endSpan.className = 'tm-time-part end';
-                endSpan.textContent = formatTimeWithHours(tab.endTime);
+                endSpan.textContent = formatCompactTime(tab.endTime);
                 endSpan.title = __('markerJumpEndTitle');
                 endSpan.addEventListener('click', (e) => {
                     e.stopPropagation();
@@ -662,7 +678,7 @@ export class MarkerBottomSheet {
                 timeContainer.appendChild(pill);
             }
 
-            // 3. 备注输入框（实时自动保存 + 内嵌语义标签开关）
+            // 3. 备注输入框与独立右侧操作簇 (避免绝对定位覆盖输入框与时间胶囊)
             const inputRow = document.createElement('div');
             inputRow.className = 'mp-sheet-input-row';
 
@@ -720,9 +736,13 @@ export class MarkerBottomSheet {
                 flashSaved();
             });
 
+            inputRow.appendChild(input);
+
+            const actionsGroup = document.createElement('div');
+            actionsGroup.className = 'mp-sheet-row-actions';
+
             const aiEnabled = LlmService.isFeatureEnabled('featureAutoTag');
             if (aiEnabled) {
-                inputRow.classList.add('has-ai');
                 const aiTagBtn = document.createElement('button');
                 aiTagBtn.type = 'button';
                 aiTagBtn.className = 'mp-sheet-ai-tag-btn';
@@ -769,19 +789,20 @@ export class MarkerBottomSheet {
                         aiTagBtn.disabled = false;
                         aiTagBtn.classList.remove('is-loading');
                     }
-                }, (t) => { this._lastInputTouchTime = t; });
-                inputRow.appendChild(aiTagBtn);
+                }, () => input, {
+                    alwaysFocus: false,
+                    onTouchTimestamp: (ts) => { this._lastInputTouchTime = ts; }
+                });
+                actionsGroup.appendChild(aiTagBtn);
             }
 
-            // 语义标签展开按钮（内嵌于输入框右侧）
+            // 语义标签展开按钮
             const tagToggleBtn = document.createElement('button');
             tagToggleBtn.type = 'button';
             tagToggleBtn.className = 'mp-sheet-tag-toggle-btn';
             tagToggleBtn.innerHTML = ICON_TAG;
             tagToggleBtn.title = __('markerQuickTagTitle');
-
-            inputRow.appendChild(input);
-            inputRow.appendChild(tagToggleBtn);
+            actionsGroup.appendChild(tagToggleBtn);
 
             // 4. 删除按钮 (精炼矢量图标)
             const deleteBtn = document.createElement('button');
@@ -807,6 +828,7 @@ export class MarkerBottomSheet {
                 this.loopManager.renderTabs();
                 this.updateBottomSheet();
             }, (t) => { this._lastInputTouchTime = t; });
+            actionsGroup.appendChild(deleteBtn);
 
             // 多维快捷标签选择抽屉 (位于 mainRow 下方，展开时自然撑开行高，绝不裁切)
             const tagDrawer = document.createElement('div');
@@ -814,9 +836,13 @@ export class MarkerBottomSheet {
 
             const syncChipSelectedState = () => {
                 const currentTokens = new Set((input.value || '').split(/\s+/).filter(Boolean));
+                let matchedCount = 0;
                 tagDrawer.querySelectorAll('.mp-sheet-tag-chip').forEach(chipEl => {
-                    chipEl.classList.toggle('is-selected', currentTokens.has(chipEl.dataset.tag));
+                    const matched = currentTokens.has(chipEl.dataset.tag);
+                    if (matched) matchedCount += 1;
+                    chipEl.classList.toggle('is-selected', matched);
                 });
+                tagToggleBtn.classList.toggle('has-tags', matchedCount > 0);
             };
 
             SEMANTIC_TAG_TAXONOMY.forEach(cat => {
@@ -851,7 +877,7 @@ export class MarkerBottomSheet {
             syncChipSelectedState();
             input.addEventListener('input', syncChipSelectedState);
 
-            // 点击输入框右侧标签图标展开/收起语义标签抽屉：若当前输入框正处于聚焦态，保持焦点与 iOS 虚拟键盘不闪退
+            // 点击标签图标展开/收起语义标签抽屉：若当前输入框正处于聚焦态，保持焦点与 iOS 虚拟键盘不闪退
             bindKeepFocusAction(tagToggleBtn, () => {
                 const isOpen = tagDrawer.classList.toggle('is-open');
                 tagToggleBtn.classList.toggle('is-active', isOpen);
@@ -868,7 +894,7 @@ export class MarkerBottomSheet {
             mainRow.appendChild(rowCheckbox);
             mainRow.appendChild(timeContainer);
             mainRow.appendChild(inputRow);
-            mainRow.appendChild(deleteBtn);
+            mainRow.appendChild(actionsGroup);
 
             row.appendChild(mainRow);
             row.appendChild(tagDrawer);
@@ -954,8 +980,8 @@ export class MarkerBottomSheet {
         mdText += `${_f('markerMdSpeed', { speed: currentSpeed })}\n\n`;
         selectedTabs.forEach((tab, i) => {
             const timeStr = (tab.type === 'interval')
-                ? `[${formatTimeWithHours(tab.startTime)} ~ ${formatTimeWithHours(tab.endTime)}]`
-                : `[${formatTimeWithHours(tab.startTime)}]`;
+                ? `[${formatCompactTime(tab.startTime)} ~ ${formatCompactTime(tab.endTime)}]`
+                : `[${formatCompactTime(tab.startTime)}]`;
             mdText += `${i + 1}. **${timeStr}** ${tab.comment || __('markerDefaultClipComment')}\n`;
         });
         mdText += `\n[${__('markerMdImportLink')}](${deepLinkUrl})\n`;

@@ -211,7 +211,7 @@
     max-height: 0;
     opacity: 0;
     overflow: hidden;
-    padding: 0 14px;
+    padding: 0 12px;
     pointer-events: none;
     transform: translateY(8px);
     transition: max-height 0.3s cubic-bezier(0.16, 1, 0.3, 1),
@@ -223,7 +223,7 @@
 .tm-comment-tag-select-modal.visible {
     max-height: min(220px, calc(var(--visual-viewport-height, 100dvh) - 106px));
     opacity: 1;
-    padding: 8px 14px 4px 14px;
+    padding: 8px 12px 6px 12px;
     border-bottom-color: rgba(255, 255, 255, 0.08);
     pointer-events: auto;
     transform: translateY(0);
@@ -233,73 +233,112 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-bottom: 6px;
+    gap: 8px;
+    padding: 0 4px 8px 4px;
     margin-bottom: 2px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.075);
     flex-shrink: 0;
 }
 
+.tm-tag-select-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
 .tm-tag-select-title {
-    font-size: 12px;
+    font-size: 13.5px;
     font-weight: 600;
-    color: rgba(255, 255, 255, 0.65);
+    color: rgba(255, 255, 255, 0.92);
     letter-spacing: -0.1px;
+    white-space: nowrap;
     user-select: none;
     -webkit-user-select: none;
+}
+
+.tm-tag-select-count {
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.09);
+    color: rgba(255, 255, 255, 0.55);
+    flex-shrink: 0;
+    transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.tm-tag-select-count.has-selection {
+    background: rgba(10, 132, 255, 0.18);
+    color: #5ac8fa;
 }
 
 .tm-tag-select-btn-group {
     display: flex;
     align-items: center;
     gap: 6px;
+    flex-shrink: 0;
 }
 
 .tm-tag-select-all-btn {
-    padding: 3px 10px;
+    height: 24px;
+    padding: 0 10px;
     border-radius: 999px;
-    background: rgba(10, 132, 255, 0.14);
+    background: rgba(10, 132, 255, 0.16);
     border: none;
-    color: #0a84ff;
-    font-size: 11px;
+    color: #409cff;
+    font-size: 11.5px;
     font-weight: 600;
     cursor: pointer;
     outline: none;
-    transition: background-color 0.15s, transform 0.12s;
+    white-space: nowrap;
+    transition: background-color 0.15s, color 0.15s, transform 0.12s;
 }
 .tm-tag-select-all-btn:hover {
-    background: rgba(10, 132, 255, 0.24);
+    background: rgba(10, 132, 255, 0.26);
+    color: #ffffff;
 }
 .tm-tag-select-all-btn:active {
     transform: scale(0.96);
 }
+.tm-tag-select-all-btn.is-satisfied {
+    background: rgba(255, 255, 255, 0.07);
+    color: rgba(255, 255, 255, 0.52);
+}
 
 .tm-tag-deselect-all-btn {
-    padding: 3px 10px;
+    height: 24px;
+    padding: 0 10px;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.08);
     border: none;
     color: rgba(255, 255, 255, 0.72);
-    font-size: 11px;
+    font-size: 11.5px;
     font-weight: 500;
     cursor: pointer;
     outline: none;
-    transition: background-color 0.15s, transform 0.12s;
+    white-space: nowrap;
+    transition: background-color 0.15s, color 0.15s, opacity 0.15s, transform 0.12s;
 }
 .tm-tag-deselect-all-btn:hover {
-    background: rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.15);
     color: #ffffff;
 }
 .tm-tag-deselect-all-btn:active {
     transform: scale(0.96);
 }
+.tm-tag-deselect-all-btn.is-muted {
+    opacity: 0.42;
+}
 
 .tm-tag-select-close-btn {
-    width: 24px;
-    height: 24px;
+    width: 26px;
+    height: 26px;
     border-radius: 50%;
     border: none;
     background: rgba(255, 255, 255, 0.08);
-    color: rgba(255, 255, 255, 0.6);
+    color: rgba(255, 255, 255, 0.62);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -336,35 +375,55 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 2px;
-    border-radius: 0;
+    padding: 5px 4px;
+    border-radius: 9px;
     background: transparent;
     border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    transition: background-color 0.16s ease;
 }
 .tm-tag-select-item:last-child {
     border-bottom: none;
+}
+.tm-tag-select-item:focus-within {
+    background: rgba(255, 255, 255, 0.04);
+}
+.tm-tag-select-item.is-unchecked .tm-sheet-item-time-container,
+.tm-tag-select-item.is-unchecked .tm-tag-remark-input {
+    opacity: 0.44;
+    transition: opacity 0.16s ease;
+}
+.tm-tag-select-item:focus-within .tm-sheet-item-time-container,
+.tm-tag-select-item:focus-within .tm-tag-remark-input {
+    opacity: 1;
 }
 
 .tm-tag-remark-input {
     flex: 1;
     min-width: 0;
     height: 30px;
-    background: rgba(255, 255, 255, 0.07);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 7px;
-    padding: 0 10px;
-    color: #ffffff;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 0 8px;
+    color: rgba(255, 255, 255, 0.92);
     font-size: 16px;
     outline: none;
     box-sizing: border-box;
-    transition: border-color 0.15s, background-color 0.15s;
+    transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease, opacity 0.16s ease;
     user-select: text;
     -webkit-user-select: text;
     caret-color: #0a84ff;
 }
+.tm-tag-remark-input:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
 .tm-tag-remark-input:focus {
-    border-color: rgba(10, 132, 255, 0.55);
-    background: rgba(255, 255, 255, 0.11);
+    background: rgba(255, 255, 255, 0.09);
+    border-color: rgba(10, 132, 255, 0.58);
+    box-shadow: 0 0 0 2px rgba(10, 132, 255, 0.14);
+}
+.tm-tag-remark-input::placeholder {
+    color: rgba(255, 255, 255, 0.28);
 }
 .tm-tag-select-empty {
     padding: 12px;

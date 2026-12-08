@@ -394,12 +394,12 @@
     max-width: 560px;
     margin: 0 auto;
     max-height: min(68dvh, calc(100dvh - 88px));
-    background-color: rgba(22, 22, 26, 0.94);
+    background-color: rgba(24, 24, 28, 0.94);
     backdrop-filter: blur(28px) saturate(180%);
     -webkit-backdrop-filter: blur(28px) saturate(180%);
     box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.1),
-        0 -12px 36px rgba(0, 0, 0, 0.55);
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        0 -12px 36px rgba(0, 0, 0, 0.56);
     border-radius: 20px 20px 0 0;
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-bottom: none;
@@ -412,7 +412,7 @@
     flex-direction: column;
     overflow: hidden;
     box-sizing: border-box;
-    padding: 8px 14px max(14px, env(safe-area-inset-bottom, 14px));
+    padding: 8px 12px max(14px, env(safe-area-inset-bottom, 14px));
     touch-action: pan-y;
 }
 
@@ -421,8 +421,8 @@
     width: 36px;
     height: 4px;
     border-radius: 2px;
-    background: rgba(255, 255, 255, 0.22);
-    margin: 0 auto 6px auto;
+    background: rgba(255, 255, 255, 0.24);
+    margin: 0 auto 8px auto;
     flex-shrink: 0;
 }
 
@@ -447,9 +447,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 2px 2px 10px 2px;
+    padding: 2px 4px 10px 4px;
     margin-bottom: 2px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.075);
     flex-shrink: 0;
 }
 
@@ -461,21 +461,27 @@
 }
 
 .tm-bottom-sheet-title {
-    font-size: 0.9rem;
+    font-size: 15px;
     font-weight: 600;
-    color: rgba(255, 255, 255, 0.92);
-    letter-spacing: -0.1px;
+    color: rgba(255, 255, 255, 0.94);
+    letter-spacing: -0.15px;
     white-space: nowrap;
 }
 
 .tm-sheet-count-badge {
-    font-size: 0.72rem;
+    font-size: 11.5px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    color: rgba(255, 255, 255, 0.55);
-    background: rgba(255, 255, 255, 0.1);
-    padding: 1px 7px;
+    color: rgba(255, 255, 255, 0.56);
+    background: rgba(255, 255, 255, 0.09);
+    padding: 2px 8px;
     border-radius: 999px;
+    transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.tm-sheet-count-badge.has-selection {
+    background: rgba(10, 132, 255, 0.18);
+    color: #5ac8fa;
 }
 
 .mp-sheet-header-actions {
@@ -530,9 +536,23 @@
     transition: background-color 0.18s ease, color 0.18s ease, transform 0.15s ease;
 }
 
+.mp-sheet-share-btn.has-selection,
+.tm-sheet-share-btn.has-selection {
+    background: #0a84ff;
+    border-color: #0a84ff;
+    color: #ffffff;
+}
+
 .mp-sheet-share-btn:hover,
 .tm-sheet-share-btn:hover {
     background: rgba(10, 132, 255, 0.28);
+    color: #ffffff;
+}
+
+.mp-sheet-share-btn.has-selection:hover,
+.tm-sheet-share-btn.has-selection:hover {
+    background: #1a8eff;
+    border-color: #1a8eff;
     color: #ffffff;
 }
 
@@ -587,15 +607,19 @@
     display: flex;
     flex-direction: column;
     gap: 0;
-    padding: 5px 4px;
+    padding: 6px 6px;
     background: transparent;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    border-radius: 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+    border-radius: 10px;
     height: auto;
-    min-height: 40px;
+    min-height: 42px;
     box-sizing: border-box;
     touch-action: pan-y;
-    transition: background-color 0.2s ease;
+    transition: background-color 0.18s ease;
+}
+
+.tm-sheet-item.is-selected {
+    background: rgba(10, 132, 255, 0.075);
 }
 
 .tm-sheet-item.is-near,
@@ -617,9 +641,14 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 32px;
+    min-height: 30px;
     width: 100%;
     box-sizing: border-box;
+}
+
+.tm-sheet-item-main.is-interval {
+    flex-wrap: wrap;
+    row-gap: 4px;
 }
 
 .mp-sheet-row-checkbox,
@@ -634,39 +663,46 @@
     display: flex;
     align-items: center;
     flex-shrink: 0;
-    height: 30px;
+    height: 28px;
 }
 
-/* 时间胶囊 */
+/* 时间胶囊（紧凑定宽等宽数字，确保单点列与输入区左边缘整齐对齐） */
 .tm-sheet-time-pill {
-    height: 30px;
+    height: 28px;
+    min-width: 72px;
     box-sizing: border-box;
-    padding: 0 10px;
-    border-radius: 15px;
+    padding: 0 9px;
+    border-radius: 999px;
     background: hsla(var(--tab-color, 200 100% 55%), 0.16);
     border: 1px solid hsla(var(--tab-color, 200 100% 55%), 0.42);
+    box-shadow: inset 0 1px 0 hsla(var(--tab-color, 200 100% 55%), 0.22);
     color: #ffffff;
-    font-size: 0.78rem;
+    font-size: 12.5px;
     font-family: inherit;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
     cursor: pointer;
     white-space: nowrap;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    transition: transform 0.15s ease, background-color 0.2s;
+    transition: transform 0.14s ease, background-color 0.18s ease, border-color 0.18s ease;
 }
 .tm-sheet-time-pill:hover {
     background: hsla(var(--tab-color, 200 100% 55%), 0.28);
+}
+.tm-sheet-time-pill:active {
+    transform: scale(0.96);
 }
 
 /* AB 时间片段宽胶囊样式 */
 .tm-sheet-time-pill.interval {
     position: relative;
     overflow: hidden;
-    padding: 0 8px;
-    gap: 3px;
+    min-width: auto;
+    padding: 0 9px;
+    gap: 2px;
 }
 .tm-sheet-time-pill.interval .tm-time-part {
     cursor: pointer;
@@ -679,66 +715,85 @@
     color: #ffffff;
 }
 .tm-sheet-time-pill.interval .tm-time-sep {
-    opacity: 0.55;
+    opacity: 0.5;
     font-weight: 400;
     user-select: none;
     padding: 0 1px;
 }
 
-/* 备注输入区（内嵌右侧标签按钮，消除冗余外层嵌套框与多余保存键） */
+/* 备注输入区（Apple HIG 静默无框内嵌输入框，聚焦亮起清晰焦点边框） */
 .mp-sheet-input-row {
-    position: relative;
     flex: 1;
     min-width: 0;
     display: flex;
     align-items: center;
 }
 
+.tm-sheet-item-main.is-interval .mp-sheet-input-row {
+    order: 4;
+    flex: 0 0 100%;
+    padding-left: 27px;
+    box-sizing: border-box;
+}
+
+.tm-sheet-item-main.is-interval .mp-sheet-row-actions {
+    order: 3;
+    margin-left: auto;
+}
+
 .tm-sheet-item-comment-input {
     width: 100%;
     min-width: 0;
-    height: 32px;
+    height: 30px;
     box-sizing: border-box;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: transparent;
+    border: 1px solid transparent;
     border-radius: 8px;
-    padding: 0 30px 0 10px;
-    color: #ffffff;
+    padding: 0 8px;
+    color: rgba(255, 255, 255, 0.92);
     font-size: 16px;
     outline: none;
-    transition: border-color 0.2s ease, background-color 0.2s ease;
+    transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
     -webkit-user-select: text;
     user-select: text;
     -webkit-touch-callout: default;
     caret-color: #0a84ff;
 }
+.tm-sheet-item-comment-input:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
 .tm-sheet-item-comment-input:focus {
-    border-color: rgba(10, 132, 255, 0.65);
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.09);
+    border-color: rgba(10, 132, 255, 0.58);
+    box-shadow: 0 0 0 2px rgba(10, 132, 255, 0.14);
 }
 .tm-sheet-item-comment-input.is-saved {
     border-color: rgba(48, 209, 88, 0.7);
     background: rgba(48, 209, 88, 0.08);
 }
 .tm-sheet-item-comment-input::placeholder {
-    color: rgba(255, 255, 255, 0.32);
+    color: rgba(255, 255, 255, 0.28);
 }
 
-.mp-sheet-input-row.has-ai .tm-sheet-item-comment-input {
-    padding-right: 54px;
+/* 独立右侧轻量动作簇（避免与输入框绝对定位冲突或越界重叠胶囊） */
+.mp-sheet-row-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
 }
 
 .mp-sheet-ai-tag-btn {
-    position: absolute;
-    right: 29px;
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
+    width: 28px;
+    height: 28px;
+    box-sizing: border-box;
+    border-radius: 8px;
     background: transparent;
     border: none;
-    color: rgba(100, 181, 255, 0.78);
+    color: rgba(100, 181, 255, 0.72);
     cursor: pointer;
     padding: 0;
+    flex-shrink: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -761,20 +816,23 @@
 }
 
 .mp-sheet-tag-toggle-btn {
-    position: absolute;
-    right: 4px;
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
+    width: 28px;
+    height: 28px;
+    box-sizing: border-box;
+    border-radius: 8px;
     background: transparent;
     border: none;
     color: rgba(255, 255, 255, 0.42);
     cursor: pointer;
     padding: 0;
+    flex-shrink: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     transition: color 0.15s ease, background-color 0.15s ease;
+}
+.mp-sheet-tag-toggle-btn.has-tags {
+    color: rgba(100, 181, 255, 0.8);
 }
 .mp-sheet-tag-toggle-btn:hover,
 .mp-sheet-tag-toggle-btn.is-active {
@@ -790,7 +848,7 @@
     border-radius: 8px;
     border: none;
     background: transparent;
-    color: rgba(255, 255, 255, 0.38);
+    color: rgba(255, 255, 255, 0.3);
     cursor: pointer;
     display: inline-flex;
     align-items: center;
@@ -819,10 +877,10 @@
     flex-wrap: wrap;
     gap: 6px;
     padding: 8px 10px;
-    margin: 6px 0 2px 26px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 10px;
+    margin: 6px 0 4px 27px;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
 }
 
 .mp-sheet-tag-drawer.is-open,
