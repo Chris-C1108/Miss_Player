@@ -1038,9 +1038,12 @@ export class MarkerBottomSheet {
     _scrollToRow(row) {
         if (!row || !this._sheetList) return;
         const list = this._sheetList;
-        const relativeTop = row.offsetTop - list.offsetTop;
+        const relativeTop = row.offsetParent === list ? row.offsetTop : (row.offsetTop - list.offsetTop);
+        const centeredTop = relativeTop - (list.clientHeight / 2) + (row.clientHeight / 2);
+        // 当行因展开语义标签抽屉较高时，确保主行与输入框顶部不会被滚动裁出视口上方
+        const targetTop = Math.max(0, Math.min(Math.max(0, relativeTop - 4), centeredTop));
         list.scrollTo({
-            top: Math.max(0, relativeTop - (list.clientHeight / 2) + (row.clientHeight / 2)),
+            top: targetTop,
             behavior: 'smooth'
         });
         const shadow = this.loopManager?.playerCore?.uiManager?.shadowRoot || document.querySelector('miss-player-root')?.shadowRoot;

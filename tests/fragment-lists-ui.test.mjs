@@ -47,6 +47,16 @@ const aiBlockMatch = sheetCss.match(/\.mp-sheet-ai-tag-btn\s*\{[^}]*\}/);
 const tagBlockMatch = sheetCss.match(/\.mp-sheet-tag-toggle-btn\s*\{[^}]*\}/);
 assert.ok(aiBlockMatch && !aiBlockMatch[0].includes('position: absolute'), '.mp-sheet-ai-tag-btn 不应再依赖易冲突的 position: absolute');
 assert.ok(tagBlockMatch && !tagBlockMatch[0].includes('position: absolute'), '.mp-sheet-tag-toggle-btn 不应再依赖易冲突的 position: absolute');
+const sheetItemBlockMatch = sheetCss.match(/\.tm-sheet-item\s*\{[^}]*\}/);
+assert.ok(
+    sheetItemBlockMatch && /flex\s*:\s*0\s+0\s+auto|flex-shrink\s*:\s*0/.test(sheetItemBlockMatch[0]),
+    '.tm-sheet-item 必须声明 flex: 0 0 auto / flex-shrink: 0，防止展开标签抽屉时被父级 flex 列表压缩回 42px 并穿透重叠后续行'
+);
+const tagDrawerBlockMatch = sheetCss.match(/\.mp-sheet-tag-drawer,\s*\.tm-sheet-tag-drawer\s*\{[^}]*\}/);
+assert.ok(
+    tagDrawerBlockMatch && /flex\s*:\s*0\s+0\s+auto|flex-shrink\s*:\s*0/.test(tagDrawerBlockMatch[0]) && tagDrawerBlockMatch[0].includes('box-sizing: border-box'),
+    '.tm-sheet-tag-drawer 必须声明 flex: 0 0 auto 与 box-sizing: border-box'
+);
 console.log('✅ 3. _marker_sheet.css 布局防碰撞与样式治理通过');
 
 // 4. 验证 CommentPanel 与 CommentComposer 计数同步、未选淡出与统一时间戳
