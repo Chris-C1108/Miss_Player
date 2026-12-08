@@ -1,3 +1,5 @@
+import { copyToClipboard } from './clipboard.js';
+
 const globalConsole = typeof console !== 'undefined' ? console : null;
 
 class Logger {
@@ -98,15 +100,11 @@ class Logger {
     /**
      * 拷贝日志到剪贴板
      * @param {string|string[]|Function} [filter] - 过滤条件
-     * @returns {boolean} 是否成功
+     * @returns {Promise<boolean>} 是否成功
      */
-    copyLogs(filter) {
+    async copyLogs(filter) {
         const text = this.getLogsText(filter);
-        if (typeof GM_setClipboard === 'function') {
-            GM_setClipboard(text);
-            return true;
-        }
-        return false;
+        return copyToClipboard(text);
     }
 }
 

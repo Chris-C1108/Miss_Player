@@ -262,7 +262,7 @@ function runCheck() {
     }
 
     // 6. 浮层防穿透架构静态门禁 (Overlay Anti-Penetration Guard)
-    console.log('\n🛡️  [6/6] 浮层防穿透架构静态门禁:');
+    console.log('\n🛡️  [6/7] 浮层防穿透架构静态门禁:');
     const modalJsPath = path.resolve(__dirname, '../src/utils/modal.js');
     const modalJsCode = fs.readFileSync(modalJsPath, 'utf8');
     if (!modalJsCode.includes('pushModal') || !modalJsCode.includes('popModal') || !modalJsCode.includes('bindOverlayGuard')) {
@@ -307,6 +307,61 @@ function runCheck() {
         hasErrors = true;
     } else {
         console.log('   ✅ 浮层防穿透门禁通过: 所有弹窗/浮层均已接入 UISurfaceMachine 栈管理与 click 冷却守卫。');
+    }
+
+    // 7. 剪贴板单一入口静态门禁 (Single Clipboard Entrypoint Guard)
+    console.log('\n📋 [7/7] 剪贴板单一入口架构静态门禁:');
+    const stripJsComments = (source) => {
+        const fileAst = parser.parse(source, {
+            sourceType: 'unambiguous',
+            plugins: ['topLevelAwait']
+        });
+        const comments = Array.isArray(fileAst.comments) ? fileAst.comments : [];
+        if (comments.length === 0) return source;
+        let out = '';
+        let cursor = 0;
+        for (const c of comments) {
+            if (typeof c.start === 'number' && typeof c.end === 'number' && c.start >= cursor) {
+                out += source.slice(cursor, c.start) + ' ';
+                cursor = c.end;
+            }
+        }
+        out += source.slice(cursor);
+        return out;
+    };
+
+    const clipboardViolations = [];
+    const forbiddenClipboardPatterns = [
+        { label: 'GM_setClipboard', re: /\bGM_setClipboard\b/ },
+        { label: 'GM.setClipboard', re: /\bGM\s*\??\.\s*setClipboard\b/ },
+        { label: 'navigator.clipboard.write*', re: /\bnavigator\s*\??\.\s*clipboard\s*\??\.\s*write(?:Text)?\b/ },
+        { label: "execCommand('copy')", re: /\bexecCommand\s*\(\s*['"]copy['"]\s*\)/ }
+    ];
+
+    jsFiles.forEach(f => {
+        const rel = path.relative(path.resolve(__dirname, '..'), f).replace(/\\/g, '/');
+        if (rel === 'src/utils/clipboard.js') return;
+        const raw = fs.readFileSync(f, 'utf8');
+        let stripped = raw;
+        try {
+            stripped = stripJsComments(raw);
+        } catch (err) {
+            clipboardViolations.push(`${rel} (AST解析失败: ${err.message})`);
+            return;
+        }
+        const hits = forbiddenClipboardPatterns
+            .filter(p => p.re.test(stripped))
+            .map(p => p.label);
+        if (hits.length > 0) {
+            clipboardViolations.push(`${rel} (${hits.join(', ')})`);
+        }
+    });
+
+    if (clipboardViolations.length > 0) {
+        console.error(`   ❌ 严禁在 src/utils/clipboard.js 之外直接调用底层剪贴板 API (请统一使用 copyToClipboard): ${clipboardViolations.join('; ')}`);
+        hasErrors = true;
+    } else {
+        console.log('   ✅ 剪贴板单一入口门禁通过: 全项目拷贝操作已统一收口至 src/utils/clipboard.js。');
     }
 
     console.log('\n====================================================');

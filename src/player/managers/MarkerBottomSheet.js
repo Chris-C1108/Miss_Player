@@ -1,5 +1,5 @@
 import { SEMANTIC_TAG_TAXONOMY } from './tagTaxonomy.js';
-import { copyToClipboard, copyViaExecCommand, Toast, createModal, isImeConfirmEnter } from '../../utils/index.js';
+import { copyToClipboard, Toast, createModal, isImeConfirmEnter } from '../../utils/index.js';
 import { formatTimeWithHours } from '../../utils/index.js';
 import { SyncManager } from '../../sync/index.js';
 import { __, _f } from '../../constants/i18n.js';
@@ -781,59 +781,14 @@ export class MarkerBottomSheet {
                     <button type="button" class="tm-custom-modal-copy-md-btn mp-sheet-share-btn-copy-md">${__('markerCopyMarkdownBtn')}</button>
                     <button type="button" class="tm-custom-modal-close-btn mp-sheet-share-btn-close">${__('cancel')}</button>
                 </div>
-                <div class="mp-sheet-share-fallback is-hidden">
-                    <div class="mp-sheet-share-fallback-hint">${__('hudClipboardBlocked')}</div>
-                    <textarea class="mp-sheet-share-fallback-text" readonly rows="3"></textarea>
-                    <div class="mp-sheet-share-fallback-actions">
-                        <button type="button" class="mp-sheet-share-btn-select">${__('hudSelectAll')}</button>
-                        <button type="button" class="mp-sheet-share-btn-native is-hidden">${__('hudSystemCopy')}</button>
-                    </div>
-                </div>
             </div>
         `);
 
         const copyUrlBtn = modal.querySelector('.tm-custom-modal-copy-url-btn');
         const copyMdBtn = modal.querySelector('.tm-custom-modal-copy-md-btn');
         const closeBtn = modal.querySelector('.tm-custom-modal-close-btn');
-        const fallbackBox = modal.querySelector('.mp-sheet-share-fallback');
-        const fallbackTextarea = modal.querySelector('.mp-sheet-share-fallback-text');
-        const selectBtn = modal.querySelector('.mp-sheet-share-btn-select');
-        const nativeShareBtn = modal.querySelector('.mp-sheet-share-btn-native');
 
         let isCopying = false;
-        let currentFallbackText = '';
-        let currentFallbackSuccessMsg = '';
-
-        const selectFallbackText = () => {
-            if (!fallbackTextarea) return;
-            try {
-                fallbackTextarea.focus({ preventScroll: true });
-            } catch (_) {
-                try { fallbackTextarea.focus(); } catch (__) {}
-            }
-            if (typeof fallbackTextarea.select === 'function') {
-                fallbackTextarea.select();
-            }
-            if (typeof fallbackTextarea.setSelectionRange === 'function') {
-                fallbackTextarea.setSelectionRange(0, fallbackTextarea.value.length);
-            }
-        };
-
-        const showFallback = (text, successMsg) => {
-            currentFallbackText = text;
-            currentFallbackSuccessMsg = successMsg;
-            if (fallbackBox) fallbackBox.classList.remove('is-hidden');
-            if (fallbackTextarea) {
-                fallbackTextarea.value = text;
-            }
-            if (nativeShareBtn) {
-                const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
-                nativeShareBtn.classList.toggle('is-hidden', !canNativeShare);
-            }
-            selectFallbackText();
-            Toast(__('hudClipboardBlocked'), 3500, 'warning');
-        };
-
         const handleCopyAction = async (text, successMsg) => {
             if (isCopying) return;
             isCopying = true;
@@ -843,7 +798,7 @@ export class MarkerBottomSheet {
                     Toast(successMsg, 2000, 'success');
                     close();
                 } else {
-                    showFallback(text, successMsg);
+                    Toast(__('copyFailedToast'), 2500, 'error');
                 }
             } finally {
                 isCopying = false;
@@ -859,38 +814,6 @@ export class MarkerBottomSheet {
         });
 
         closeBtn?.addEventListener('click', close);
-
-        fallbackTextarea?.addEventListener('click', () => {
-            selectFallbackText();
-        });
-
-        selectBtn?.addEventListener('click', () => {
-            selectFallbackText();
-            if (currentFallbackText && copyViaExecCommand(currentFallbackText)) {
-                Toast(currentFallbackSuccessMsg || __('markerDeepLinkCopied'), 2000, 'success');
-                close();
-            } else {
-                Toast(__('hudIosLongPress'), 2500, 'info');
-            }
-        });
-
-        nativeShareBtn?.addEventListener('click', async () => {
-            if (!currentFallbackText || typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
-                return;
-            }
-            try {
-                await navigator.share({
-                    title: modalTitle,
-                    text: currentFallbackText
-                });
-                Toast(__('hudIosSheetOk'), 2200, 'success');
-                close();
-            } catch (err) {
-                if (err && err.name === 'AbortError') return;
-                selectFallbackText();
-                Toast(__('hudIosLongPress'), 2500, 'info');
-            }
-        });
     }
 
     /**

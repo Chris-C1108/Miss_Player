@@ -1,7 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import { registerHooks } from 'node:module';
+import parser from '@babel/parser';
 
 // 拦截 .css / .css?inline 导入以便在纯 Node ESM 中直接测试 UI 组件逻辑
 if (typeof registerHooks === 'function') {
@@ -31,6 +33,7 @@ const {
     copyViaExecCommand,
     isIOSWebKit
 } = await import('../src/utils/clipboard.js');
+const { logger } = await import('../src/utils/logger.js');
 const { MarkerBottomSheet } = await import('../src/player/managers/MarkerBottomSheet.js');
 const { UISurfaceMachine } = await import('../src/player/state/UISurfaceMachine.js');
 const { __, _f } = await import('../src/constants/i18n.js');
@@ -525,10 +528,11 @@ describe('iOS Safari Clipboard & MarkerBottomSheet Share Flow', () => {
         });
     });
 
-    it('6. MarkerBottomSheet._showShareModal：卡片包裹、输入失焦、等待复制与 iOS 兜底交互全链路', async () => {
+    it('6. MarkerBottomSheet._showShareModal：卡片包裹、输入失焦、等待复制与无手动选中框失败提示', async () => {
         const sheetSrc = fs.readFileSync('src/player/managers/MarkerBottomSheet.js', 'utf8');
         assert.ok(sheetSrc.includes('tm-custom-modal-content mp-sheet-share-modal'), '分享弹窗必须包裹 .tm-custom-modal-content');
         assert.ok(sheetSrc.includes('await copyToClipboard(text)'), '分享按钮必须等待 copyToClipboard 真实结果后再关闭弹窗');
+        assert.equal(sheetSrc.includes('mp-sheet-share-fallback'), false, '不应保留手动选中文字拷贝兜底框');
 
         // Case A: 复制成功 —— 必须先 await 完成，再弹成功 Toast 并关闭弹窗
         {
@@ -584,6 +588,7 @@ describe('iOS Safari Clipboard & MarkerBottomSheet Share Flow', () => {
                 const modal = playerContainer.querySelector('.tm-custom-modal-overlay');
                 assert.ok(modal, '应创建分享弹窗');
                 assert.ok(modal.querySelector('.tm-custom-modal-content'), '弹窗内部必须存在 .tm-custom-modal-content 卡片');
+                assert.equal(modal.querySelector('.mp-sheet-share-fallback'), null, '弹窗内不应存在手动选中拷贝容器');
 
                 const urlBtn = modal.querySelector('.tm-custom-modal-copy-url-btn');
                 urlBtn.click();
@@ -604,12 +609,9 @@ describe('iOS Safari Clipboard & MarkerBottomSheet Share Flow', () => {
             });
         }
 
-        // Case B: 静默复制全失败 —— 保持弹窗打开、展示兜底文本框、支持同步全选复制与 navigator.share
+        // Case B: 复制失败 —— 保持弹窗打开并弹出 copyFailedToast（type === 'error'），绝不误报成功
         {
             const toasts = [];
-            let execSuccess = false;
-            let nativeSharePayload = null;
-
             const playerContainer = createMockElement('div', 'tm-player-container');
             const shadowRoot = {
                 querySelector: (sel) => (sel === '.tm-player-container' ? playerContainer : null)
@@ -627,9 +629,8 @@ describe('iOS Safari Clipboard & MarkerBottomSheet Share Flow', () => {
                 clipboard: {
                     writeText: async () => { throw new Error('NotAllowedError'); }
                 },
-                execCommand: () => execSuccess,
+                execCommand: () => false,
                 GM_setClipboard: () => undefined,
-                share: async (payload) => { nativeSharePayload = payload; },
                 querySelector: (sel) => {
                     if (sel === 'miss-player-root') return shadowHost;
                     if (sel === '.tm-player-container') return playerContainer;
@@ -649,56 +650,15 @@ describe('iOS Safari Clipboard & MarkerBottomSheet Share Flow', () => {
 
                 const modal = playerContainer.querySelector('.tm-custom-modal-overlay');
                 const mdBtn = modal.querySelector('.tm-custom-modal-copy-md-btn');
-                const fallbackBox = modal.querySelector('.mp-sheet-share-fallback');
-                const fallbackTextarea = modal.querySelector('.mp-sheet-share-fallback-text');
-                const selectBtn = modal.querySelector('.mp-sheet-share-btn-select');
-                const nativeBtn = modal.querySelector('.mp-sheet-share-btn-native');
-
-                assert.equal(fallbackBox.classList.contains('is-hidden'), true, '初始态应隐藏兜底区域');
+                assert.equal(modal.querySelector('.mp-sheet-share-fallback'), null);
 
                 mdBtn.click();
                 await new Promise((r) => setTimeout(r, 0));
 
                 assert.equal(modal.classList.contains('active'), true, '复制失败时必须保持弹窗打开');
-                assert.equal(fallbackBox.classList.contains('is-hidden'), false, '复制失败时必须展开兜底文本框');
-                assert.ok(fallbackTextarea.value.includes('XYZ-888') && fallbackTextarea.value.includes('#mp_capsules='), '兜底文本框必须填入完整 Markdown');
-                assert.equal(fallbackTextarea._selected, true, '展开兜底区域后应自动选中全文');
-                assert.equal(nativeBtn.classList.contains('is-hidden'), false, '支持 navigator.share 时应显示系统拷贝按钮');
-                assert.equal(toasts[toasts.length - 1].msg, __('hudClipboardBlocked'));
-
-                // 点击全选按钮：若同步 execCommand 仍失败，保持打开并提示长按
-                selectBtn.click();
-                assert.equal(modal.classList.contains('active'), true);
-                assert.equal(toasts[toasts.length - 1].msg, __('hudIosLongPress'));
-
-                // 点击系统拷贝按钮：调起 navigator.share 并关闭弹窗
-                nativeBtn.click();
-                await new Promise((r) => setTimeout(r, 0));
-                assert.ok(nativeSharePayload && nativeSharePayload.text.includes('XYZ-888'));
-                assert.equal(nativeSharePayload.title, _f('markerShareModalTitle', { n: 1 }));
-                assert.equal(toasts[toasts.length - 1].msg, __('hudIosSheetOk'));
-                assert.equal(modal.classList.contains('active'), false, '系统拷贝成功后应关闭弹窗');
-
-                // 再测试全选按钮在同步 execCommand 恢复成功时直接完成并关闭
-                execSuccess = true;
-                const sheet2 = new MarkerBottomSheet({
-                    videoCode: 'XYZ-888',
-                    tabs: [],
-                    targetVideo: { playbackRate: 1.0, poster: '' }
-                });
-                sheet2._showShareModal([{ id: 't1', type: 'highlight', startTime: 10, endTime: null, comment: '' }]);
-                const modal2 = playerContainer.children[playerContainer.children.length - 1];
-                const urlBtn2 = modal2.querySelector('.tm-custom-modal-copy-url-btn');
-                const selectBtn2 = modal2.querySelector('.mp-sheet-share-btn-select');
-                // 首次点击前先把 execSuccess 设回 false 模拟触发兜底，随后再置 true 测全选按钮
-                execSuccess = false;
-                urlBtn2.click();
-                await new Promise((r) => setTimeout(r, 0));
-                assert.equal(modal2.classList.contains('active'), true);
-                execSuccess = true;
-                selectBtn2.click();
-                assert.equal(toasts[toasts.length - 1].msg, __('markerDeepLinkCopied'));
-                assert.equal(modal2.classList.contains('active'), false, '全选按钮同步复制成功后应关闭弹窗');
+                assert.equal(toasts.length, 1);
+                assert.equal(toasts[0].msg, __('copyFailedToast'));
+                assert.equal(toasts[0].type, 'error');
 
                 machine.cleanup();
             });
@@ -770,6 +730,95 @@ describe('iOS Safari Clipboard & MarkerBottomSheet Share Flow', () => {
                 'https://missav.ai/legacy-fallback',
                 [0, 'https://missav.ai/legacy-fallback'.length]
             ]);
+        });
+    });
+
+    it('8. 全项目剪贴板单一入口、零手动选区兜底及 logger.copyLogs 统一路径校验', async () => {
+        const collectJsFiles = (dir) => {
+            const list = [];
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) list.push(...collectJsFiles(full));
+                else if (entry.name.endsWith('.js')) list.push(full);
+            }
+            return list;
+        };
+
+        const stripComments = (source) => {
+            const ast = parser.parse(source, { sourceType: 'unambiguous', plugins: ['topLevelAwait'] });
+            const comments = Array.isArray(ast.comments) ? ast.comments : [];
+            let out = '';
+            let cursor = 0;
+            for (const c of comments) {
+                if (typeof c.start === 'number' && typeof c.end === 'number' && c.start >= cursor) {
+                    out += source.slice(cursor, c.start) + ' ';
+                    cursor = c.end;
+                }
+            }
+            out += source.slice(cursor);
+            return out;
+        };
+
+        const forbidden = [
+            /\bGM_setClipboard\b/,
+            /\bGM\s*\??\.\s*setClipboard\b/,
+            /\bnavigator\s*\??\.\s*clipboard\s*\??\.\s*write(?:Text)?\b/,
+            /\bexecCommand\s*\(\s*['"]copy['"]\s*\)/
+        ];
+
+        for (const file of collectJsFiles(path.resolve('src'))) {
+            const rel = path.relative(process.cwd(), file).replace(/\\/g, '/');
+            if (rel === 'src/utils/clipboard.js') continue;
+            const stripped = stripComments(fs.readFileSync(file, 'utf8'));
+            for (const re of forbidden) {
+                assert.equal(re.test(stripped), false, `${rel} 不得绕开 copyToClipboard 直接调用底层剪贴板 (${re})`);
+            }
+        }
+
+        // 校验 MarkerBottomSheet / PeachStreamHUD / ViewportDebugHUD 已移除手动选区兜底与独立系统拷贝按钮
+        for (const rel of [
+            'src/player/managers/MarkerBottomSheet.js',
+            'src/player/ui/PeachStreamHUD.js',
+            'src/player/ui/ViewportDebugHUD.js'
+        ]) {
+            const src = fs.readFileSync(rel, 'utf8');
+            for (const token of ['_showExportTextarea', 'tm-hud-export-wrap', 'mp-sheet-share-fallback', 'triggerNativeShareCopy']) {
+                assert.equal(src.includes(token), false, `${rel} 不应再残留手动选中拷贝代码: ${token}`);
+            }
+        }
+
+        // 验证 logger.copyLogs 走统一 copyToClipboard：iOS 空壳 GM_setClipboard 不短路假成功，且 writeText 成功返回 Promise<true>
+        await withMockBrowserEnv({
+            userAgent: IOS_SAFARI_UA,
+            isSecureContext: true,
+            windowExtra: {
+                missPlayerLogs: [{ time: '12:00:00', level: 'info', msg: 'javlib probe ok' }]
+            },
+            GM_setClipboard: () => undefined,
+            clipboard: {
+                writeText: async () => { throw new Error('blocked'); }
+            },
+            execCommand: () => false
+        }, async () => {
+            const ok = await logger.copyLogs(['javlib']);
+            assert.equal(ok, false, 'iOS 下 logger.copyLogs 遇空壳 GM_setClipboard 且原生失败时应诚实返回 false');
+        });
+
+        let capturedLogText = null;
+        await withMockBrowserEnv({
+            userAgent: IOS_SAFARI_UA,
+            isSecureContext: true,
+            windowExtra: {
+                missPlayerLogs: [{ time: '12:00:01', level: 'info', msg: 'jable ok' }]
+            },
+            GM_setClipboard: () => undefined,
+            clipboard: {
+                writeText: async (t) => { capturedLogText = t; }
+            }
+        }, async () => {
+            const ok = await logger.copyLogs(['jable']);
+            assert.equal(ok, true);
+            assert.ok(capturedLogText && capturedLogText.includes('jable ok'));
         });
     });
 });

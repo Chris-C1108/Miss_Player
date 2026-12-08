@@ -10,6 +10,7 @@ import { WebDavClient } from '../../sync/WebDavClient.js';
  */
 
 import { copyToClipboard, Toast } from '../../utils/index.js';
+import { __ } from '../../constants/i18n.js';
 import debugStyles from './styles/02_components/_debug.css?inline';
 
 export class DebugLogPanel {
@@ -164,23 +165,19 @@ export class DebugLogPanel {
             Toast('已清空调试日志', 1200, 'info');
         });
 
-        copyBtn.addEventListener('click', (e) => {
+        copyBtn.addEventListener('click', async (e) => {
             e.stopPropagation();
             if (this._logs.length === 0) {
                 Toast('暂无日志可复制', 1500, 'info');
                 return;
             }
             const fullText = this._logs.map(l => `[${l.time}] [${l.level.toUpperCase()}] ${l.text}`).join('\n');
-            try {
-                if (typeof GM_setClipboard === 'function') {
-                    GM_setClipboard(fullText);
-                } else {
-                    copyToClipboard(fullText);
-                }
-            } catch (_) {
-                copyToClipboard(fullText);
+            const ok = await copyToClipboard(fullText);
+            if (ok) {
+                Toast(__('hudCopiedToast'), 1800, 'success');
+            } else {
+                Toast(__('copyFailedToast'), 2500, 'error');
             }
-            Toast('调试日志已复制到剪贴板', 1500, 'success');
         });
     }
 

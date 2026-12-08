@@ -6,11 +6,11 @@
  * 2. 【代理与网络透明化】：直观呈现当前请求的活跃 Origin、本地代理连通性与 CDN 切片域名，帮助用户精准排查代理节点封锁问题；
  * 3. 【播放器生命周期诊断】：实时捕获 <video> 的 loadstart、loadedmetadata、canplay、playing 以及 NotSupportedError 等错误事件；
  * 4. 【Peach 账本回写监控】：监控 /api/activity 与 /api/play 的实时进度同步心跳；
- * 5. 【iOS 原生系统拷贝支持】：参考全景视口探针机制，优先支持调起 iOS navigator.share 系统原生 Action Sheet 拷贝，配合就地全选文本框降级。
+ * 5. 【统一剪贴板引擎】：统一复用 `copyToClipboard`（Clipboard API + iOS Safari 选区兜底）复制诊断报告。
  * 6. 【自包含样式与智能挂载】：无论在 Shadow DOM 内部、设置菜单之上、还是 Top Layer <dialog> 均能 100% 独立稳定呈现。
  */
 
-import { Toast } from '../../utils/index.js';
+import { copyToClipboard, Toast } from '../../utils/index.js';
 import { __ } from '../../constants/i18n.js';
 import { getCurrentVersion } from '../../services/SleazyForkService.js';
 import { PeachService } from '../../services/PeachService.js';
@@ -216,37 +216,6 @@ export class PeachStreamHUD {
                 color: #38bdf8 !important;
                 font-size: 9px !important;
             }
-            .tm-hud-export-wrap {
-                display: none !important;
-                flex-direction: column !important;
-                gap: 4px !important;
-                margin-top: 6px !important;
-                padding: 6px !important;
-                background: rgba(0, 0, 0, 0.6) !important;
-                border-radius: 8px !important;
-                border: 1px dashed rgba(56, 189, 248, 0.4) !important;
-            }
-            .tm-hud-export-wrap.is-visible {
-                display: flex !important;
-            }
-            .tm-hud-export-title {
-                font-size: 9px !important;
-                color: #38bdf8 !important;
-                font-weight: 600 !important;
-            }
-            .tm-hud-export-text {
-                width: 100% !important;
-                height: 70px !important;
-                background: #090d16 !important;
-                color: #94a3b8 !important;
-                border: 1px solid rgba(255, 255, 255, 0.15) !important;
-                border-radius: 6px !important;
-                font-size: 9px !important;
-                padding: 4px !important;
-                resize: none !important;
-                font-family: inherit !important;
-                box-sizing: border-box !important;
-            }
         `;
         this._container.appendChild(style);
 
@@ -386,7 +355,6 @@ export class PeachStreamHUD {
                     <span class="tm-hud-version">v${getCurrentVersion()}</span>
                 </div>
                 <div class="tm-hud-tools">
-                    <button type="button" class="tm-hud-tool-btn tm-hud-share-btn" id="tm-hud-share-btn" title="${__('hudSystemCopy')}">${__('hudSystemCopy')}</button>
                     <button type="button" class="tm-hud-tool-btn tm-hud-copy-btn" id="tm-hud-copy-btn" title="${__('hudCopyBtn')}">${__('hudCopyBtn')}</button>
                     <button type="button" class="tm-hud-tool-btn tm-hud-collapse-btn" title="${__('hudCollapse')}">${__('hudCollapse')}</button>
                     <button type="button" class="tm-hud-tool-btn tm-hud-close-btn" title="关闭探针">✕</button>
@@ -409,18 +377,9 @@ export class PeachStreamHUD {
             <div class="tm-hud-logs-box">
                 ${logsHtml || '<div class="tm-hud-dim">暂无事件记录</div>'}
             </div>
-
-            <div class="tm-hud-export-wrap" id="tm-hud-export-wrap">
-                <div class="tm-hud-export-title">长按全选已生成的 Markdown 诊断报告:</div>
-                <textarea class="tm-hud-export-text" id="tm-hud-export-text" readonly></textarea>
-            </div>
         `;
 
         // 绑定事件
-        bodyNode.querySelector('#tm-hud-share-btn')?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            this.triggerNativeShareCopy();
-        });
         bodyNode.querySelector('#tm-hud-copy-btn')?.addEventListener('click', (e) => {
             e.stopPropagation();
             this.copyReport();
@@ -467,95 +426,25 @@ export class PeachStreamHUD {
     }
 
     /**
-     * 调起 iOS 系统的原生 Action Sheet 分享与拷贝面板 (100% 成功率保证)
-     */
-    static async triggerNativeShareCopy() {
-        const md = this.generateReportMarkdown();
-        this._showExportTextarea(md);
-
-        if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-            try {
-                await navigator.share({
-                    title: 'Miss Player Peach Diagnostics Report',
-                    text: md
-                });
-                Toast(__('hudIosSheetOk'), 2500, 'success');
-                return true;
-            } catch (err) {
-                if (err && err.name === 'AbortError') return false;
-            }
-        }
-
-        Toast(__('hudIosLongPress'), 3000, 'warning');
-        return false;
-    }
-
-    /**
-     * 显示就地文本框并全选内容 (针对 iOS Clipboard 限制的极致降级兜底)
-     */
-    static _showExportTextarea(text) {
-        const exportWrap = this._container?.querySelector('#tm-hud-export-wrap');
-        const exportText = this._container?.querySelector('#tm-hud-export-text');
-        if (exportWrap && exportText) {
-            exportWrap.classList.add('is-visible');
-            exportText.value = text;
-            try {
-                exportText.focus();
-                exportText.select();
-                exportText.setSelectionRange(0, text.length);
-            } catch (_) {}
-        }
-    }
-
-    /**
-     * 一键复制 Markdown 诊断报告至剪贴板，支持 iOS Web Share 原生联动
+     * 一键复制 Markdown 诊断报告至剪贴板
      */
     static async copyReport() {
         const md = this.generateReportMarkdown();
         const copyBtn = this._container?.querySelector('#tm-hud-copy-btn');
-
-        // 展开就地文本框全选备用
-        this._showExportTextarea(md);
-
-        let copied = false;
-        if (typeof GM_setClipboard === 'function') {
-            try {
-                GM_setClipboard(md);
-                copied = true;
-            } catch (_) {}
-        }
-
-        if (!copied && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-            try {
-                await navigator.clipboard.writeText(md);
-                copied = true;
-            } catch (_) {}
-        }
-
-        // 如果静默写入被 iOS 限制，自动无缝调起系统原生 Action Sheet
-        if (!copied && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-            try {
-                await navigator.share({
-                    title: 'Miss Player Peach Diagnostics Report',
-                    text: md
-                });
-                copied = true;
-            } catch (_) {}
-        }
-
-        if (copyBtn) {
-            copyBtn.classList.add('is-copied');
-            copyBtn.textContent = __('hudCopiedBtn');
-            setTimeout(() => {
-                copyBtn.classList.remove('is-copied');
-                copyBtn.textContent = __('hudCopyBtn');
-            }, 3000);
-        }
+        const copied = await copyToClipboard(md);
 
         if (copied) {
+            if (copyBtn) {
+                copyBtn.classList.add('is-copied');
+                copyBtn.textContent = __('hudCopiedBtn');
+                setTimeout(() => {
+                    copyBtn.classList.remove('is-copied');
+                    copyBtn.textContent = __('hudCopyBtn');
+                }, 3000);
+            }
             Toast(__('hudCopiedToast'), 2200, 'success');
         } else {
-            Toast(__('hudClipboardBlocked'), 3500, 'warning');
+            Toast(__('copyFailedToast'), 2500, 'error');
         }
     }
 }

@@ -47,24 +47,11 @@ export class CommentCodePreview {
         }
     }
 
-    copyCode(code) {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(code).then(() => {
-                Toast(_f('codeCopiedToast', { code }), 2000, 'success');
-            }).catch(err => {
-                console.error('Failed to copy code:', err);
-                this._fallbackCopyText(code);
-            });
-        } else {
-            this._fallbackCopyText(code);
-        }
-    }
-
-    _fallbackCopyText(text) {
-        copyToClipboard(text).then(success => {
-            if (success) Toast(_f('codeCopiedToast', { code: text }), 2000, 'success');
-            else Toast(_f('codeCopyFailedToast', { code: text }), 3000, 'warning');
-        });
+    async copyCode(code) {
+        const success = await copyToClipboard(code);
+        if (success) Toast(_f('codeCopiedToast', { code }), 2000, 'success');
+        else Toast(_f('codeCopyFailedToast', { code }), 3000, 'warning');
+        return success;
     }
 
     show(code, targetEl, options = {}) {

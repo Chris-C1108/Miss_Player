@@ -3140,7 +3140,7 @@ export class CommentPanel {
             // 绑定复制日志按钮
             const copyLogsBtns = this.commentsList.querySelectorAll('.tm-comments-verify-copy-logs-btn');
             copyLogsBtns.forEach(btn => {
-                btn.addEventListener('click', (e) => {
+                btn.addEventListener('click', async (e) => {
                     e.stopPropagation();
                     const isJavlibSection = btn.closest('#tm-comment-section-javlib') !== null;
                     const filterKeywords = isJavlibSection
@@ -3149,7 +3149,7 @@ export class CommentPanel {
 
                     const siteName = isJavlibSection ? 'JAVLibrary' : 'Jable.tv';
 
-                    if (logger.copyLogs(filterKeywords)) {
+                    if (await logger.copyLogs(filterKeywords)) {
                         Toast(_f('commentLogCopied', { site: siteName }), 3000, 'success');
                     } else {
                         Toast(__('commentLogCopyFailed'), 3000, 'error');

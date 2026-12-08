@@ -15,7 +15,7 @@ import { PeachService, PEACH_KEY_DISMISSED_LIB_ADVICE } from '../../services/Pea
 import { SyncManager } from '../../sync/SyncManager.js';
 import { fetchWithTransport } from '../../utils/http.js';
 import { getValue, setValue } from '../../utils/storage.js';
-import { Toast } from '../../utils/index.js';
+import { copyToClipboard, Toast } from '../../utils/index.js';
 import { __, _f } from '../../constants/i18n.js';
 
 export class PeachWebBridge {
@@ -322,17 +322,13 @@ export class PeachWebBridge {
         closeBtn.addEventListener('click', doDismiss);
         dismissBtn.addEventListener('click', doDismiss);
 
-        primaryBtn.addEventListener('click', () => {
-            try {
-                if (typeof GM_setClipboard === 'function') {
-                    GM_setClipboard(strmDir);
-                } else {
-                    navigator.clipboard.writeText(strmDir);
-                }
-            } catch (_) {
-                navigator.clipboard.writeText(strmDir);
+        primaryBtn.addEventListener('click', async () => {
+            const ok = await copyToClipboard(strmDir);
+            if (ok) {
+                Toast(_f('peachBridgeCopiedPath', { dir: strmDir }), 2500, 'success');
+            } else {
+                Toast(__('copyFailedToast'), 2500, 'error');
             }
-            Toast(_f('peachBridgeCopiedPath', { dir: strmDir }), 2500, 'success');
             setTimeout(() => {
                 window.location.href = `${window.location.origin}/settings/library`;
             }, 600);

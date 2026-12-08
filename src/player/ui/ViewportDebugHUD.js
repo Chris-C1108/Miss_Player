@@ -5,10 +5,10 @@
  * 1. 【宿主长页面物理诊断】：实时监控 document.body/documentElement 的 scrollHeight、scrollTop、宿主坍塌元素数量与溢出高度；
  * 2. 【UI 层级与包含块审计】：实时获取各组件的 computed z-index、position、transform、包含块归属父节点以及 Shadow DOM 边界；
  * 3. 【iOS 虚拟键盘挤压与安全间距】：实时计算 activeInputClearance = (vv.top + vv.h) - input.bottom，直观呈现输入框是否被键盘遮挡；
- * 4. 【iOS 原生拷贝全兼容支持】：优先调起 iOS 系统的 navigator.share 原生 Action Sheet（自带系统“拷贝”），配合多重 Clipboard 降级与就地全选文本框。
+ * 4. 【统一剪贴板引擎】：统一复用 `copyToClipboard`（Clipboard API + iOS Safari 选区兜底）导出诊断报告。
  */
 
-import { Toast } from '../../utils/index.js';
+import { copyToClipboard, Toast } from '../../utils/index.js';
 import { __, _f } from '../../constants/i18n.js';
 import { getCurrentVersion } from '../../services/SleazyForkService.js';
 
@@ -168,41 +168,8 @@ export class ViewportDebugHUD {
                 max-height: 40px;
                 overflow-y: auto;
             }
-            .tm-hud-export-wrap {
-                margin-top: 6px;
-                padding-top: 6px;
-                border-top: 1px solid rgba(56, 189, 248, 0.4);
-                display: flex;
-                flex-direction: column;
-                gap: 4px;
-            }
-            .tm-hud-export-header {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                color: #38bdf8;
-                font-size: 10px;
-                font-weight: 700;
-            }
-            .tm-hud-export-area {
-                width: 100%;
-                height: 90px;
-                box-sizing: border-box;
-                background: #000000;
-                border: 1px solid rgba(255, 255, 255, 0.25);
-                border-radius: 6px;
-                color: #4ade80;
-                font-family: inherit;
-                font-size: 10px;
-                padding: 6px;
-                outline: none;
-                resize: none;
-                -webkit-user-select: text;
-                user-select: text;
-            }
             .tm-hud-collapsed .tm-hud-body,
-            .tm-hud-collapsed .tm-hud-logs-preview,
-            .tm-hud-collapsed .tm-hud-export-wrap {
+            .tm-hud-collapsed .tm-hud-logs-preview {
                 display: none;
             }
         `;
@@ -217,7 +184,6 @@ export class ViewportDebugHUD {
                 </div>
                 <div class="tm-hud-actions">
                     <button type="button" class="tm-hud-btn tm-hud-btn-copy" id="tm-hud-copy-btn">${_f('hudCopyLogsBtn', { n: 0 })}</button>
-                    <button type="button" class="tm-hud-btn" id="tm-hud-share-btn" title="${__('hudSystemCopy')}">${__('hudSystemCopy')}</button>
                     <button type="button" class="tm-hud-btn" id="tm-hud-clear-btn">${__('clearAll')}</button>
                     <button type="button" class="tm-hud-btn" id="tm-hud-toggle-btn">${__('hudCollapse')}</button>
                 </div>
@@ -227,13 +193,6 @@ export class ViewportDebugHUD {
             </div>
             <div class="tm-hud-logs-preview" id="tm-hud-logs-list">
                 [就绪] 正在监听所有 input 聚焦、键盘视口与宿主高度变化...
-            </div>
-            <div class="tm-hud-export-wrap" id="tm-hud-export-wrap" style="display: none;">
-                <div class="tm-hud-export-header">
-                    <span>📋 导出的纯文本日志 (长按直接点系统“拷贝”):</span>
-                    <button type="button" class="tm-hud-btn" id="tm-hud-select-btn">${__('hudSelectAll')}</button>
-                </div>
-                <textarea class="tm-hud-export-area" id="tm-hud-export-text"></textarea>
             </div>
         `;
         this._container.appendChild(contentWrap);
@@ -261,23 +220,18 @@ export class ViewportDebugHUD {
         };
 
         const copyBtn = this._container.querySelector('#tm-hud-copy-btn');
-        const shareBtn = this._container.querySelector('#tm-hud-share-btn');
         const clearBtn = this._container.querySelector('#tm-hud-clear-btn');
         const toggleBtn = this._container.querySelector('#tm-hud-toggle-btn');
-        const selectBtn = this._container.querySelector('#tm-hud-select-btn');
 
-        bindTap(copyBtn, () => this.copyLogs());
-        bindTap(shareBtn, () => this.triggerNativeShareCopy());
+        copyBtn?.addEventListener('touchstart', (e) => {
+            e.stopPropagation();
+        }, { passive: true });
+        copyBtn?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.copyLogs();
+        });
         bindTap(clearBtn, () => this.clearLogs());
         bindTap(toggleBtn, () => this.toggleCollapse());
-        bindTap(selectBtn, () => {
-            const ta = this._container.querySelector('#tm-hud-export-text');
-            if (ta) {
-                ta.focus();
-                ta.select();
-                ta.setSelectionRange(0, ta.value.length);
-            }
-        });
 
         // 启动全局事件追踪与周期性指标更新
         this._bindEventListeners();
@@ -719,8 +673,6 @@ export class ViewportDebugHUD {
         this._logs = [];
         this.recordEvent('LOG_CLEARED', 'Logs cleared');
         Toast(__('hudLogsCleared'), 1200, 'info');
-        const exportWrap = this._container?.querySelector('#tm-hud-export-wrap');
-        if (exportWrap) exportWrap.style.display = 'none';
     }
 
     /**
@@ -781,100 +733,25 @@ export class ViewportDebugHUD {
     }
 
     /**
-     * 调起 iOS 系统的原生 Action Sheet 分享与拷贝面板 (100% 成功率保证)
-     */
-    static async triggerNativeShareCopy() {
-        const md = this.generateReportMarkdown();
-
-        // 展开就地文本框
-        this._showExportTextarea(md);
-
-        if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-            try {
-                await navigator.share({
-                    title: 'Miss Player Debug Report',
-                    text: md
-                });
-                Toast(__('hudIosSheetOk'), 2500, 'success');
-                return true;
-            } catch (err) {
-                // 用户主动关闭或取消分享，不报 error
-                if (err && err.name === 'AbortError') return false;
-            }
-        }
-
-        // 降级为手动长按
-        Toast(__('hudIosLongPress'), 3000, 'warning');
-        return false;
-    }
-
-    /**
-     * 显示就地文本框并全选内容
-     */
-    static _showExportTextarea(text) {
-        const exportWrap = this._container?.querySelector('#tm-hud-export-wrap');
-        const exportText = this._container?.querySelector('#tm-hud-export-text');
-        if (exportWrap && exportText) {
-            exportWrap.style.display = 'flex';
-            exportText.value = text;
-            try {
-                exportText.focus();
-                exportText.select();
-                exportText.setSelectionRange(0, text.length);
-            } catch (_) {}
-        }
-    }
-
-    /**
-     * 一键将全量结构化物理日志复制到剪贴板，支持 iOS Web Share 原生联动
+     * 一键将全量结构化物理日志复制到剪贴板
      */
     static async copyLogs() {
         const md = this.generateReportMarkdown();
         const copyBtn = this._container?.querySelector('#tm-hud-copy-btn');
-
-        // 展开并全选就地文本框
-        this._showExportTextarea(md);
-
-        // 尝试通过浏览器原生 API 拷贝
-        let copied = false;
-        if (typeof GM_setClipboard === 'function') {
-            try {
-                GM_setClipboard(md);
-                copied = true;
-            } catch (_) {}
-        }
-
-        if (!copied && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-            try {
-                await navigator.clipboard.writeText(md);
-                copied = true;
-            } catch (_) {}
-        }
-
-        // 如果上述静默 API 均受 iOS 限制，自动尝试调起系统原生 Action Sheet 拷贝
-        if (!copied && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-            try {
-                await navigator.share({
-                    title: 'Miss Player Debug Report',
-                    text: md
-                });
-                copied = true;
-            } catch (_) {}
-        }
-
-        if (copyBtn) {
-            copyBtn.classList.add('is-copied');
-            copyBtn.textContent = __('hudCopiedBtn');
-            setTimeout(() => {
-                copyBtn.classList.remove('is-copied');
-                copyBtn.textContent = _f('hudCopyLogsBtn', { n: this._logs.length });
-            }, 3000);
-        }
+        const copied = await copyToClipboard(md);
 
         if (copied) {
+            if (copyBtn) {
+                copyBtn.classList.add('is-copied');
+                copyBtn.textContent = __('hudCopiedBtn');
+                setTimeout(() => {
+                    copyBtn.classList.remove('is-copied');
+                    copyBtn.textContent = _f('hudCopyLogsBtn', { n: this._logs.length });
+                }, 3000);
+            }
             Toast(__('hudCopiedToast'), 2200, 'success');
         } else {
-            Toast(__('hudClipboardBlocked'), 3500, 'warning');
+            Toast(__('copyFailedToast'), 2500, 'error');
         }
 
         console.log('[ViewportDebugHUD] Report:\n', md);
