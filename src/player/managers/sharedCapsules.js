@@ -5,10 +5,26 @@ export const SHARED_CAPSULES_HASH_KEY = 'mp_capsules';
 const SHARED_SESSION_KEY = '__mp_shared_preview_session';
 const SHARED_HANDOFF_STORAGE_KEY = '__mp_shared_preview_handoff_v1';
 const SHARED_HANDOFF_TTL_MS = 60 * 1000;
+const CONSUMED_RECOVERED_HASHES_KEY = '__mp_consumed_recovered_hashes';
+const RECOVERED_HASH_ATTR = 'data-mp-recovered-hash';
 
 function getSessionHost() {
     if (typeof window !== 'undefined') return window;
     return globalThis;
+}
+
+function getConsumedRecoveredHashSet() {
+    const host = getSessionHost();
+    if (!host) return new Set();
+    if (!(host[CONSUMED_RECOVERED_HASHES_KEY] instanceof Set)) {
+        host[CONSUMED_RECOVERED_HASHES_KEY] = new Set();
+    }
+    return host[CONSUMED_RECOVERED_HASHES_KEY];
+}
+
+function markRecoveredSharedHashConsumed(rawHash) {
+    if (!rawHash) return;
+    getConsumedRecoveredHashSet().add(String(rawHash));
 }
 
 function getSafeSessionStorage() {
@@ -160,11 +176,108 @@ function saveHandoffToSessionStorage(session, loc) {
  * 消费并销毁同标签页短时 sessionStorage 接力记录（单次消费，防止后续刷新反复弹出）
  */
 export function consumeSharedCapsulesHandoff() {
+    const host = getSessionHost();
+    const activeRawHash = host?.[SHARED_SESSION_KEY]?.rawHash;
+    if (activeRawHash) {
+        markRecoveredSharedHashConsumed(activeRawHash);
+    }
     const ss = getSafeSessionStorage();
     if (!ss) return;
     try {
         ss.removeItem(SHARED_HANDOFF_STORAGE_KEY);
     } catch (_) {}
+}
+
+function probePageWorldWindowHash() {
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+        return '';
+    }
+    const root = document.documentElement;
+    const mount = document.head || root;
+    if (!mount || typeof mount.appendChild !== 'function') {
+        return '';
+    }
+    try {
+        const probe = document.createElement('script');
+        probe.textContent = "try{if(typeof window.hash==='string'&&window.hash.indexOf('mp_capsules=')!==-1){document.documentElement.setAttribute('data-mp-recovered-hash',window.hash);}}catch(_){}";
+        mount.appendChild(probe);
+        if (typeof probe.remove === 'function') {
+            probe.remove();
+        } else if (probe.parentNode && typeof probe.parentNode.removeChild === 'function') {
+            probe.parentNode.removeChild(probe);
+        }
+        const val = root && typeof root.getAttribute === 'function'
+            ? (root.getAttribute(RECOVERED_HASH_ATTR) || '')
+            : '';
+        if (root && typeof root.removeAttribute === 'function') {
+            root.removeAttribute(RECOVERED_HASH_ATTR);
+        }
+        return val;
+    } catch (_) {
+        try {
+            root?.removeAttribute?.(RECOVERED_HASH_ATTR);
+        } catch (_) {}
+        return '';
+    }
+}
+
+function extractNavigationTimingParam() {
+    try {
+        if (typeof performance === 'undefined' || typeof performance.getEntriesByType !== 'function') {
+            return '';
+        }
+        const navEntries = performance.getEntriesByType('navigation');
+        const navName = navEntries && navEntries[0] ? String(navEntries[0].name || '') : '';
+        if (!navName || !navName.includes(`${SHARED_CAPSULES_HASH_KEY}=`)) {
+            return '';
+        }
+        const hashIdx = navName.indexOf('#');
+        if (hashIdx >= 0) {
+            const hashPart = navName.slice(hashIdx);
+            if (hashPart.includes(`${SHARED_CAPSULES_HASH_KEY}=`)) return hashPart;
+        }
+        const queryIdx = navName.indexOf('?');
+        if (queryIdx >= 0) {
+            const queryPart = navName.slice(queryIdx);
+            if (queryPart.includes(`${SHARED_CAPSULES_HASH_KEY}=`)) return queryPart;
+        }
+        return navName;
+    } catch (_) {
+        return '';
+    }
+}
+
+function recoverHostWipedSharedParam() {
+    const candidates = [];
+    try {
+        if (typeof unsafeWindow !== 'undefined' && typeof unsafeWindow?.hash === 'string' && unsafeWindow.hash.includes(`${SHARED_CAPSULES_HASH_KEY}=`)) {
+            candidates.push(unsafeWindow.hash);
+        }
+    } catch (_) {}
+    try {
+        if (typeof window !== 'undefined' && typeof window?.hash === 'string' && window.hash.includes(`${SHARED_CAPSULES_HASH_KEY}=`)) {
+            candidates.push(window.hash);
+        }
+    } catch (_) {}
+    const probed = probePageWorldWindowHash();
+    if (probed && probed.includes(`${SHARED_CAPSULES_HASH_KEY}=`)) {
+        candidates.push(probed);
+    }
+    const navParam = extractNavigationTimingParam();
+    if (navParam && navParam.includes(`${SHARED_CAPSULES_HASH_KEY}=`)) {
+        candidates.push(navParam);
+    }
+
+    const consumed = getConsumedRecoveredHashSet();
+    for (const rawCandidate of candidates) {
+        const parsed = parseSharedCapsulesFromHash(rawCandidate);
+        if (!parsed) continue;
+        if (consumed.has(parsed.rawHash)) {
+            continue;
+        }
+        return parsed;
+    }
+    return null;
 }
 
 function isHandoffMatchingLocation(handoff, loc) {
@@ -252,6 +365,13 @@ export function capturePendingSharedCapsules(loc = (typeof window !== 'undefined
         host[SHARED_SESSION_KEY] = restored;
         return restored;
     }
+
+    const recovered = recoverHostWipedSharedParam();
+    if (recovered) {
+        host[SHARED_SESSION_KEY] = recovered;
+        saveHandoffToSessionStorage(recovered, loc);
+        return recovered;
+    }
     return null;
 }
 
@@ -260,6 +380,10 @@ export function capturePendingSharedCapsules(loc = (typeof window !== 'undefined
  */
 export function dismissSharedCapsulesSession() {
     const host = getSessionHost();
+    const activeRawHash = host?.[SHARED_SESSION_KEY]?.rawHash;
+    if (activeRawHash) {
+        markRecoveredSharedHashConsumed(activeRawHash);
+    }
     if (host) {
         host[SHARED_SESSION_KEY] = null;
     }

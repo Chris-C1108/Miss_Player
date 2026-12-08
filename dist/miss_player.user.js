@@ -6,7 +6,7 @@
 // @name:ja            Miss Player | シアターモード (片手プレーヤー)
 // @name:vi            Miss Player | Chế Độ Rạp Hát (Trình Phát Một Tay)
 // @namespace          loadingi.local
-// @version            5.7.126-beta.008
+// @version            5.7.126-beta.009
 // @author             Chris_C
 // @description        MissAV去广告|单手模式|MissAV自动展开详情|MissAV自动高画质|MissAV重定向支持|MissAV自动登录|定制播放器|多语言支持 支持 jable po*nhub 等通用
 // @description:en     MissAV ad-free|one-handed mode|MissAV auto-expand details|MissAV auto high quality|MissAV redirect support|MissAV auto login|custom player|multilingual support for jable po*nhub etc.
@@ -2003,7 +2003,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.126-beta.008";
+		return "5.7.126-beta.009";
 	}
 	var EventCollector = class {
 		constructor() {
@@ -8103,7 +8103,7 @@
 	var SETTING_TIMESTAMPS_KEY = "mp_setting_timestamps";
 	var CURRENT_SCHEMA_VERSION = 2;
 	var MAX_TOMBSTONE_AGE = 2592e6;
-	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.126-beta.008";
+	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.126-beta.009";
 	function getOrCreateClientId() {
 		let storedId = getValue(CLIENT_ID_KEY, "");
 		if (storedId) return storedId;
@@ -22843,7 +22843,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.126-beta.008";
+		return "5.7.126-beta.009";
 	}
 	function compareVersions(v1, v2) {
 		if (!v1 && !v2) return 0;
@@ -29264,9 +29264,21 @@
 	var SHARED_SESSION_KEY = "__mp_shared_preview_session";
 	var SHARED_HANDOFF_STORAGE_KEY = "__mp_shared_preview_handoff_v1";
 	var SHARED_HANDOFF_TTL_MS = 6e4;
+	var CONSUMED_RECOVERED_HASHES_KEY = "__mp_consumed_recovered_hashes";
+	var RECOVERED_HASH_ATTR = "data-mp-recovered-hash";
 	function getSessionHost() {
 		if (typeof window !== "undefined") return window;
 		return globalThis;
+	}
+	function getConsumedRecoveredHashSet() {
+		const host = getSessionHost();
+		if (!host) return new Set();
+		if (!(host[CONSUMED_RECOVERED_HASHES_KEY] instanceof Set)) host[CONSUMED_RECOVERED_HASHES_KEY] = new Set();
+		return host[CONSUMED_RECOVERED_HASHES_KEY];
+	}
+	function markRecoveredSharedHashConsumed(rawHash) {
+		if (!rawHash) return;
+		getConsumedRecoveredHashSet().add(String(rawHash));
 	}
 	function getSafeSessionStorage() {
 		try {
@@ -29364,11 +29376,76 @@
 		} catch (_) {}
 	}
 	function consumeSharedCapsulesHandoff() {
+		const activeRawHash = getSessionHost()?.[SHARED_SESSION_KEY]?.rawHash;
+		if (activeRawHash) markRecoveredSharedHashConsumed(activeRawHash);
 		const ss = getSafeSessionStorage();
 		if (!ss) return;
 		try {
 			ss.removeItem(SHARED_HANDOFF_STORAGE_KEY);
 		} catch (_) {}
+	}
+	function probePageWorldWindowHash() {
+		if (typeof document === "undefined" || typeof document.createElement !== "function") return "";
+		const root = document.documentElement;
+		const mount = document.head || root;
+		if (!mount || typeof mount.appendChild !== "function") return "";
+		try {
+			const probe = document.createElement("script");
+			probe.textContent = "try{if(typeof window.hash==='string'&&window.hash.indexOf('mp_capsules=')!==-1){document.documentElement.setAttribute('data-mp-recovered-hash',window.hash);}}catch(_){}";
+			mount.appendChild(probe);
+			if (typeof probe.remove === "function") probe.remove();
+			else if (probe.parentNode && typeof probe.parentNode.removeChild === "function") probe.parentNode.removeChild(probe);
+			const val = root && typeof root.getAttribute === "function" ? root.getAttribute(RECOVERED_HASH_ATTR) || "" : "";
+			if (root && typeof root.removeAttribute === "function") root.removeAttribute(RECOVERED_HASH_ATTR);
+			return val;
+		} catch (_) {
+			try {
+				root?.removeAttribute?.(RECOVERED_HASH_ATTR);
+			} catch (_) {}
+			return "";
+		}
+	}
+	function extractNavigationTimingParam() {
+		try {
+			if (typeof performance === "undefined" || typeof performance.getEntriesByType !== "function") return "";
+			const navEntries = performance.getEntriesByType("navigation");
+			const navName = navEntries && navEntries[0] ? String(navEntries[0].name || "") : "";
+			if (!navName || !navName.includes(`mp_capsules=`)) return "";
+			const hashIdx = navName.indexOf("#");
+			if (hashIdx >= 0) {
+				const hashPart = navName.slice(hashIdx);
+				if (hashPart.includes(`mp_capsules=`)) return hashPart;
+			}
+			const queryIdx = navName.indexOf("?");
+			if (queryIdx >= 0) {
+				const queryPart = navName.slice(queryIdx);
+				if (queryPart.includes(`mp_capsules=`)) return queryPart;
+			}
+			return navName;
+		} catch (_) {
+			return "";
+		}
+	}
+	function recoverHostWipedSharedParam() {
+		const candidates = [];
+		try {
+			if (typeof unsafeWindow !== "undefined" && typeof unsafeWindow?.hash === "string" && unsafeWindow.hash.includes(`mp_capsules=`)) candidates.push(unsafeWindow.hash);
+		} catch (_) {}
+		try {
+			if (typeof window !== "undefined" && typeof window?.hash === "string" && window.hash.includes(`mp_capsules=`)) candidates.push(window.hash);
+		} catch (_) {}
+		const probed = probePageWorldWindowHash();
+		if (probed && probed.includes(`mp_capsules=`)) candidates.push(probed);
+		const navParam = extractNavigationTimingParam();
+		if (navParam && navParam.includes(`mp_capsules=`)) candidates.push(navParam);
+		const consumed = getConsumedRecoveredHashSet();
+		for (const rawCandidate of candidates) {
+			const parsed = parseSharedCapsulesFromHash(rawCandidate);
+			if (!parsed) continue;
+			if (consumed.has(parsed.rawHash)) continue;
+			return parsed;
+		}
+		return null;
 	}
 	function isHandoffMatchingLocation(handoff, loc) {
 		if (!handoff) return false;
@@ -29432,10 +29509,18 @@
 			host[SHARED_SESSION_KEY] = restored;
 			return restored;
 		}
+		const recovered = recoverHostWipedSharedParam();
+		if (recovered) {
+			host[SHARED_SESSION_KEY] = recovered;
+			saveHandoffToSessionStorage(recovered, loc);
+			return recovered;
+		}
 		return null;
 	}
 	function dismissSharedCapsulesSession() {
 		const host = getSessionHost();
+		const activeRawHash = host?.[SHARED_SESSION_KEY]?.rawHash;
+		if (activeRawHash) markRecoveredSharedHashConsumed(activeRawHash);
 		if (host) host[SHARED_SESSION_KEY] = null;
 		consumeSharedCapsulesHandoff();
 	}

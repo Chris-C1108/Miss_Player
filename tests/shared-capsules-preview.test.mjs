@@ -114,6 +114,9 @@ function createMockElement(tag = 'div', initialClass = '') {
         getAttribute(k) {
             return attrs.has(k) ? attrs.get(k) : null;
         },
+        removeAttribute(k) {
+            attrs.delete(k);
+        },
         appendChild(child) {
             child.parentNode = el;
             el.children.push(child);
@@ -1092,6 +1095,88 @@ describe('Shared Capsules Zero-Pollution Ephemeral Preview', () => {
             assert.equal(win.location.hash, '', '热装载完成后应清理 URL hash');
             assert.ok(toasts.length >= 1, '热装载后应弹出试看提示');
             lm.cleanup();
+        });
+    });
+
+    it('11. Stay 晚注入宿主擦除 Hash 后四层恢复与防复活守卫（Page World / Isolated World / Nav Timing）', async () => {
+        const rawCapsulesParam = USER_MISM_388_URL.split('#')[1];
+
+        // 11a. Page World 直接恢复：模拟 MissAV 内联脚本已擦除 location.hash，仅残留 window.hash / unsafeWindow.hash
+        await withMockEnv({ href: 'https://missav.ai/cn/mism-388-uncensored-leak' }, async ({ win }) => {
+            win.hash = rawCapsulesParam;
+            const prevUnsafe = Object.getOwnPropertyDescriptor(globalThis, 'unsafeWindow');
+            Object.defineProperty(globalThis, 'unsafeWindow', { value: { hash: rawCapsulesParam }, configurable: true });
+            try {
+                const captured = capturePendingSharedCapsules();
+                assert.ok(captured, 'location.hash 被 MissAV 擦除后应从 window.hash/unsafeWindow.hash 恢复');
+                assert.equal(captured.videoCode, 'MISM-388');
+                assert.equal(hasDeepLinkEnabled(), true);
+
+                // 进入 LoopManager 后再退出试看，验证不会从残留 window.hash 诈尸复活
+                const video = createMockVideo({ duration: 5000 });
+                const { lm } = createLoopHarness(video);
+                assert.equal(lm.hasActiveSharedPreview(), true);
+                lm.dismissSharedPreview();
+                assert.equal(lm.hasActiveSharedPreview(), false);
+                lm.cleanup();
+
+                // 模拟关闭影院后再次重入（不携带新 hash）
+                assert.equal(capturePendingSharedCapsules(), null, '退出试看后不得从页面残留 window.hash 复活');
+                const second = createLoopHarness(video);
+                assert.equal(second.lm.hasActiveSharedPreview(), false);
+                second.lm.cleanup();
+            } finally {
+                if (prevUnsafe) Object.defineProperty(globalThis, 'unsafeWindow', prevUnsafe);
+                else delete globalThis.unsafeWindow;
+            }
+        });
+
+        // 11b. Isolated World 穿透恢复：win.hash 与 unsafeWindow 均不可见，通过同步 <script> 读取页面主世界 window.hash
+        await withMockEnv({ href: 'https://missav.ai/cn/mism-388-uncensored-leak' }, async ({ win, doc, head }) => {
+            const origAppend = head.appendChild.bind(head);
+            let scriptExecuted = false;
+            head.appendChild = (child) => {
+                const res = origAppend(child);
+                if (child?.tagName === 'SCRIPT' && String(child.textContent || '').includes('window.hash')) {
+                    scriptExecuted = true;
+                    doc.documentElement.setAttribute('data-mp-recovered-hash', rawCapsulesParam);
+                }
+                return res;
+            };
+
+            const recovered = capturePendingSharedCapsules();
+            assert.equal(scriptExecuted, true, 'Isolated World 应注入同步探针脚本读取页面主世界 window.hash');
+            assert.ok(recovered, '应成功通过 DOM 临时属性桥接恢复试看载荷');
+            assert.equal(recovered.videoCode, 'MISM-388');
+            assert.equal(doc.documentElement.getAttribute('data-mp-recovered-hash'), null, '读取后必须立即清理临时 DOM 属性');
+
+            // 退出试看后旧主世界 hash 不会复活，但用户主动在地址栏粘贴同一链接仍可激活
+            dismissSharedCapsulesSession();
+            assert.equal(capturePendingSharedCapsules(), null, '退出后 Isolated 桥接不得复活已消费试看');
+            win.location.href = USER_MISM_388_URL;
+            const pastedAgain = capturePendingSharedCapsules(win.location);
+            assert.ok(pastedAgain, '用户主动在地址栏重贴同一分享链接必须继续生效');
+        });
+
+        // 11c. Navigation Timing 兜底恢复
+        await withMockEnv({ href: 'https://missav.ai/cn/mism-388-uncensored-leak' }, async () => {
+            const prevPerf = Object.getOwnPropertyDescriptor(globalThis, 'performance');
+            Object.defineProperty(globalThis, 'performance', {
+                value: {
+                    getEntriesByType(type) {
+                        return type === 'navigation' ? [{ name: USER_MISM_388_URL }] : [];
+                    }
+                },
+                configurable: true
+            });
+            try {
+                const recovered = capturePendingSharedCapsules();
+                assert.ok(recovered, '当 location.hash 与 window.hash 均不可用时应从 navigation entry 恢复');
+                assert.equal(recovered.videoCode, 'MISM-388');
+            } finally {
+                if (prevPerf) Object.defineProperty(globalThis, 'performance', prevPerf);
+                else delete globalThis.performance;
+            }
         });
     });
 });
