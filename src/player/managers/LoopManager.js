@@ -2,7 +2,7 @@ import { getRandomCapsuleColor } from './tagTaxonomy.js';
 import { formatTimeWithHours, getValue, setValue, Toast, playTapSound, isImeConfirmEnter } from '../../utils/index.js';
 import { getVideoCodeFromUrl, cleanAvCode } from '../../utils/videoCode.js';
 import { __, _f } from '../../constants/i18n.js';
-import { LOOP_INTERVAL } from '../../constants/icons.js';
+import { LOOP_INTERVAL, CLOSE_LINE } from '../../constants/icons.js';
 import { telemetry } from '../../telemetry/index.js';
 import { MarkerBottomSheet } from './MarkerBottomSheet.js';
 import { SyncManager } from '../../sync/index.js';
@@ -17,6 +17,14 @@ import {
     applyCapsuleStateClasses,
     isHighlightTabWithinWindow
 } from './capsuleStateMachine.js';
+import {
+    capturePendingSharedCapsules,
+    dismissSharedCapsulesSession,
+    clearSharedCapsulesHashFromUrl,
+    isSharedCapsuleDuplicate,
+    isVideoCodeMismatch,
+    hasDeepLinkEnabled
+} from './sharedCapsules.js';
 
 /**
  * LoopManager — Tab-Style Marker & AB Loop controller
@@ -34,12 +42,17 @@ export class LoopManager {
         this.loopRangeElement = null;
 
         // Tab bar DOM refs
+        this.sharedPreviewBar = null;
         this.tabScrollContainer = null;
         this.tabAddBtn = null;
         this.progressMarkersContainer = null;
 
         // State
         this.tabs = [];             // Array<{id, type, startTime, endTime?, comment}>
+        this.sharedPreviewSession = null;
+        this.viewScope = 'personal'; // 'shared' | 'personal'
+        this._initialDeepLinkTargetTime = null;
+        this._pendingSharedToast = null;
         this.activeTabId = null;    // Currently looping/highlighted tab
         this.draftTab = null;       // In-progress draft
         this.loopActive = false;
@@ -131,6 +144,7 @@ export class LoopManager {
         this.loopEndMarker = elements.loopEndMarker;
         this.loopRangeElement = elements.loopRangeElement;
         this.progressMarkersContainer = elements.progressMarkersContainer;
+        this.sharedPreviewBar = elements.sharedPreviewBar || null;
         this.tabScrollContainer = elements.tabScrollContainer;
         this.tabAddBtn = elements.tabAddBtn;
 
@@ -156,6 +170,9 @@ export class LoopManager {
                 plusBtn.addEventListener('click', (e) => {
                     e.stopPropagation();
                     if (this.targetVideo) {
+                        if (this.viewScope === 'shared') {
+                            this.viewScope = 'personal';
+                        }
                         this.draftTab.startTime = this.targetVideo.currentTime;
                         this.draftTab.color = this._allocateDraftColor();
                         this.renderTabs();
@@ -321,6 +338,17 @@ export class LoopManager {
                         this.videoCode = refreshed;
                         this.storageKey = `tabs_${refreshed}`;
                         this._loadTabs();
+                        if (this.hasActiveSharedPreview()) {
+                            this.sharedPreviewSession.isCodeMismatch = isVideoCodeMismatch(
+                                this.sharedPreviewSession.videoCode,
+                                refreshed
+                            );
+                            if (this.getUnsavedSharedCapsulesCount() === 0) {
+                                dismissSharedCapsulesSession();
+                                this.sharedPreviewSession = null;
+                                this.viewScope = 'personal';
+                            }
+                        }
                         this.renderTabs();
                     }
                 }
@@ -334,6 +362,11 @@ export class LoopManager {
         // 监听多端云同步落盘与错位番号迁移事件，实时无感刷新当前视频的打点与高光片段
         this._onSyncAppliedBound = () => {
             this._loadTabs();
+            if (this.hasActiveSharedPreview() && this.getUnsavedSharedCapsulesCount() === 0) {
+                dismissSharedCapsulesSession();
+                this.sharedPreviewSession = null;
+                this.viewScope = 'personal';
+            }
             this.renderTabs();
             if (this.bottomSheet) {
                 this.bottomSheet.updateBottomSheet();
@@ -349,13 +382,357 @@ export class LoopManager {
     }
 
     // =====================================================================
+    //  Shared Preview Layer (Ephemeral, Zero-Pollution)
+    // =====================================================================
+    hasActiveSharedPreview() {
+        return Boolean(
+            this.sharedPreviewSession &&
+            !this.sharedPreviewSession.dismissed &&
+            Array.isArray(this.sharedPreviewSession.capsules) &&
+            this.sharedPreviewSession.capsules.length > 0
+        );
+    }
+
+    getSharedPreviewTabs() {
+        return this.hasActiveSharedPreview() ? this.sharedPreviewSession.capsules : [];
+    }
+
+    getActiveTimelineTabs() {
+        if (this.hasActiveSharedPreview() && this.viewScope === 'shared') {
+            return this.sharedPreviewSession.capsules;
+        }
+        return this.tabs || [];
+    }
+
+    getUnsavedSharedCapsules() {
+        return this.getSharedPreviewTabs().filter((c) => !isSharedCapsuleDuplicate(c, this.tabs, 5));
+    }
+
+    getUnsavedSharedCapsulesCount() {
+        return this.getUnsavedSharedCapsules().length;
+    }
+
+    getInitialDeepLinkTargetTime() {
+        return (typeof this._initialDeepLinkTargetTime === 'number' && Number.isFinite(this._initialDeepLinkTargetTime) && this._initialDeepLinkTargetTime >= 0)
+            ? this._initialDeepLinkTargetTime
+            : null;
+    }
+
+    getSharedPreviewPlaybackRate() {
+        if (
+            this.hasActiveSharedPreview() &&
+            !this.sharedPreviewSession.userOverrodeSpeed &&
+            typeof this.sharedPreviewSession.speed === 'number' &&
+            Number.isFinite(this.sharedPreviewSession.speed)
+        ) {
+            return this.sharedPreviewSession.speed;
+        }
+        return null;
+    }
+
+    markSharedPreviewSpeedOverridden() {
+        if (this.sharedPreviewSession) {
+            this.sharedPreviewSession.userOverrodeSpeed = true;
+        }
+    }
+
+    consumePendingSharedToast() {
+        if (!this._pendingSharedToast) return;
+        const { msg, duration, type } = this._pendingSharedToast;
+        this._pendingSharedToast = null;
+        if (msg) {
+            Toast(msg, duration || 3000, type || 'info');
+        }
+    }
+
+    setViewScope(scope) {
+        const nextScope = (scope === 'shared' && this.hasActiveSharedPreview()) ? 'shared' : 'personal';
+        if (this.viewScope === nextScope) return;
+
+        this.controlManager?.playbackController?.stopCapsulePlayback?.(false);
+        const targetTabs = nextScope === 'shared' ? this.getSharedPreviewTabs() : (this.tabs || []);
+        const activeStillVisible = this.activeTabId && targetTabs.some((t) => t && t.id === this.activeTabId);
+        if (!activeStillVisible) {
+            if (this.loopActive) {
+                this.disableLoop({ silent: true });
+            }
+            this.activeTabId = null;
+        }
+
+        if (nextScope === 'shared' && this.editingTabId) {
+            this.editingTabId = null;
+            this.editingTabCopy = null;
+            document.removeEventListener('click', this._handleOutsideClickForEdit);
+        }
+
+        this.viewScope = nextScope;
+        this.renderTabs();
+        this.syncProximityState({ skipAutoCenter: true });
+    }
+
+    _buildPersonalTabFromShared(sharedTab, now = Date.now()) {
+        const startTime = Number(sharedTab.startTime);
+        const hasInterval = sharedTab.type === 'interval' && Number.isFinite(sharedTab.endTime) && sharedTab.endTime > startTime;
+        return {
+            id: this._generateId(),
+            type: hasInterval ? 'interval' : 'highlight',
+            startTime,
+            ...(hasInterval ? { endTime: Number(sharedTab.endTime) } : {}),
+            color: this._allocateColorForTime(startTime),
+            comment: sharedTab.comment || '',
+            createdAt: now,
+            updatedAt: now
+        };
+    }
+
+    saveSingleSharedCapsule(sharedId) {
+        const sharedTab = this.getSharedPreviewTabs().find((t) => t && t.id === sharedId);
+        if (!sharedTab) {
+            return { ok: false, duplicate: false, tab: null };
+        }
+        if (!this.tabs) this.tabs = [];
+
+        if (isSharedCapsuleDuplicate(sharedTab, this.tabs, 5)) {
+            this.renderTabs();
+            this.bottomSheet?.updateBottomSheet();
+            return { ok: false, duplicate: true, tab: null };
+        }
+
+        const newTab = this._buildPersonalTabFromShared(sharedTab, Date.now());
+        this.tabs.push(newTab);
+        this._saveTabs();
+        this._maybeAutoTagNewTab(newTab);
+
+        const remainingCount = this.getUnsavedSharedCapsulesCount();
+        if (remainingCount === 0) {
+            if (this.activeTabId === sharedId) {
+                if (this.loopActive && newTab.type === 'interval') {
+                    this.activeTabId = newTab.id;
+                } else {
+                    if (this.loopActive) this.disableLoop({ silent: true });
+                    this.activeTabId = null;
+                }
+            }
+            dismissSharedCapsulesSession();
+            this.sharedPreviewSession = null;
+            this.viewScope = 'personal';
+            Toast(__('sharedPreviewAllSavedToast'), 2200, 'success');
+        } else {
+            Toast(__('sharedPreviewOneSavedToast'), 1800, 'success');
+        }
+
+        this.renderTabs();
+        this.bottomSheet?.updateBottomSheet();
+        return { ok: true, duplicate: false, tab: newTab };
+    }
+
+    saveAllSharedCapsules() {
+        const sharedTabs = this.getSharedPreviewTabs();
+        if (sharedTabs.length === 0) {
+            return { added: 0, skipped: 0 };
+        }
+        if (!this.tabs) this.tabs = [];
+
+        const unsaved = this.getUnsavedSharedCapsules();
+        const skipped = sharedTabs.length - unsaved.length;
+        const now = Date.now();
+        const addedTabs = [];
+        const savedIdMap = new Map();
+
+        for (const item of unsaved) {
+            const newTab = this._buildPersonalTabFromShared(item, now);
+            this.tabs.push(newTab);
+            addedTabs.push(newTab);
+            savedIdMap.set(item.id, newTab);
+        }
+
+        if (addedTabs.length > 0) {
+            this._saveTabs();
+            if (addedTabs.length === 1) {
+                this._maybeAutoTagNewTab(addedTabs[0]);
+            }
+        }
+
+        if (this.activeTabId) {
+            const mapped = savedIdMap.get(this.activeTabId);
+            if (mapped && this.loopActive && mapped.type === 'interval') {
+                this.activeTabId = mapped.id;
+            } else if (sharedTabs.some((t) => t.id === this.activeTabId)) {
+                if (this.loopActive) this.disableLoop({ silent: true });
+                this.activeTabId = null;
+            }
+        }
+
+        dismissSharedCapsulesSession();
+        this.sharedPreviewSession = null;
+        this.viewScope = 'personal';
+
+        this.renderTabs();
+        this.bottomSheet?.updateBottomSheet();
+
+        if (addedTabs.length > 0) {
+            Toast(_f('sharedPreviewSavedCountToast', { n: addedTabs.length }), 2200, 'success');
+        } else {
+            Toast(__('sharedPreviewAlreadySaved'), 2400, 'info');
+        }
+
+        return { added: addedTabs.length, skipped };
+    }
+
+    dismissSharedPreview({ restoreSpeed = true, silent = false } = {}) {
+        const wasOverridden = Boolean(this.sharedPreviewSession?.userOverrodeSpeed);
+        const sharedTabs = this.getSharedPreviewTabs();
+        const wasActiveShared = this.activeTabId && sharedTabs.some((t) => t.id === this.activeTabId);
+
+        dismissSharedCapsulesSession();
+        this.sharedPreviewSession = null;
+        this.viewScope = 'personal';
+
+        this.controlManager?.playbackController?.stopCapsulePlayback?.(false);
+        if (wasActiveShared) {
+            if (this.loopActive) this.disableLoop({ silent: true });
+            this.activeTabId = null;
+        }
+
+        if (restoreSpeed && !wasOverridden && this.targetVideo) {
+            const saved = parseFloat(getValue('preferredPlaybackRate', 1.0));
+            const userSpeed = (!isNaN(saved) && saved >= 0.5 && saved <= 4.0) ? saved : 1.0;
+            this.targetVideo.playbackRate = userSpeed;
+            if (this.playerCore) {
+                this.playerCore._activePlaybackRateTarget = userSpeed;
+                if (this.playerCore.videoState) {
+                    this.playerCore.videoState.playbackRate = userSpeed;
+                }
+            }
+            this.controlManager?.playbackController?.syncPlaybackRateSlider?.(userSpeed);
+        }
+
+        this.renderTabs();
+        this.bottomSheet?.updateBottomSheet();
+
+        if (!silent) {
+            Toast(__('sharedPreviewExitedToast'), 1800, 'info');
+        }
+    }
+
+    renderSharedPreviewBar() {
+        if (!this.sharedPreviewBar) return;
+        if (!this.hasActiveSharedPreview()) {
+            this.sharedPreviewBar.classList.add('is-hidden');
+            this.sharedPreviewBar.innerHTML = '';
+            return;
+        }
+
+        const session = this.sharedPreviewSession;
+        const sharedCount = session.capsules.length;
+        const personalCount = (this.tabs || []).length;
+        const unsavedCount = this.getUnsavedSharedCapsulesCount();
+
+        this.sharedPreviewBar.classList.remove('is-hidden');
+        this.sharedPreviewBar.innerHTML = '';
+
+        const left = document.createElement('div');
+        left.className = 'mp-shared-bar-left';
+
+        if (personalCount > 0) {
+            const seg = document.createElement('div');
+            seg.className = 'mp-shared-scope-segment';
+
+            const sharedScopeBtn = document.createElement('button');
+            sharedScopeBtn.type = 'button';
+            sharedScopeBtn.className = 'mp-shared-scope-btn';
+            if (this.viewScope === 'shared') sharedScopeBtn.classList.add('is-active');
+            sharedScopeBtn.textContent = _f('sharedPreviewTabShared', { n: sharedCount });
+            sharedScopeBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.setViewScope('shared');
+            });
+
+            const mineScopeBtn = document.createElement('button');
+            mineScopeBtn.type = 'button';
+            mineScopeBtn.className = 'mp-shared-scope-btn';
+            if (this.viewScope === 'personal') mineScopeBtn.classList.add('is-active');
+            mineScopeBtn.textContent = _f('sharedPreviewTabMine', { n: personalCount });
+            mineScopeBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.setViewScope('personal');
+            });
+
+            seg.appendChild(sharedScopeBtn);
+            seg.appendChild(mineScopeBtn);
+            left.appendChild(seg);
+        } else {
+            const label = document.createElement('span');
+            label.className = 'mp-shared-bar-label';
+            const dot = document.createElement('span');
+            dot.className = 'mp-shared-bar-dot';
+            dot.setAttribute('aria-hidden', 'true');
+            const labelText = document.createElement('span');
+            labelText.textContent = _f('sharedPreviewLabelCount', { n: sharedCount });
+            label.appendChild(dot);
+            label.appendChild(labelText);
+            left.appendChild(label);
+        }
+
+        if (typeof session.speed === 'number' && Number.isFinite(session.speed)) {
+            const speedBadge = document.createElement('span');
+            speedBadge.className = 'mp-shared-speed-badge';
+            speedBadge.textContent = `${session.speed.toFixed(1)}x`;
+            left.appendChild(speedBadge);
+        }
+
+        if (session.isCodeMismatch) {
+            const mismatchBadge = document.createElement('span');
+            mismatchBadge.className = 'mp-shared-mismatch-badge';
+            mismatchBadge.textContent = __('sharedPreviewCodeMismatchShort');
+            mismatchBadge.title = _f('sharedPreviewCodeMismatchDesc', {
+                sharedCode: session.videoCode,
+                currentCode: this.videoCode
+            });
+            left.appendChild(mismatchBadge);
+        }
+
+        const actions = document.createElement('div');
+        actions.className = 'mp-shared-bar-actions';
+
+        const saveAllBtn = document.createElement('button');
+        saveAllBtn.type = 'button';
+        saveAllBtn.className = 'mp-shared-save-all-btn';
+        saveAllBtn.textContent = unsavedCount === sharedCount
+            ? __('sharedPreviewSaveAll')
+            : _f('sharedPreviewSaveRemaining', { n: unsavedCount });
+        saveAllBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.saveAllSharedCapsules();
+        });
+
+        const exitBtn = document.createElement('button');
+        exitBtn.type = 'button';
+        exitBtn.className = 'mp-shared-exit-btn';
+        exitBtn.title = __('sharedPreviewExit');
+        exitBtn.setAttribute('aria-label', __('sharedPreviewExit'));
+        exitBtn.innerHTML = CLOSE_LINE;
+        exitBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.dismissSharedPreview();
+        });
+
+        actions.appendChild(saveAllBtn);
+        actions.appendChild(exitBtn);
+
+        this.sharedPreviewBar.appendChild(left);
+        this.sharedPreviewBar.appendChild(actions);
+    }
+
+    // =====================================================================
     //  Tab Rendering
     // =====================================================================
     renderTabs() {
         if (!this.tabScrollContainer) return;
         this.tabScrollContainer.innerHTML = '';
 
-        // Render progress markers too
+        // Render shared preview context bar & progress markers
+        this.renderSharedPreviewBar();
         this.renderProgressMarkers();
 
         // 1. 确保 draftTab 已初始化
@@ -363,31 +740,34 @@ export class LoopManager {
             this._resetDraftTab();
         }
 
-        const isDraftActive = this.draftTab && (this.draftTab.startTime !== null || this.draftTab.endTime !== null);
+        const isSharedScope = this.hasActiveSharedPreview() && this.viewScope === 'shared';
+        const visibleTabs = this.getActiveTimelineTabs();
+
+        const isDraftActive = !isSharedScope && this.draftTab && (this.draftTab.startTime !== null || this.draftTab.endTime !== null);
         const draftStartTime = isDraftActive ? (this.draftTab.startTime ?? this.draftTab.endTime) : null;
         let draftInserted = false;
 
-        const draftPill = this._createDraftPill();
+        const draftPill = !isSharedScope ? this._createDraftPill() : null;
 
-        this.tabs.forEach(tab => {
-            const currentTabStartTime = (this.editingTabId === tab.id && this.editingTabCopy?.startTime !== null)
+        visibleTabs.forEach(tab => {
+            const currentTabStartTime = (!isSharedScope && this.editingTabId === tab.id && this.editingTabCopy?.startTime !== null)
                 ? this.editingTabCopy.startTime
                 : tab.startTime;
 
             // 当活跃草稿的起始时间戳早于当前切片的时间戳时，按照真实时序在当前切片前插入草稿胶囊
-            if (isDraftActive && !draftInserted && draftStartTime < currentTabStartTime) {
+            if (draftPill && isDraftActive && !draftInserted && draftStartTime < currentTabStartTime) {
                 this.tabScrollContainer.appendChild(draftPill);
                 draftInserted = true;
             }
 
-            const pill = (this.editingTabId === tab.id)
+            const pill = (!isSharedScope && this.editingTabId === tab.id)
                 ? this._createEditPill(tab)
                 : this._createTabPill(tab);
             this.tabScrollContainer.appendChild(pill);
         });
 
         // 若草稿尚未插入（时间戳在所有切片之后，或草稿为未打点的占位态），自然放置在序列末尾
-        if (!draftInserted) {
+        if (draftPill && !draftInserted) {
             this.tabScrollContainer.appendChild(draftPill);
         }
 
@@ -397,12 +777,20 @@ export class LoopManager {
 
     _createTabPill(tab) {
         if (!tab) return document.createElement('div');
-        const index = this.tabs.findIndex(t => t && t.id === tab.id);
+        const visibleTabs = this.getActiveTimelineTabs();
+        const index = visibleTabs.findIndex(t => t && t.id === tab.id);
         const color = tab.color || (index !== -1 ? this.tabColors[index % this.tabColors.length] : this.tabColors[0]);
 
         const pill = document.createElement('div');
         pill.className = 'tm-tab-pill';
         if (tab.isAiSuggestion) pill.classList.add('is-ai-suggested');
+        if (tab.isSharedPreview) {
+            pill.classList.add('is-shared-preview');
+            const dot = document.createElement('span');
+            dot.className = 'mp-shared-pill-dot';
+            dot.setAttribute('aria-hidden', 'true');
+            pill.appendChild(dot);
+        }
         pill.dataset.tabId = tab.id || '';
         pill.style.setProperty('--tab-color', color);
 
@@ -906,6 +1294,10 @@ export class LoopManager {
     }
 
     _handleTabLongPress(tab) {
+        if (tab?.isSharedPreview) {
+            this.bottomSheet?.open?.();
+            return;
+        }
         this._enterEditMode(tab);
     }
 
@@ -978,6 +1370,9 @@ export class LoopManager {
      * @param {number|number[]} secs - 时间戳秒数或 [start, end] 时间区间
      */
     setDraftTabFromTime(secs) {
+        if (this.viewScope === 'shared') {
+            this.viewScope = 'personal';
+        }
         if (!this.draftTab) {
             this._resetDraftTab();
         }
@@ -1485,7 +1880,7 @@ export class LoopManager {
         this.controlManager?.updatePlayPauseButton();
     }
 
-    disableLoop() {
+    disableLoop({ silent = false } = {}) {
         if (!this.loopActive) return;
         this.targetVideo.removeEventListener('timeupdate', this._handleLoopTimeUpdate);
         this.loopActive = false;
@@ -1495,7 +1890,9 @@ export class LoopManager {
         this.updateLoopMarkers();
         this.renderProgressMarkers();
         this.controlManager?.updatePlayPauseButton();
-        Toast(__('loopExitedToast'), 'info');
+        if (!silent) {
+            Toast(__('loopExitedToast'), 'info');
+        }
     }
 
     /**
@@ -1511,10 +1908,11 @@ export class LoopManager {
         }
 
         const duration = this.targetVideo && !Number.isNaN(this.targetVideo.duration) ? this.targetVideo.duration : 0;
+        const visibleTabs = this.getActiveTimelineTabs();
 
         // 1. 若存在单点高光选中态且已跳转到邻近窗口外，释放陈旧选中态
         if (!this.loopActive && this.activeTabId && typeof targetTime === 'number' && !Number.isNaN(targetTime)) {
-            const activeTab = this.tabs.find(t => t && t.id === this.activeTabId);
+            const activeTab = visibleTabs.find(t => t && t.id === this.activeTabId);
             if (activeTab && activeTab.type === 'highlight' && !isHighlightTabWithinWindow(activeTab, targetTime, duration)) {
                 this.activeTabId = null;
             }
@@ -1583,17 +1981,18 @@ export class LoopManager {
         if (typeof curTime !== 'number' || Number.isNaN(curTime)) return null;
 
         const duration = !Number.isNaN(this.targetVideo.duration) ? this.targetVideo.duration : 0;
+        const visibleTabs = this.getActiveTimelineTabs();
 
         // 若单点高光选中态已经远离当前进度且非 seek 过渡态，自动释放
         if (!this.loopActive && this.activeTabId && !this._isSeekingHighlightTab && !this.editingTabId) {
-            const activeTab = this.tabs.find(t => t && t.id === this.activeTabId);
+            const activeTab = visibleTabs.find(t => t && t.id === this.activeTabId);
             if (activeTab && activeTab.type === 'highlight' && !isHighlightTabWithinWindow(activeTab, curTime, duration)) {
                 this.activeTabId = null;
             }
         }
 
         const evalResult = evaluateCapsuleStates({
-            tabs: this.tabs,
+            tabs: visibleTabs,
             curTime,
             duration,
             activeTabId: this.activeTabId,
@@ -1635,7 +2034,7 @@ export class LoopManager {
 
         // 3. 同步 BottomSheet 列表行（若已展开或渲染）
         if (this.bottomSheet && this.bottomSheet._sheetList) {
-            const rows = this.bottomSheet._sheetList.querySelectorAll('.tm-sheet-item[data-tab-id]');
+            const rows = this.bottomSheet._sheetList.querySelectorAll('.tm-sheet-item[data-tab-id], .mp-sheet-shared-item[data-tab-id]');
             rows.forEach((row) => {
                 const id = row.dataset.tabId;
                 const entry = evalResult.byId.get(id) || null;
@@ -1692,10 +2091,11 @@ export class LoopManager {
         const ct = this.targetVideo.currentTime;
         if (typeof ct !== 'number' || Number.isNaN(ct)) return;
 
+        const visibleTabs = this.getActiveTimelineTabs();
         const pills = this.tabScrollContainer.querySelectorAll('.tm-tab-pill[data-tab-id]');
         pills.forEach((pill) => {
             const id = pill.dataset.tabId;
-            const tab = this.tabs.find(t => t && t.id === id);
+            const tab = visibleTabs.find(t => t && t.id === id);
             if (!tab || tab.type !== 'interval') return;
 
             const entry = this._capsuleStates?.get(id);
@@ -1793,7 +2193,7 @@ export class LoopManager {
                 let clean = s.trim();
                 if (clean.startsWith('t=')) clean = clean.substring(2);
                 return clean;
-            }).filter(Boolean);
+            }).filter(seg => Boolean(seg) && !seg.includes('mp_capsules='));
             paramsToParse.push(...segments);
         }
 
@@ -2020,7 +2420,8 @@ export class LoopManager {
             return;
         }
 
-        this.tabs.forEach((tab, index) => {
+        const visibleTabs = this.getActiveTimelineTabs();
+        visibleTabs.forEach((tab, index) => {
             const color = tab.color || this.tabColors[index % this.tabColors.length];
             const startPct = (tab.startTime / duration) * 100;
 
@@ -2029,6 +2430,7 @@ export class LoopManager {
                 const tick = document.createElement('div');
                 tick.className = 'tm-progress-marker-tick';
                 if (tab.isAiSuggestion) tick.classList.add('is-ai-suggested');
+                if (tab.isSharedPreview) tick.classList.add('is-shared-preview');
                 tick.dataset.tabId = tab.id || '';
                 tick.style.left = `${startPct}%`;
                 tick.style.setProperty('--tab-color', color);
@@ -2085,6 +2487,7 @@ export class LoopManager {
                     // Inactive loop range: thin translucent bar below bottom edge
                     const range = document.createElement('div');
                     range.className = 'tm-progress-marker-range';
+                    if (tab.isSharedPreview) range.classList.add('is-shared-preview');
                     range.dataset.tabId = tab.id || '';
                     range.style.left = `${startPct}%`;
                     range.style.width = `${widthPct}%`;
@@ -2234,44 +2637,52 @@ export class LoopManager {
             clearTimeout(this._longPressTimer);
             this._longPressTimer = null;
         }
+        this.sharedPreviewBar = null;
+        this._pendingSharedToast = null;
+        this._initialDeepLinkTargetTime = null;
     }
 
     checkAndLoadDeepLinkCapsules() {
-        if (typeof window === 'undefined') return;
-        try {
-            const hash = window.location.hash || '';
-            const match = hash.match(/mp_capsules=([^&]+)/);
-            if (!match) return;
+        if (!hasDeepLinkEnabled(this.playerCore?.options?.playerState)) {
+            return;
+        }
 
-            const jsonStr = decodeURIComponent(escape(atob(decodeURIComponent(match[1]))));
-            const data = JSON.parse(jsonStr);
-            if (!data || !Array.isArray(data.t)) return;
+        const session = capturePendingSharedCapsules();
+        if (!session) return;
 
-            if (data.s && this.targetVideo) {
-                this.targetVideo.playbackRate = data.s;
-            }
+        clearSharedCapsulesHashFromUrl();
 
-            window.__mp_imported_capsules = {
-                videoCode: data.c,
-                speed: data.s || 1.0,
-                capsules: data.t.map(item => ({
-                    id: 'imp_' + Math.random().toString(36).slice(2, 8),
-                    type: item.t || 'highlight',
-                    startTime: item.a,
-                    endTime: item.b,
-                    comment: item.m || '',
-                    isImported: true
-                }))
+        const firstTarget = session.capsules[0]?.startTime;
+        if (!session.appliedInitialSeek && typeof firstTarget === 'number' && Number.isFinite(firstTarget)) {
+            this._hasUrlDeepLink = true;
+            this._initialDeepLinkTargetTime = firstTarget;
+            session.appliedInitialSeek = true;
+        }
+
+        const unsaved = session.capsules.filter((c) => !isSharedCapsuleDuplicate(c, this.tabs, 5));
+        if (unsaved.length === 0) {
+            dismissSharedCapsulesSession();
+            this.sharedPreviewSession = null;
+            this.viewScope = 'personal';
+            this._pendingSharedToast = {
+                msg: __('sharedPreviewAlreadySaved'),
+                duration: 2600,
+                type: 'info'
             };
+            return;
+        }
 
-            if (window.history && window.history.replaceState) {
-                const cleanUrl = window.location.href.split('#')[0];
-                window.history.replaceState(null, '', cleanUrl);
-            }
+        session.isCodeMismatch = isVideoCodeMismatch(session.videoCode, this.videoCode);
+        this.sharedPreviewSession = session;
+        this.viewScope = 'shared';
 
-            Toast(_f('loopExternalDetectedToast', { n: data.t.length }), 4000, 'info');
-        } catch (e) {
-            console.warn('[DeepLinking] 解析胶囊参数异常:', e);
+        if (!session.toasted) {
+            session.toasted = true;
+            this._pendingSharedToast = {
+                msg: _f('loopExternalDetectedToast', { n: session.capsules.length }),
+                duration: 3200,
+                type: 'info'
+            };
         }
     }
 

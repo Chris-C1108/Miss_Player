@@ -266,6 +266,11 @@ runStep('执行片段列表分享与 iOS Safari 剪贴板单元测试', () => {
     execSync('node tests/share-clipboard-ios.test.mjs', { stdio: 'inherit' });
 });
 
+// 4.40 分享链接零污染试看隔离层单元测试
+runStep('执行分享链接零污染试看隔离层单元测试', () => {
+    execSync('node tests/shared-capsules-preview.test.mjs', { stdio: 'inherit' });
+});
+
 // 5. 沙箱无报错启动验证
 runStep('无头浏览器沙箱安全启动测试', () => {
     const code = fs.readFileSync('dist/miss_player.user.js', 'utf8');

@@ -706,24 +706,6 @@ export class CommentPanel {
         this.uiElements.playerContainer.addEventListener('click', (e) => {
             const saveAllBtn = e.target.closest(".jc-save-all-btn");
             const reportBtn = e.target.closest(".jc-report-btn");
-            const importDeepLinkBtn = e.target.closest(".tm-import-deep-link-btn");
-
-            if (importDeepLinkBtn) {
-                e.stopPropagation();
-                const imp = (typeof window !== "undefined") ? window.__mp_imported_capsules : null;
-                if (imp && Array.isArray(imp.capsules)) {
-                    const lm = this.getLoopManager();
-                    if (lm) {
-                        imp.capsules.forEach(c => {
-                            lm.addTabFromTime(c.endTime ? [c.startTime, c.endTime] : c.startTime, c.comment);
-                        });
-                        Toast(_f('commentExternalImported', { n: imp.capsules.length }), 2000, "success");
-                    }
-                    window.__mp_imported_capsules = null;
-                    this.renderCommentsList();
-                }
-                return;
-            }
 
             if (saveAllBtn) {
                 e.preventDefault();
@@ -3018,11 +3000,6 @@ export class CommentPanel {
             setTimeout(() => this.startJavlibBackgroundVerification(this.javlibFailedDomain), 50);
         }
 
-        let importedCardHtml = "";
-        if (typeof window !== "undefined" && window.__mp_imported_capsules && window.__mp_imported_capsules.capsules && window.__mp_imported_capsules.capsules.length > 0) {
-            const imp = window.__mp_imported_capsules;
-            importedCardHtml = `<div class="jc-card jc-imported-share-card"><div class="jc-imported-share-title-row"><span class="jc-imported-share-title">🌟 外部分享片段导入 (${imp.capsules.length} 条)</span><span class="jc-imported-share-speed">推荐倍速: ${imp.speed}x</span></div><div class="jc-imported-share-desc">检测到来自分享链接的高光片段，点击一键转存到当前视频时间轴：</div><button class="tm-import-deep-link-btn">一键导入全部高光到时间轴</button></div>`;
-        }
         // 动态渲染三大数据源 Section HTML
         const sectionHtmlMap = {
             jable: this.renderSectionHtml('jable'),

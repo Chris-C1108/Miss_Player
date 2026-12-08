@@ -250,6 +250,7 @@ export class CustomVideoPlayer {
             loopEndMarker: controlManager.loopEndMarker,
             loopRangeElement: controlManager.loopRangeElement,
             progressMarkersContainer: controlManager.progressMarkersContainer,
+            sharedPreviewBar: controlManager.sharedPreviewBar,
             tabScrollContainer: controlManager.tabScrollContainer,
             tabAddBtn: controlManager.tabAddBtn,
         });
@@ -340,6 +341,12 @@ export class CustomVideoPlayer {
         // 若用户在本页已进入过播放器并中途退出，再次点击浮动按钮重入时不再跳回首个高光，而是继续当前视频播放进度
         const playerSettings = this.playerCore.options?.playerState?.settings;
         const hasUrlDeepLink = Boolean(loopManager._hasUrlDeepLink);
+        const deepLinkTargetTime = typeof loopManager.getInitialDeepLinkTargetTime === 'function'
+            ? loopManager.getInitialDeepLinkTargetTime()
+            : null;
+        const sharedPreviewSpeed = typeof loopManager.getSharedPreviewPlaybackRate === 'function'
+            ? loopManager.getSharedPreviewPlaybackRate()
+            : null;
         const sessionVideoKey = getTheaterSessionKey(this.playerCore.targetVideo, authoritativeCode);
         this._sessionVideoKey = sessionVideoKey;
         const hasEnteredBefore = this.playerCore.hasEnteredTheaterBefore(sessionVideoKey, this.callingButton);
@@ -352,7 +359,16 @@ export class CustomVideoPlayer {
             hasEnteredBefore
         });
 
-        if (shouldFirstCapsulePlay && this.playerCore.targetVideo) {
+        if (deepLinkTargetTime !== null && this.playerCore.targetVideo) {
+            if (deepLinkTargetTime > 0) {
+                this.playerCore.armInitialHighlightSeek(deepLinkTargetTime, {
+                    progressManager,
+                    loopManager
+                });
+            } else if (this.playerCore.targetVideo.readyState >= 1) {
+                try { this.playerCore.targetVideo.currentTime = 0; } catch (_) {}
+            }
+        } else if (shouldFirstCapsulePlay && this.playerCore.targetVideo) {
             const firstTab = loopManager.tabs[0];
             const targetTime = (firstTab.startTime !== undefined && firstTab.startTime !== null) ? firstTab.startTime : (firstTab.time || 0);
             const prevTime = this.playerCore.videoState?.currentTime || 0;
@@ -374,8 +390,12 @@ export class CustomVideoPlayer {
         
         // 恢复视频状态并执行自动起播（若首个高光或 URL 深链已接管起始进度，禁止旧断点覆写 currentTime）
         this.playerCore.restoreVideoState({
-            skipTimeRestore: shouldFirstCapsulePlay || hasUrlDeepLink
+            skipTimeRestore: shouldFirstCapsulePlay || hasUrlDeepLink,
+            overridePlaybackRate: sharedPreviewSpeed
         });
+        if (sharedPreviewSpeed !== null) {
+            controlManager.playbackController?.syncPlaybackRateSlider?.(sharedPreviewSpeed);
+        }
 
         // 退出重入且当前视频已有播放进度时，防护移动 Shadow DOM / Safari 起播瞬间把进度洗回 0
         const resumeProgressTime = this.playerCore.videoState?.currentTime || 0;
@@ -391,6 +411,9 @@ export class CustomVideoPlayer {
         
         // 更新当前时间显示
         progressManager.updateCurrentTimeDisplay();
+
+        // 顶栏跑马灯就绪后呈现分享试看或已收藏提示
+        loopManager.consumePendingSharedToast?.();
         
         // 为iOS设备的Safari浏览器设置统一 of safe area背景色
         updateSafariThemeColor('#000000', true);

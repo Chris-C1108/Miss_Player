@@ -693,6 +693,12 @@
     background-color: rgba(255, 159, 10, 0.82);
 }
 
+.tm-progress-marker-tick.is-shared-preview {
+    border-style: dashed;
+    border-color: rgba(112, 215, 255, 0.9);
+    background-color: rgba(56, 189, 248, 0.86);
+}
+
 .tm-progress-marker-range {
     position: absolute;
     height: 4px;
@@ -725,6 +731,12 @@
     bottom: -5px;
     background-color: hsl(var(--tab-color));
     box-shadow: 0 0 8px hsla(var(--tab-color), 0.78);
+}
+
+.tm-progress-marker-range.is-shared-preview {
+    background-color: rgba(56, 189, 248, 0.42);
+    border: 1px dashed rgba(125, 211, 252, 0.75);
+    box-sizing: border-box;
 }
 
 .tm-active-loop-played {
@@ -764,4 +776,179 @@
 
 .tm-active-loop-boundary.end {
     border-radius: 0 2px 2px 0;
+}
+
+/* ===== 外部分享片段试看隔离上下文条 (Ephemeral Shared Preview Bar) ===== */
+.mp-shared-preview-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    max-width: 100%;
+    min-height: 30px;
+    padding: 4px 8px;
+    box-sizing: border-box;
+    border-radius: 10px;
+    background: rgba(56, 189, 248, 0.11);
+    border: 1px dashed rgba(100, 210, 255, 0.38);
+    backdrop-filter: blur(16px) saturate(160%);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    overflow: hidden;
+}
+
+.mp-shared-bar-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+}
+
+.mp-shared-scope-segment {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.34);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    flex-shrink: 0;
+}
+
+.mp-shared-scope-btn {
+    appearance: none;
+    background: transparent;
+    border: none;
+    color: rgba(255, 255, 255, 0.62);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1;
+    padding: 4px 9px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.18s ease, color 0.18s ease;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.mp-shared-scope-btn:hover {
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.mp-shared-scope-btn.is-active {
+    background: rgba(56, 189, 248, 0.24);
+    color: #e0f7ff;
+    font-weight: 600;
+}
+
+.mp-shared-bar-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #bae6fd;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mp-shared-bar-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #38bdf8;
+    box-shadow: 0 0 6px rgba(56, 189, 248, 0.8);
+    flex-shrink: 0;
+}
+
+.mp-shared-speed-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 6px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: #7dd3fc;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(125, 211, 252, 0.26);
+    flex-shrink: 0;
+}
+
+.mp-shared-mismatch-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 6px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #fbbf24;
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.mp-shared-bar-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.mp-shared-save-all-btn {
+    appearance: none;
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(56, 189, 248, 0.48);
+    background: rgba(56, 189, 248, 0.22);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.16s ease, transform 0.14s ease;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.mp-shared-save-all-btn:hover {
+    background: rgba(56, 189, 248, 0.34);
+}
+
+.mp-shared-save-all-btn:active {
+    transform: scale(0.96);
+}
+
+.mp-shared-exit-btn {
+    appearance: none;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.7);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.mp-shared-exit-btn:hover {
+    background: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+}
+
+.mp-shared-exit-btn svg {
+    width: 13px;
+    height: 13px;
+    pointer-events: none;
 }

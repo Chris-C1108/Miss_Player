@@ -48,6 +48,7 @@ export class ControlManager {
         this.loopRangeElement = null;
         
         // 标签栏元素 (暴露给 LoopManager)
+        this.sharedPreviewBar = null;
         this.tabScrollContainer = null;
         this.tabAddBtn = null;
         this.progressMarkersContainer = null;
@@ -298,6 +299,11 @@ export class ControlManager {
         const seekControlRow = this.seekController.createSeekControlRow();
         this.controlButtonsContainer.appendChild(seekControlRow);
 
+        // 3.5 外部分享片段试看隔离上下文条 (仅处于试看会话时显示)
+        this.sharedPreviewBar = document.createElement('div');
+        this.sharedPreviewBar.className = 'mp-shared-preview-bar is-hidden';
+        this.controlButtonsContainer.appendChild(this.sharedPreviewBar);
+
         // 4. 标签页导航行 (Tab-Style Marker Bar: 二合一高维一体化操作胶囊)
         const loopControlRow = document.createElement('div');
         loopControlRow.className = 'tm-loop-control-row';
@@ -460,5 +466,6 @@ export class ControlManager {
         if (this.commentPanel && typeof this.commentPanel.cleanup === 'function') {
             this.commentPanel.cleanup();
         }
+        this.sharedPreviewBar = null;
     }
 }

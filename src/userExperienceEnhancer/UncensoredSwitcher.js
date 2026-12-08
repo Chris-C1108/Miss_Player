@@ -556,13 +556,18 @@ export function replaceVideoStreamInPlace(streamUrl, { video = null, win = typeo
 
 export function navigateToUncensoredUrl(win, targetUrl) {
     if (!win?.location || !targetUrl) return;
+    let finalUrl = String(targetUrl);
     try {
+        const currentHash = win.location.hash || '';
+        if (currentHash && !finalUrl.includes('#')) {
+            finalUrl += currentHash;
+        }
         if (typeof win.location.replace === 'function') {
-            win.location.replace(targetUrl);
+            win.location.replace(finalUrl);
             return;
         }
     } catch (_) {}
-    win.location.href = targetUrl;
+    win.location.href = finalUrl;
 }
 
 async function waitForVideoReady(doc, maxWaitMs = 2500) {

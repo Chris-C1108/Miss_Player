@@ -191,6 +191,23 @@
     border-color: rgba(255, 159, 10, 0.58);
     background-color: rgba(255, 159, 10, 0.12);
 }
+.tm-tab-pill.is-shared-preview {
+    border-style: dashed;
+    border-color: rgba(100, 210, 255, 0.62);
+    background-color: rgba(56, 189, 248, 0.14);
+}
+.tm-tab-pill.is-shared-preview.is-primary {
+    border-style: solid;
+    border-color: rgba(125, 211, 252, 0.95);
+}
+.mp-shared-pill-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #38bdf8;
+    box-shadow: 0 0 5px rgba(56, 189, 248, 0.85);
+    flex-shrink: 0;
+}
 .tm-tab-pill.draft .tm-draft-label {
     font-weight: 600;
     font-size: 11px;
@@ -840,4 +857,199 @@
     background: rgba(10, 132, 255, 0.22);
     border-color: rgba(10, 132, 255, 0.55);
     color: #ffffff;
+}
+
+/* ===== Bottom Sheet 外部分享试看隔离区 ===== */
+.mp-sheet-shared-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 10px 8px;
+    margin-bottom: 10px;
+    box-sizing: border-box;
+    max-width: 100%;
+    border-radius: 12px;
+    background: rgba(56, 189, 248, 0.08);
+    border: 1px dashed rgba(100, 210, 255, 0.36);
+}
+
+.mp-sheet-shared-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.mp-sheet-shared-title-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
+.mp-sheet-shared-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #e0f7ff;
+    white-space: nowrap;
+}
+
+.mp-sheet-shared-unsaved-tag {
+    font-size: 10.5px;
+    font-weight: 500;
+    padding: 1px 6px;
+    border-radius: 999px;
+    color: rgba(186, 230, 253, 0.85);
+    background: rgba(56, 189, 248, 0.14);
+    white-space: nowrap;
+}
+
+.mp-sheet-shared-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.mp-sheet-shared-save-all-btn {
+    appearance: none;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(56, 189, 248, 0.5);
+    background: rgba(56, 189, 248, 0.24);
+    color: #ffffff;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.mp-sheet-shared-save-all-btn:hover {
+    background: rgba(56, 189, 248, 0.34);
+}
+
+.mp-sheet-shared-exit-btn {
+    appearance: none;
+    height: 26px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.mp-sheet-shared-exit-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+}
+
+.mp-sheet-shared-mismatch {
+    font-size: 11.5px;
+    line-height: 1.4;
+    padding: 6px 8px;
+    border-radius: 8px;
+    color: #fcd34d;
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.28);
+    box-sizing: border-box;
+    max-width: 100%;
+}
+
+.mp-sheet-shared-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.mp-sheet-shared-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 4px;
+    border-radius: 8px;
+    min-height: 36px;
+    box-sizing: border-box;
+    transition: background-color 0.18s ease;
+}
+
+.mp-sheet-shared-item.is-near,
+.mp-sheet-shared-item.is-inside,
+.mp-sheet-shared-item.is-looping {
+    background: rgba(56, 189, 248, 0.1);
+}
+
+.mp-sheet-shared-item.is-primary .tm-sheet-time-pill {
+    border-color: rgba(255, 255, 255, 0.85);
+    box-shadow: 0 0 0 1px rgba(125, 211, 252, 0.35);
+}
+
+.tm-sheet-time-pill.is-shared-preview {
+    border-style: dashed;
+    border-color: rgba(100, 210, 255, 0.6);
+    background: rgba(56, 189, 248, 0.14);
+}
+
+.mp-sheet-shared-note {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.72);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mp-sheet-shared-save-btn {
+    appearance: none;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    background: rgba(56, 189, 248, 0.16);
+    color: #bae6fd;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+    white-space: nowrap;
+    transition: background-color 0.16s ease, color 0.16s ease;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.mp-sheet-shared-save-btn:hover {
+    background: rgba(56, 189, 248, 0.28);
+    color: #ffffff;
+}
+
+.mp-sheet-shared-saved-badge {
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 8px;
+    border-radius: 999px;
+    color: #86efac;
+    background: rgba(48, 209, 88, 0.14);
+    border: 1px solid rgba(48, 209, 88, 0.28);
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.mp-sheet-personal-divider {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.5);
+    padding: 4px 4px 6px;
+    margin-bottom: 2px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
 }

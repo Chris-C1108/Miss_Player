@@ -21,6 +21,11 @@ import { CommentCacheManager } from './player/comments/CommentCacheManager.js';
 import { PeachWebBridge } from './player/bridge/PeachWebBridge.js';
 import { AvCodeMigrationService } from './services/AvCodeMigrationService.js';
 import { initIosInlinePlaybackGuard } from './utils/iosInline.js';
+import {
+    capturePendingSharedCapsules,
+    getActiveSharedCapsulesSession,
+    hasDeepLinkEnabled
+} from './player/managers/sharedCapsules.js';
 
 // 早期帧环境与协议快速短路守卫 (避免在 about:blank、第三方广告/追踪 iframe 或 JAVLibrary 代理页注入无关 hook)
 const _earlyProtocolOk = typeof window !== 'undefined' &&
@@ -56,6 +61,9 @@ if (_shouldInitMediaHooks) {
 
     // 2. 尽早启动底层网络媒体嗅探器 (拦截 .m3u8 与高清源地址)
     mediaSniffer.init();
+
+    // 2.5 尽早锁存分享链接中的片段载荷（不提前清除 hash，保障域名重定向透传）
+    capturePendingSharedCapsules();
 
     // 3. 确保最早执行URL重定向检查
     earlyUrlRedirector.checkAndRedirect();
@@ -274,9 +282,11 @@ function setupViewport() {
             });
 
 
-            // 检测是否由网关 /watch 承接页打开，满足条件则自动拉起影院模式
+            // 检测是否由网关 /watch 承接页或分享胶囊深链打开，满足条件则自动拉起影院模式
+            capturePendingSharedCapsules();
             const isGatewayWatchPage = Boolean(document.querySelector('meta[name="miss-player-auto-theater"][content="1"]'));
-            const autoTriggerTheater = Boolean(isGatewayWatchPage);
+            const hasSharedDeepLink = hasDeepLinkEnabled(playerState) && Boolean(getActiveSharedCapsulesSession());
+            const autoTriggerTheater = Boolean(isGatewayWatchPage || hasSharedDeepLink);
 
             // 创建浮动按钮实例并初始化
             const floatingButton = new FloatingButton({

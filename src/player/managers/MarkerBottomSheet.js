@@ -10,6 +10,7 @@ import { applyCapsuleStateClasses } from './capsuleStateMachine.js';
 import { LlmService } from '../../services/LlmService.js';
 import { autoTagMarkerWithLlm, mergeAutoTagsIntoComment } from '../../services/LlmTasks.js';
 import { AvMetadataService } from '../../services/AvMetadataService.js';
+import { isSharedCapsuleDuplicate, SHARED_CAPSULE_COLOR } from './sharedCapsules.js';
 
 /**
  * MarkerBottomSheet — 循环片段与时间戳标签管理底部浮层面板
@@ -350,6 +351,186 @@ export class MarkerBottomSheet {
         }
     }
 
+    _renderSharedPreviewSection(session) {
+        const section = document.createElement('div');
+        section.className = 'mp-sheet-shared-section';
+
+        const header = document.createElement('div');
+        header.className = 'mp-sheet-shared-header';
+
+        const titleGroup = document.createElement('div');
+        titleGroup.className = 'mp-sheet-shared-title-group';
+
+        const dot = document.createElement('span');
+        dot.className = 'mp-shared-bar-dot';
+        dot.setAttribute('aria-hidden', 'true');
+
+        const titleEl = document.createElement('span');
+        titleEl.className = 'mp-sheet-shared-title';
+        titleEl.textContent = __('sharedPreviewSheetTitle');
+
+        const unsavedTag = document.createElement('span');
+        unsavedTag.className = 'mp-sheet-shared-unsaved-tag';
+        unsavedTag.textContent = __('sharedPreviewUnsavedTag');
+
+        titleGroup.appendChild(dot);
+        titleGroup.appendChild(titleEl);
+        titleGroup.appendChild(unsavedTag);
+
+        if (typeof session.speed === 'number' && Number.isFinite(session.speed)) {
+            const speedBadge = document.createElement('span');
+            speedBadge.className = 'mp-shared-speed-badge';
+            speedBadge.textContent = `${session.speed.toFixed(1)}x`;
+            titleGroup.appendChild(speedBadge);
+        }
+
+        const actions = document.createElement('div');
+        actions.className = 'mp-sheet-shared-header-actions';
+
+        const unsavedCount = this.loopManager.getUnsavedSharedCapsulesCount();
+        const saveAllBtn = document.createElement('button');
+        saveAllBtn.type = 'button';
+        saveAllBtn.className = 'mp-sheet-shared-save-all-btn';
+        saveAllBtn.textContent = unsavedCount === session.capsules.length
+            ? __('sharedPreviewSaveAll')
+            : _f('sharedPreviewSaveRemaining', { n: unsavedCount });
+        bindActionWithoutBlurShift(saveAllBtn, () => {
+            this.loopManager.saveAllSharedCapsules();
+        }, (t) => { this._lastInputTouchTime = t; });
+
+        const exitBtn = document.createElement('button');
+        exitBtn.type = 'button';
+        exitBtn.className = 'mp-sheet-shared-exit-btn';
+        exitBtn.textContent = __('sharedPreviewExit');
+        bindActionWithoutBlurShift(exitBtn, () => {
+            this.loopManager.dismissSharedPreview();
+        }, (t) => { this._lastInputTouchTime = t; });
+
+        actions.appendChild(saveAllBtn);
+        actions.appendChild(exitBtn);
+
+        header.appendChild(titleGroup);
+        header.appendChild(actions);
+        section.appendChild(header);
+
+        if (session.isCodeMismatch) {
+            const mismatchEl = document.createElement('div');
+            mismatchEl.className = 'mp-sheet-shared-mismatch';
+            mismatchEl.textContent = _f('sharedPreviewCodeMismatchDesc', {
+                sharedCode: session.videoCode,
+                currentCode: this.loopManager.videoCode || ''
+            });
+            section.appendChild(mismatchEl);
+        }
+
+        const list = document.createElement('div');
+        list.className = 'mp-sheet-shared-list';
+
+        session.capsules.forEach((sharedTab) => {
+            const color = sharedTab.color || SHARED_CAPSULE_COLOR;
+            const row = document.createElement('div');
+            row.className = 'mp-sheet-shared-item';
+            row.dataset.tabId = sharedTab.id || '';
+
+            const timeContainer = document.createElement('div');
+            timeContainer.className = 'tm-sheet-item-time-container';
+
+            if (sharedTab.type === 'highlight') {
+                const pill = document.createElement('button');
+                pill.type = 'button';
+                pill.className = 'tm-sheet-time-pill is-shared-preview';
+                pill.style.setProperty('--tab-color', color);
+                pill.textContent = formatTimeWithHours(sharedTab.startTime);
+                pill.title = __('markerJumpPillTitle');
+                pill.addEventListener('click', () => {
+                    this.loopManager.setViewScope('shared');
+                    this.loopManager._handleTabClick(sharedTab);
+                });
+                timeContainer.appendChild(pill);
+            } else {
+                const pill = document.createElement('div');
+                pill.className = 'tm-sheet-time-pill interval is-shared-preview';
+                pill.style.setProperty('--tab-color', color);
+
+                const startSpan = document.createElement('span');
+                startSpan.className = 'tm-time-part start';
+                startSpan.textContent = formatTimeWithHours(sharedTab.startTime);
+                startSpan.title = __('markerJumpStartTitle');
+                startSpan.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this.loopManager.setViewScope('shared');
+                    this.loopManager._handleTabClick(sharedTab);
+                });
+
+                const sepSpan = document.createElement('span');
+                sepSpan.className = 'tm-time-sep';
+                sepSpan.textContent = '~';
+
+                const endSpan = document.createElement('span');
+                endSpan.className = 'tm-time-part end';
+                endSpan.textContent = formatTimeWithHours(sharedTab.endTime);
+                endSpan.title = __('markerJumpEndTitle');
+                endSpan.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (this.targetVideo) {
+                        this.targetVideo.currentTime = sharedTab.endTime;
+                    }
+                });
+
+                pill.appendChild(startSpan);
+                pill.appendChild(sepSpan);
+                pill.appendChild(endSpan);
+
+                if (this.loopManager.activeTabId === sharedTab.id && this.loopManager.loopActive) {
+                    pill.classList.add('looping');
+                    const badge = document.createElement('span');
+                    badge.className = 'tm-tab-loop-badge';
+                    badge.setAttribute('aria-hidden', 'true');
+                    badge.innerHTML = LOOP_INTERVAL;
+                    pill.insertBefore(badge, startSpan);
+                }
+
+                pill.addEventListener('click', () => {
+                    this.loopManager.setViewScope('shared');
+                    this.loopManager._handleTabClick(sharedTab);
+                });
+
+                timeContainer.appendChild(pill);
+            }
+
+            const noteEl = document.createElement('div');
+            noteEl.className = 'mp-sheet-shared-note';
+            if (sharedTab.comment) {
+                noteEl.textContent = sharedTab.comment;
+            }
+
+            row.appendChild(timeContainer);
+            row.appendChild(noteEl);
+
+            const isSaved = isSharedCapsuleDuplicate(sharedTab, this.tabs, 5);
+            if (isSaved) {
+                const badge = document.createElement('span');
+                badge.className = 'mp-sheet-shared-saved-badge';
+                badge.textContent = __('sharedPreviewSavedBadge');
+                row.appendChild(badge);
+            } else {
+                const saveBtn = document.createElement('button');
+                saveBtn.type = 'button';
+                saveBtn.className = 'mp-sheet-shared-save-btn';
+                saveBtn.textContent = __('sharedPreviewSaveOne');
+                bindActionWithoutBlurShift(saveBtn, () => {
+                    this.loopManager.saveSingleSharedCapsule(sharedTab.id);
+                }, (t) => { this._lastInputTouchTime = t; });
+                row.appendChild(saveBtn);
+            }
+
+            list.appendChild(row);
+        });
+
+        section.appendChild(list);
+        return section;
+    }
+
     updateBottomSheet() {
         if (!this._sheetList) return;
         this._sheetList.innerHTML = '';
@@ -364,6 +545,15 @@ export class MarkerBottomSheet {
             this._sheetCountBadge.textContent = `${this.tabs.length}`;
         }
         this._syncShareBtnLabel();
+
+        const hasShared = Boolean(this.loopManager?.hasActiveSharedPreview?.());
+        if (hasShared) {
+            this._sheetList.appendChild(this._renderSharedPreviewSection(this.loopManager.sharedPreviewSession));
+            const divider = document.createElement('div');
+            divider.className = 'mp-sheet-personal-divider';
+            divider.textContent = _f('sharedPreviewMySectionTitle', { n: this.tabs.length });
+            this._sheetList.appendChild(divider);
+        }
 
         if (this.tabs.length === 0) {
             const empty = document.createElement('div');

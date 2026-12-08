@@ -940,49 +940,6 @@
     margin-right: 4px;
 }
 
-/* 外部分享导入胶囊卡片 */
-.jc-imported-share-card {
-    border: 1px solid rgba(0, 201, 255, 0.4);
-    background: rgba(0, 201, 255, 0.08);
-    margin-bottom: 10px;
-    border-radius: 8px;
-    padding: 10px;
-}
-
-.jc-imported-share-title-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 6px;
-}
-
-.jc-imported-share-title {
-    font-weight: 700;
-    color: #00c9ff;
-}
-
-.jc-imported-share-speed {
-    font-size: 11px;
-    color: rgba(255, 255, 255, 0.6);
-}
-
-.jc-imported-share-desc {
-    font-size: 12px;
-    color: rgba(255, 255, 255, 0.8);
-    margin-bottom: 8px;
-}
-
-.tm-import-deep-link-btn {
-    background: #00c9ff;
-    color: #000;
-    font-weight: 600;
-    padding: 5px 12px;
-    border-radius: 6px;
-    border: none;
-    cursor: pointer;
-    font-size: 12px;
-}
-
 /* 骨架屏占位样式 (Skeleton Loading placeholders) */
 
 .jc-skeleton {

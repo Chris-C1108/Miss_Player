@@ -73,6 +73,7 @@ export class PlayerCore {
         // 用户主动临时暂停意图锁 (若用户在开播/缓冲期点击暂停，坚决阻断任何后续自动起播与宿主偷跑)
         this.userPauseIntent = false;
         this._initialSeekGuardCancel = null;
+        this._activePlaybackRateTarget = null;
 
         // 状态标记
         this.initialized = false;
@@ -464,20 +465,24 @@ export class PlayerCore {
     
     /**
      * 恢复视频状态并执行自动起播 (包含静音降级容错与手势唤醒)
-     * @param {{ skipTimeRestore?: boolean }} [options]
+     * @param {{ skipTimeRestore?: boolean, overridePlaybackRate?: number|null }} [options]
      */
     restoreVideoState(options = {}) {
-        const { skipTimeRestore = false } = options || {};
+        const { skipTimeRestore = false, overridePlaybackRate = null } = options || {};
         try {
-            // 加载持久化的用户首选播放速度
+            // 加载持久化的用户首选播放速度（或来自外部分享试看的临时倍速）
             const savedSpeed = parseFloat(getValue('preferredPlaybackRate', 1.0));
-            const validSpeed = (!isNaN(savedSpeed) && savedSpeed >= 0.5 && savedSpeed <= 4.0) ? savedSpeed : this.defaultPlaybackRate;
+            const baseSpeed = (!isNaN(savedSpeed) && savedSpeed >= 0.5 && savedSpeed <= 4.0) ? savedSpeed : this.defaultPlaybackRate;
+            const overrideNum = Number(overridePlaybackRate);
+            const validSpeed = (Number.isFinite(overrideNum) && overrideNum >= 0.5 && overrideNum <= 4.0) ? overrideNum : baseSpeed;
+            this._activePlaybackRateTarget = validSpeed;
             this.targetVideo.playbackRate = validSpeed;
             
             // 防止宿主或浏览器在元数据加载/可播放时强制将 playbackRate 重置为 1.0
             const restoreSpeedOnReady = () => {
-                if (this.targetVideo && this.targetVideo.playbackRate !== validSpeed) {
-                    this.targetVideo.playbackRate = validSpeed;
+                const expectedSpeed = Number.isFinite(this._activePlaybackRateTarget) ? this._activePlaybackRateTarget : validSpeed;
+                if (this.targetVideo && this.targetVideo.playbackRate !== expectedSpeed) {
+                    this.targetVideo.playbackRate = expectedSpeed;
                 }
             };
             this.targetVideo.addEventListener('loadedmetadata', restoreSpeedOnReady, { once: true });

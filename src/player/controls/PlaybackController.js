@@ -167,7 +167,7 @@ export class PlaybackController {
 
         // 快速预览 (preview) 或 精彩重温 (climax)
         const loopManager = this.controlManager?.loopManager;
-        const tabs = loopManager?.tabs || [];
+        const tabs = (typeof loopManager?.getActiveTimelineTabs === 'function' ? loopManager.getActiveTimelineTabs() : loopManager?.tabs) || [];
         if (tabs.length === 0) {
             Toast(__('playbackNoHighlights'), 2000, 'info');
             if (isCurrentlyPlaying) {
@@ -243,9 +243,13 @@ export class PlaybackController {
                 if (playerState) {
                     playerState.updateSetting('preferredPlaybackRate', 1.0);
                 }
-                if (this.playerCore?.videoState) {
-                    this.playerCore.videoState.playbackRate = 1.0;
+                if (this.playerCore) {
+                    this.playerCore._activePlaybackRateTarget = 1.0;
+                    if (this.playerCore.videoState) {
+                        this.playerCore.videoState.playbackRate = 1.0;
+                    }
                 }
+                this.controlManager?.loopManager?.markSharedPreviewSpeedOverridden?.();
                 this.syncPlaybackRateSlider(1.0);
                 Toast(__('playbackSpeedReset'), 'info');
                 if (window.navigator && window.navigator.vibrate) {
@@ -271,9 +275,13 @@ export class PlaybackController {
             if (playerState) {
                 playerState.updateSetting('preferredPlaybackRate', nextSpeed);
             }
-            if (this.playerCore?.videoState) {
-                this.playerCore.videoState.playbackRate = nextSpeed;
+            if (this.playerCore) {
+                this.playerCore._activePlaybackRateTarget = nextSpeed;
+                if (this.playerCore.videoState) {
+                    this.playerCore.videoState.playbackRate = nextSpeed;
+                }
             }
+            this.controlManager?.loopManager?.markSharedPreviewSpeedOverridden?.();
             this.syncPlaybackRateSlider(nextSpeed);
             Toast(_f('playbackSpeedSet', { speed: nextSpeed }), 'info');
             telemetry.recordFeatureAction('speed_change');
@@ -364,7 +372,7 @@ export class PlaybackController {
      */
     startCapsulePlaybackFromCurrentTime() {
         const loopManager = this.controlManager?.loopManager;
-        const tabs = loopManager?.tabs || [];
+        const tabs = (typeof loopManager?.getActiveTimelineTabs === 'function' ? loopManager.getActiveTimelineTabs() : loopManager?.tabs) || [];
         if (tabs.length === 0) {
             if (this.targetVideo.paused) {
                 this.targetVideo.play().catch(() => {});
@@ -401,7 +409,7 @@ export class PlaybackController {
     startCapsulePlayback(startIndex = 0) {
         this.playerCore?.cancelInitialSeekGuard?.();
         const loopManager = this.controlManager?.loopManager;
-        const tabs = loopManager?.tabs || [];
+        const tabs = (typeof loopManager?.getActiveTimelineTabs === 'function' ? loopManager.getActiveTimelineTabs() : loopManager?.tabs) || [];
         if (tabs.length === 0) return;
 
         this._isTourEnded = false;
@@ -426,7 +434,7 @@ export class PlaybackController {
 
     _playCurrentCapsule() {
         const loopManager = this.controlManager?.loopManager;
-        const tabs = loopManager?.tabs || [];
+        const tabs = (typeof loopManager?.getActiveTimelineTabs === 'function' ? loopManager.getActiveTimelineTabs() : loopManager?.tabs) || [];
         const mode = this.getPlayMode();
         const playerState = this.playerCore?.options?.playerState;
 
