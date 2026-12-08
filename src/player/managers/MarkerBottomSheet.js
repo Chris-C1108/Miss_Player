@@ -579,14 +579,14 @@ export class MarkerBottomSheet {
                 clearTimeout(this._accessoryBlurTimer);
                 this._accessoryBlurTimer = null;
             }
-        }, { passive: true });
+        }, { passive: true, capture: true });
         const releaseTouch = () => {
             setTimeout(() => {
                 this._accessoryTouchActive = false;
             }, 180);
         };
-        bar.addEventListener('touchend', releaseTouch, { passive: true });
-        bar.addEventListener('touchcancel', releaseTouch, { passive: true });
+        bar.addEventListener('touchend', releaseTouch, { passive: true, capture: true });
+        bar.addEventListener('touchcancel', releaseTouch, { passive: true, capture: true });
 
         this._accessoryBar = bar;
         this._accessoryStrip = strip;
@@ -608,6 +608,8 @@ export class MarkerBottomSheet {
             this._toggleTokenOnActiveNote(token);
         }, () => this._activeNoteContext?.input, {
             alwaysFocus: true,
+            allowScroll: true,
+            getScrollContainer: () => this._accessoryStrip,
             onTouchTimestamp: (ts) => { this._lastInputTouchTime = ts; }
         });
         return chip;
@@ -643,6 +645,8 @@ export class MarkerBottomSheet {
                 moreBtn.classList.toggle('is-active', this._accessoryExtraOpen);
             }, () => this._activeNoteContext?.input, {
                 alwaysFocus: true,
+                allowScroll: true,
+                getScrollContainer: () => this._accessoryStrip,
                 onTouchTimestamp: (ts) => { this._lastInputTouchTime = ts; }
             });
             this._accessoryStrip.appendChild(moreBtn);

@@ -274,10 +274,29 @@ console.log('✅ 5. tagTaxonomy 第一性原理快捷词与个人常用置顶行
         const firstChip = accessoryBar.querySelectorAll('.mp-sheet-accessory-chip')[0];
         assert.ok(firstChip, 'Accessory Bar 内应渲染快捷词芯片');
         const chipText = firstChip.dataset.tag;
-        firstChip.click();
 
-        assert.equal(tab.comment, chipText, '点击快捷词应立即写入对应片段备注');
-        assert.equal(firstChip.classList.contains('is-selected'), true, '已写入的快捷词应呈选中高亮');
+        // 模拟在芯片上左右滑动浏览 Accessory Bar：不得触发误触写入，且不产生合成点击误写
+        firstChip.dispatch('touchstart', { touches: [{ clientX: 180, clientY: 700 }] });
+        firstChip.dispatch('touchmove', { touches: [{ clientX: 132, clientY: 701 }] });
+        firstChip.dispatch('touchend', { changedTouches: [{ clientX: 132, clientY: 701 }] });
+        firstChip.click();
+        assert.equal(tab.comment, '', '左右滑动浏览 Accessory Bar 时严禁误触选中芯片');
+        assert.equal(mockDoc.activeElement, noteInput, '左右滑动结束后应维持输入框焦点');
+
+        // 模拟紧接着在另一颗芯片上真实短按与桌面 click 追加
+        const secondChip = accessoryBar.querySelectorAll('.mp-sheet-accessory-chip')[1];
+        const secondText = secondChip.dataset.tag;
+        secondChip.dispatch('touchstart', { touches: [{ clientX: 200, clientY: 700 }] });
+        secondChip.dispatch('touchmove', { touches: [{ clientX: 202, clientY: 701 }] });
+        secondChip.dispatch('touchend', { changedTouches: [{ clientX: 202, clientY: 701 }] });
+        assert.equal(tab.comment, secondText, '位移 <= 8px 的真实点击应正常写入备注');
+        assert.equal(secondChip.classList.contains('is-selected'), true, '已写入的快捷词应呈选中高亮');
+
+        const thirdChip = accessoryBar.querySelectorAll('.mp-sheet-accessory-chip')[2];
+        const thirdText = thirdChip.dataset.tag;
+        thirdChip.click();
+        assert.equal(tab.comment, `${secondText} ${thirdText}`, '桌面 click 点击未滑动芯片应正常追加快捷词');
+        assert.equal(thirdChip.classList.contains('is-selected'), true, '点击后的快捷词应呈选中高亮');
         assert.ok(saveCount >= 1 && renderCount >= 1, '点选快捷词应实时持久化并刷新胶囊');
         assert.equal(mockDoc.activeElement, noteInput, '点选快捷词后必须维持输入框焦点（防 iOS 键盘闪退）');
 

@@ -612,9 +612,17 @@ export class UISurfaceMachine {
  */
 export function bindKeepFocusAction(btn, handler, getInputFn, options = {}) {
     if (!btn || typeof handler !== 'function') return;
-    const { alwaysFocus = false, onTouchTimestamp = null } = options;
+    const {
+        alwaysFocus = false,
+        onTouchTimestamp = null,
+        allowScroll = false,
+        getScrollContainer = null,
+        moveThresholdPx = 8
+    } = options;
     let lastTouchExecTime = 0;
+    let lastTouchSuppressClickTime = 0;
     let focusedInputBeforePress = null;
+    let touchState = null;
 
     const captureFocusState = () => {
         if (typeof onTouchTimestamp === 'function') onTouchTimestamp(Date.now());
@@ -658,14 +666,71 @@ export function bindKeepFocusAction(btn, handler, getInputFn, options = {}) {
     });
 
     btn.addEventListener('touchstart', (e) => {
-        e.stopPropagation();
+        if (!allowScroll) {
+            e.stopPropagation();
+        }
         captureFocusState();
-        if (e.cancelable) e.preventDefault();
-    }, { passive: false });
+        const t = e.touches?.[0] || e.changedTouches?.[0] || null;
+        const scroller = typeof getScrollContainer === 'function' ? getScrollContainer() : null;
+        touchState = {
+            x: Number(t?.clientX) || 0,
+            y: Number(t?.clientY) || 0,
+            moved: false,
+            cancelled: false,
+            scrollLeft: Number(scroller?.scrollLeft) || 0,
+            scrollTop: Number(scroller?.scrollTop) || 0
+        };
+        if (!allowScroll && e.cancelable) {
+            e.preventDefault();
+        }
+    }, { passive: allowScroll });
+
+    if (allowScroll) {
+        btn.addEventListener('touchmove', (e) => {
+            if (!touchState) return;
+            const t = e.touches?.[0] || e.changedTouches?.[0] || null;
+            if (!t) return;
+            if (Math.abs(t.clientX - touchState.x) > moveThresholdPx || Math.abs(t.clientY - touchState.y) > moveThresholdPx) {
+                touchState.moved = true;
+            }
+        }, { passive: true });
+
+        btn.addEventListener('touchcancel', () => {
+            if (touchState) {
+                touchState.cancelled = true;
+            }
+            lastTouchSuppressClickTime = Date.now();
+        }, { passive: true });
+    }
 
     btn.addEventListener('touchend', (e) => {
-        e.stopPropagation();
+        if (!allowScroll) {
+            e.stopPropagation();
+        }
         if (typeof onTouchTimestamp === 'function') onTouchTimestamp(Date.now());
+
+        if (allowScroll) {
+            const t = e.changedTouches?.[0] || e.touches?.[0] || null;
+            const scroller = typeof getScrollContainer === 'function' ? getScrollContainer() : null;
+            const movedByDelta = Boolean(
+                touchState && t &&
+                (Math.abs(t.clientX - touchState.x) > moveThresholdPx || Math.abs(t.clientY - touchState.y) > moveThresholdPx)
+            );
+            const movedByScroll = Boolean(
+                touchState && scroller &&
+                (Math.abs((Number(scroller.scrollLeft) || 0) - touchState.scrollLeft) > 2 ||
+                 Math.abs((Number(scroller.scrollTop) || 0) - touchState.scrollTop) > 2)
+            );
+            const isSwipeOrCancelled = Boolean(touchState && (touchState.moved || touchState.cancelled || movedByDelta || movedByScroll));
+            touchState = null;
+
+            if (isSwipeOrCancelled) {
+                lastTouchSuppressClickTime = Date.now();
+                restoreFocusIfNeeded();
+                return;
+            }
+        }
+
         if (e.cancelable) e.preventDefault();
         lastTouchExecTime = Date.now();
         handler(e);
@@ -675,7 +740,8 @@ export function bindKeepFocusAction(btn, handler, getInputFn, options = {}) {
     btn.addEventListener('click', (e) => {
         e.stopPropagation();
         if (typeof onTouchTimestamp === 'function') onTouchTimestamp(Date.now());
-        if (Date.now() - lastTouchExecTime < 450) return;
+        const now = Date.now();
+        if (now - lastTouchExecTime < 450 || now - lastTouchSuppressClickTime < 450) return;
         handler(e);
         restoreFocusIfNeeded();
     });

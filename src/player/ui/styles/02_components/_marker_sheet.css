@@ -886,7 +886,7 @@
     cursor: pointer;
     user-select: none;
     -webkit-user-select: none;
-    touch-action: manipulation;
+    touch-action: pan-x;
     -webkit-tap-highlight-color: transparent;
     display: inline-flex;
     align-items: center;
