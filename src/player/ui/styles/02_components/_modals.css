@@ -832,6 +832,10 @@
 }
 
 /* ===== Share Modal ===== */
+.mp-sheet-share-modal {
+    text-align: center;
+}
+
 .mp-sheet-share-desc {
     font-size: 13px;
     color: rgba(255, 255, 255, 0.65);
@@ -856,11 +860,16 @@
     cursor: pointer;
     font-size: 14px;
     font-weight: 600;
-    transition: background-color 0.2s;
+    touch-action: manipulation;
+    transition: background-color 0.2s, transform 0.12s;
 }
 
 .mp-sheet-share-btn-copy-url:hover {
     background: #0070e0;
+}
+
+.mp-sheet-share-btn-copy-url:active {
+    transform: scale(0.98);
 }
 
 .mp-sheet-share-btn-copy-md {
@@ -873,11 +882,16 @@
     cursor: pointer;
     font-size: 14px;
     font-weight: 500;
-    transition: background-color 0.2s;
+    touch-action: manipulation;
+    transition: background-color 0.2s, transform 0.12s;
 }
 
 .mp-sheet-share-btn-copy-md:hover {
     background: rgba(255, 255, 255, 0.18);
+}
+
+.mp-sheet-share-btn-copy-md:active {
+    transform: scale(0.98);
 }
 
 .mp-sheet-share-btn-close {
@@ -886,11 +900,82 @@
     height: 34px;
     padding: 0 12px;
     border: none;
+    box-shadow: none;
     cursor: pointer;
     font-size: 13px;
-    transition: color 0.2s;
+    touch-action: manipulation;
+    transition: color 0.2s, transform 0.12s;
 }
 
 .mp-sheet-share-btn-close:hover {
+    background: transparent;
     color: #ffffff;
+}
+
+.mp-sheet-share-btn-close:active {
+    transform: scale(0.98);
+}
+
+.mp-sheet-share-fallback {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    text-align: left;
+}
+
+.mp-sheet-share-fallback-hint {
+    font-size: 12px;
+    color: #ffd60a;
+    line-height: 1.4;
+}
+
+.mp-sheet-share-fallback-text {
+    width: 100%;
+    box-sizing: border-box;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 10px;
+    padding: 8px 10px;
+    color: rgba(255, 255, 255, 0.92);
+    font-size: 16px;
+    line-height: 1.4;
+    resize: none;
+    outline: none;
+    user-select: text;
+    -webkit-user-select: text;
+    -webkit-touch-callout: default;
+}
+
+.mp-sheet-share-fallback-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.mp-sheet-share-btn-select,
+.mp-sheet-share-btn-native {
+    flex: 1;
+    height: 36px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: background-color 0.2s, transform 0.12s;
+}
+
+.mp-sheet-share-btn-native {
+    background: rgba(10, 132, 255, 0.22);
+    border-color: rgba(10, 132, 255, 0.45);
+    color: #70b7ff;
+}
+
+.mp-sheet-share-btn-select:active,
+.mp-sheet-share-btn-native:active {
+    transform: scale(0.98);
 }

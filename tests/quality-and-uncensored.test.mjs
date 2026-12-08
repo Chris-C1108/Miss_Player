@@ -143,14 +143,20 @@ console.log('🧪 开始执行「自动高画质与 MissAV 自动无码切换」
         }
     };
     const switcher = new UncensoredSwitcher();
-    const res1 = await switcher.checkAndSwitch({ win: mockWin, doc: mockDoc, storage: sess });
+    const offlineUncensoredFetch = async () => ({
+        ok: true,
+        status: 200,
+        url: 'https://missav.ai/cn/miaa-490-uncensored-leak',
+        text: async () => ''
+    });
+    const res1 = await switcher.checkAndSwitch({ win: mockWin, doc: mockDoc, storage: sess, fetchFn: offlineUncensoredFetch });
     assert.strictEqual(res1.found, true);
     assert.strictEqual(res1.mode, 'navigate');
     assert.strictEqual(replacedUrl, 'https://missav.ai/cn/miaa-490-uncensored-leak');
 
     // 10 秒防回跳保护：极短时间内重复触发不死循环，过窗后仍允许再次检测
     replacedUrl = null;
-    const resAgain = await switcher.checkAndSwitch({ win: mockWin, doc: mockDoc, storage: sess });
+    const resAgain = await switcher.checkAndSwitch({ win: mockWin, doc: mockDoc, storage: sess, fetchFn: offlineUncensoredFetch });
     assert.strictEqual(resAgain.found, false);
     assert.strictEqual(resAgain.reason, 'recent_redirect_guard');
     assert.strictEqual(replacedUrl, null);

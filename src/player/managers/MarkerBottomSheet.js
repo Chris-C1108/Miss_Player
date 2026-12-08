@@ -1,5 +1,5 @@
 import { SEMANTIC_TAG_TAXONOMY } from './tagTaxonomy.js';
-import { copyToClipboard, Toast, createModal, isImeConfirmEnter } from '../../utils/index.js';
+import { copyToClipboard, copyViaExecCommand, Toast, createModal, isImeConfirmEnter } from '../../utils/index.js';
 import { formatTimeWithHours } from '../../utils/index.js';
 import { SyncManager } from '../../sync/index.js';
 import { __, _f } from '../../constants/i18n.js';
@@ -731,6 +731,14 @@ export class MarkerBottomSheet {
     }
 
     _showShareModal(selectedTabs) {
+        if (this._sheetPanel && typeof document !== 'undefined') {
+            const root = this._sheetPanel.getRootNode?.();
+            const active = (root && root.activeElement) ? root.activeElement : document.activeElement;
+            if (active && typeof this._sheetPanel.contains === 'function' && this._sheetPanel.contains(active) && typeof active.blur === 'function') {
+                active.blur();
+            }
+        }
+
         const videoCode = this.loopManager.videoCode || (typeof window !== 'undefined' ? window.location.pathname.split('/').filter(Boolean).pop() : 'VIDEO');
         const currentSpeed = this.targetVideo?.playbackRate || 1.0;
         const currentUrl = (typeof window !== 'undefined') ? window.location.href.split('#')[0] : '';
@@ -763,29 +771,126 @@ export class MarkerBottomSheet {
         mdText += `\n[${__('markerMdImportLink')}](${deepLinkUrl})\n`;
         mdText += `${__('markerMdFooter')}\n`;
 
+        const modalTitle = _f('markerShareModalTitle', { n: selectedTabs.length });
         const { modal, close } = createModal(`
-            <div class="tm-custom-modal-title">${_f('markerShareModalTitle', { n: selectedTabs.length })}</div>
-            <div class="mp-sheet-share-desc">${__('markerShareModalDesc')}</div>
-            <div class="tm-modal-buttons mp-sheet-share-actions">
-                <button class="tm-custom-modal-copy-url-btn mp-sheet-share-btn-copy-url">${__('markerCopyDeepLinkBtn')}</button>
-                <button class="tm-custom-modal-copy-md-btn mp-sheet-share-btn-copy-md">${__('markerCopyMarkdownBtn')}</button>
-                <button class="tm-custom-modal-close-btn mp-sheet-share-btn-close">${__('cancel')}</button>
+            <div class="tm-custom-modal-content mp-sheet-share-modal">
+                <div class="tm-custom-modal-title">${modalTitle}</div>
+                <div class="mp-sheet-share-desc">${__('markerShareModalDesc')}</div>
+                <div class="tm-modal-buttons mp-sheet-share-actions">
+                    <button type="button" class="tm-custom-modal-copy-url-btn mp-sheet-share-btn-copy-url">${__('markerCopyDeepLinkBtn')}</button>
+                    <button type="button" class="tm-custom-modal-copy-md-btn mp-sheet-share-btn-copy-md">${__('markerCopyMarkdownBtn')}</button>
+                    <button type="button" class="tm-custom-modal-close-btn mp-sheet-share-btn-close">${__('cancel')}</button>
+                </div>
+                <div class="mp-sheet-share-fallback is-hidden">
+                    <div class="mp-sheet-share-fallback-hint">${__('hudClipboardBlocked')}</div>
+                    <textarea class="mp-sheet-share-fallback-text" readonly rows="3"></textarea>
+                    <div class="mp-sheet-share-fallback-actions">
+                        <button type="button" class="mp-sheet-share-btn-select">${__('hudSelectAll')}</button>
+                        <button type="button" class="mp-sheet-share-btn-native is-hidden">${__('hudSystemCopy')}</button>
+                    </div>
+                </div>
             </div>
         `);
 
-        modal.querySelector('.tm-custom-modal-copy-url-btn').addEventListener('click', () => {
-            copyToClipboard(deepLinkUrl);
-            Toast(__('markerDeepLinkCopied'), 2000, 'success');
-            close();
+        const copyUrlBtn = modal.querySelector('.tm-custom-modal-copy-url-btn');
+        const copyMdBtn = modal.querySelector('.tm-custom-modal-copy-md-btn');
+        const closeBtn = modal.querySelector('.tm-custom-modal-close-btn');
+        const fallbackBox = modal.querySelector('.mp-sheet-share-fallback');
+        const fallbackTextarea = modal.querySelector('.mp-sheet-share-fallback-text');
+        const selectBtn = modal.querySelector('.mp-sheet-share-btn-select');
+        const nativeShareBtn = modal.querySelector('.mp-sheet-share-btn-native');
+
+        let isCopying = false;
+        let currentFallbackText = '';
+        let currentFallbackSuccessMsg = '';
+
+        const selectFallbackText = () => {
+            if (!fallbackTextarea) return;
+            try {
+                fallbackTextarea.focus({ preventScroll: true });
+            } catch (_) {
+                try { fallbackTextarea.focus(); } catch (__) {}
+            }
+            if (typeof fallbackTextarea.select === 'function') {
+                fallbackTextarea.select();
+            }
+            if (typeof fallbackTextarea.setSelectionRange === 'function') {
+                fallbackTextarea.setSelectionRange(0, fallbackTextarea.value.length);
+            }
+        };
+
+        const showFallback = (text, successMsg) => {
+            currentFallbackText = text;
+            currentFallbackSuccessMsg = successMsg;
+            if (fallbackBox) fallbackBox.classList.remove('is-hidden');
+            if (fallbackTextarea) {
+                fallbackTextarea.value = text;
+            }
+            if (nativeShareBtn) {
+                const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+                nativeShareBtn.classList.toggle('is-hidden', !canNativeShare);
+            }
+            selectFallbackText();
+            Toast(__('hudClipboardBlocked'), 3500, 'warning');
+        };
+
+        const handleCopyAction = async (text, successMsg) => {
+            if (isCopying) return;
+            isCopying = true;
+            try {
+                const ok = await copyToClipboard(text);
+                if (ok) {
+                    Toast(successMsg, 2000, 'success');
+                    close();
+                } else {
+                    showFallback(text, successMsg);
+                }
+            } finally {
+                isCopying = false;
+            }
+        };
+
+        copyUrlBtn?.addEventListener('click', () => {
+            handleCopyAction(deepLinkUrl, __('markerDeepLinkCopied'));
         });
 
-        modal.querySelector('.tm-custom-modal-copy-md-btn').addEventListener('click', () => {
-            copyToClipboard(mdText);
-            Toast(__('markerMarkdownCopied'), 2000, 'success');
-            close();
+        copyMdBtn?.addEventListener('click', () => {
+            handleCopyAction(mdText, __('markerMarkdownCopied'));
         });
 
-        modal.querySelector('.tm-custom-modal-close-btn').addEventListener('click', close);
+        closeBtn?.addEventListener('click', close);
+
+        fallbackTextarea?.addEventListener('click', () => {
+            selectFallbackText();
+        });
+
+        selectBtn?.addEventListener('click', () => {
+            selectFallbackText();
+            if (currentFallbackText && copyViaExecCommand(currentFallbackText)) {
+                Toast(currentFallbackSuccessMsg || __('markerDeepLinkCopied'), 2000, 'success');
+                close();
+            } else {
+                Toast(__('hudIosLongPress'), 2500, 'info');
+            }
+        });
+
+        nativeShareBtn?.addEventListener('click', async () => {
+            if (!currentFallbackText || typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
+                return;
+            }
+            try {
+                await navigator.share({
+                    title: modalTitle,
+                    text: currentFallbackText
+                });
+                Toast(__('hudIosSheetOk'), 2200, 'success');
+                close();
+            } catch (err) {
+                if (err && err.name === 'AbortError') return;
+                selectFallbackText();
+                Toast(__('hudIosLongPress'), 2500, 'info');
+            }
+        });
     }
 
     /**

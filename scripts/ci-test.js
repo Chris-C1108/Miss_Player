@@ -261,6 +261,11 @@ runStep('执行全局语言总控与 5 语种本地化单元测试', () => {
     execSync('node tests/i18n-global-master.test.mjs', { stdio: 'inherit' });
 });
 
+// 4.39 片段列表分享与 iOS Safari 剪贴板兜底单元测试
+runStep('执行片段列表分享与 iOS Safari 剪贴板单元测试', () => {
+    execSync('node tests/share-clipboard-ios.test.mjs', { stdio: 'inherit' });
+});
+
 // 5. 沙箱无报错启动验证
 runStep('无头浏览器沙箱安全启动测试', () => {
     const code = fs.readFileSync('dist/miss_player.user.js', 'utf8');
