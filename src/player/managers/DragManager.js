@@ -60,6 +60,8 @@ export class DragManager {
     
     startHandleDrag(e) {
         this.isDraggingHandle = true;
+        this._autoHidControlsThisDrag = false;
+        this._activeDetent = null;
         this.handle.classList.add('dragging');
         if (this.container) {
             this.container.classList.add('is-resizing');
@@ -72,7 +74,11 @@ export class DragManager {
             // 用户在收缩态下拖动手柄：保持当前看到的大小状态作为基准调整，绝不瞬移跳回历史展开大小
             this.startHeight = currentVisibleHeight;
             if (this.uiManager) {
-                this.uiManager.customHeightPortrait = `${currentVisibleHeight}px`;
+                if (this.uiManager.controlsVisible) {
+                    this.uiManager.customHeightPortrait = `${currentVisibleHeight}px`;
+                } else {
+                    this.uiManager.customHiddenHeightPortrait = `${currentVisibleHeight}px`;
+                }
                 this.uiManager.isCustomResized = true;
                 this.uiManager.isCustomResizedPortrait = true;
             }
@@ -84,19 +90,11 @@ export class DragManager {
             this.startHeight = this.container ? this.container.offsetHeight : 0;
         }
 
-        // 如果在收起态下拖拽手柄，立即唤醒控制栏
-        if (this.uiManager && !this.uiManager.controlsVisible) {
-            this.uiManager.showControls();
-            if (isCollapsed && this.container && currentVisibleHeight > 0) {
-                this.container.style.height = `${currentVisibleHeight}px`;
-            }
-        }
-
         // 核心同步：拖动手柄时即时更新 SwipeManager 约束，并按需唤醒 Minimap 微缩指示器
         const swipeManager = this.uiManager?.swipeManager || this.playerCore?.swipeManager;
         if (swipeManager) {
             swipeManager._doUpdateConstraints();
-            if (swipeManager.maxOffset > 0 && swipeManager.container) {
+            if ((swipeManager.maxOffset > 0 || swipeManager.maxOffsetY > 0) && swipeManager.container) {
                 swipeManager.container.classList.add('is-swiping');
             }
         }
@@ -139,31 +137,94 @@ export class DragManager {
         const currentY = touch ? e.touches[0].clientY : e.clientY;
         const deltaY = currentY - this.startY;
 
-        // 获取容器当前的最小高度与最大高度限制 (不超过 80vh)
-        const maxAllowedHeight = window.innerHeight * 0.8;
-        const minHeight = Math.min(parseFloat(this.container.style.minHeight) || window.innerWidth * (9/16), maxAllowedHeight);
-        
-        // 处理Y轴 (调整高度，上限设为 maxAllowedHeight)
-        const newHeight = Math.min(Math.max(minHeight, this.startHeight + deltaY), maxAllowedHeight);
+        // 统一从 UIManager 竖屏高度边界引擎读取上下限与安全区阈值
+        const bounds = this.uiManager?.getPortraitHeightBounds?.();
+        const maxAllowedHeight = bounds ? bounds.maxHeight : Math.round(window.innerHeight * 0.85);
+        const minHeight = bounds
+            ? bounds.minHeight
+            : Math.min(parseFloat(this.container.style.minHeight) || window.innerWidth * (9 / 16), maxAllowedHeight);
+        const safeAbovePanelHeight = bounds ? bounds.safeAbovePanelHeight : maxAllowedHeight;
+        const naturalFitWidthHeight = bounds ? bounds.naturalFitWidthHeight : minHeight;
+
+        const rawHeight = this.startHeight + deltaY;
+
+        // 过线自动收起控制栏接力：在手机控制栏显示态继续向下拖拽越过控制栏上沿时，自动收起控制栏释放大屏空间
+        if (
+            this.uiManager &&
+            !this.uiManager.isLandscape &&
+            !this.uiManager.isFloatingControlPanel &&
+            this.uiManager.controlsVisible &&
+            !this._autoHidControlsThisDrag &&
+            rawHeight > safeAbovePanelHeight + 24
+        ) {
+            this._autoHidControlsThisDrag = true;
+            this.uiManager.hideControls(true);
+            if (window.navigator && window.navigator.vibrate) {
+                window.navigator.vibrate(5);
+            }
+        }
+
+        // 轻磁吸停靠点（±10px）：控制面板上沿贴合线 / 满宽无裁切自然高度
+        let targetHeight = rawHeight;
+        const detents = [];
+        if (this.uiManager && !this.uiManager.isLandscape && !this.uiManager.isFloatingControlPanel) {
+            detents.push({ key: 'safe-above-panel', value: safeAbovePanelHeight });
+        }
+        if (naturalFitWidthHeight >= minHeight + 16 && naturalFitWidthHeight <= maxAllowedHeight - 16) {
+            detents.push({ key: 'natural-fit-width', value: naturalFitWidthHeight });
+        }
+
+        let matchedDetent = null;
+        let bestDist = 11;
+        for (const d of detents) {
+            const dist = Math.abs(rawHeight - d.value);
+            if (dist <= 10 && dist < bestDist) {
+                bestDist = dist;
+                matchedDetent = d;
+            }
+        }
+        if (matchedDetent) {
+            targetHeight = matchedDetent.value;
+            if (this._activeDetent !== matchedDetent.key) {
+                this._activeDetent = matchedDetent.key;
+                if (window.navigator && window.navigator.vibrate) {
+                    window.navigator.vibrate(8);
+                }
+            }
+        } else {
+            this._activeDetent = null;
+        }
+
+        const newHeight = Math.min(Math.max(minHeight, targetHeight), maxAllowedHeight);
         this.container.style.height = newHeight + 'px';
 
-        // 标记用户手动调整了高度，防止被 resize 事件重置，同时保存对应方向的高数值
+        // 标记用户手动调整了高度，防止被 resize 事件重置，同时区分控制栏显隐两态保存
         if (this.uiManager) {
             this.uiManager.isCustomResized = true;
             this.uiManager.isCustomResizedPortrait = true;
             if (!this.uiManager.isLandscape) {
-                this.uiManager.customHeightPortrait = newHeight + 'px';
+                if (!this.uiManager.controlsVisible) {
+                    this.uiManager.customHiddenHeightPortrait = newHeight + 'px';
+                    if (this.uiManager.customHeightPortrait) {
+                        const existing = parseFloat(this.uiManager.customHeightPortrait);
+                        if (!isNaN(existing) && existing > safeAbovePanelHeight) {
+                            this.uiManager.customHeightPortrait = safeAbovePanelHeight + 'px';
+                        }
+                    }
+                } else {
+                    this.uiManager.customHeightPortrait = newHeight + 'px';
+                }
             } else {
                 this.uiManager.customHeightLandscape = newHeight + 'px';
             }
         }
 
-        // 随着手柄垂直拉伸高度，视频有效渲染尺寸动态发生变化，即时同步 SwipeManager 几何约束并刷新 Minimap
+        // 随着手柄垂直拉伸高度，视频有效渲染尺寸动态发生变化，即时同步 SwipeManager 双轴几何约束并刷新 Minimap
         const swipeManager = this.uiManager?.swipeManager || this.playerCore?.swipeManager;
         if (swipeManager) {
             swipeManager._doUpdateConstraints();
             if (swipeManager.container) {
-                if (swipeManager.maxOffset > 0) {
+                if (swipeManager.maxOffset > 0 || swipeManager.maxOffsetY > 0) {
                     swipeManager.container.classList.add('is-swiping');
                     swipeManager._updateMinimapViewport();
                 } else {
@@ -181,6 +242,8 @@ export class DragManager {
     _handleDragEnd(e) {
         if (!this.isDraggingHandle) return;
         this.isDraggingHandle = false;
+        this._autoHidControlsThisDrag = false;
+        this._activeDetent = null;
         this.handle.classList.remove('dragging');
         if (this.container) {
             this.container.classList.remove('is-resizing');
@@ -196,6 +259,9 @@ export class DragManager {
         // 清理存储的引用
         this.handleMoveHandler = null;
         this.handleEndHandler = null;
+
+        const subMgr = this.uiManager?.managers?.subtitleManager || this.uiManager?.controlManager?.subtitleManager;
+        subMgr?._syncOverlayGeometry?.();
 
         // 拖动结束：平滑淡出 Minimap
         const swipeManager = this.uiManager?.swipeManager || this.playerCore?.swipeManager;

@@ -115,16 +115,24 @@ export class EventManager {
                         const absY = Math.abs(dy);
 
                         if (dy < 0 && absY >= absX) {
-                            if (absY > 2) {
-                                this._touchScrollGestureDecided = 'allow-up';
+                            const swipeMgr = this.managers?.swipeManager;
+                            const canPanUp = Boolean(swipeMgr && typeof swipeMgr.canPanUp === 'function' && swipeMgr.canPanUp());
+                            if (canPanUp) {
+                                if (absY > 2) {
+                                    this._touchScrollGestureDecided = 'block';
+                                }
+                            } else {
+                                if (absY > 2) {
+                                    this._touchScrollGestureDecided = 'allow-up';
+                                }
+                                return;
                             }
-                            return;
                         }
                         if (dy === 0 && absX <= 4) {
                             return;
                         }
-                        // 明显向下或横向拖拽时锁定拦截，保留下拉关闭与横向平移手势
-                        if (dy > 3 || (absX > absY && absX > 4)) {
+                        // 明显向下、横向拖拽或竖屏视频纵轴可上移时锁定拦截，保留下拉关闭与横/纵向平移手势
+                        if (dy > 3 || (absX > absY && absX > 4) || this._touchScrollGestureDecided === 'block') {
                             this._touchScrollGestureDecided = 'block';
                         } else {
                             return;

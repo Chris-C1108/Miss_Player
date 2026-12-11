@@ -149,9 +149,12 @@ console.log('✅ 6. 手柄拖拽与 Minimap 联动守卫验证通过');
 console.log('▶ 7. 验证通用媒体盒模型缩放与 Web Components 挂载解耦...');
 const playerCssCode = fs.readFileSync('src/player/ui/styles/01_core/_layout.css', 'utf8');
 assert.ok(
-    playerCssCode.includes('width: auto !important;') &&
-    playerCssCode.includes('max-width: none !important;'),
-    '_player.css 必须保持 width: auto !important 与 max-width: none !important，保障竖屏下拉等比放大'
+    playerCssCode.includes('--mp-video-w: auto;') &&
+    playerCssCode.includes('--mp-video-max-w: none;') &&
+    playerCssCode.includes('width: var(--mp-video-w, auto) !important;') &&
+    playerCssCode.includes('max-width: var(--mp-video-max-w, none) !important;') &&
+    playerCssCode.includes('.tm-video-wrapper.is-fit-width'),
+    '_layout.css 必须基于 CSS 变量驱动双轴自适应填充（fit-height 与 is-fit-width），兼顾竖屏下拉等比放大与竖屏视频满宽无黑边'
 );
 
 const hostCssCode = fs.readFileSync('src/player/ui/styles/01_core/_host.css', 'utf8');

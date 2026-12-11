@@ -1,7 +1,120 @@
 import { telemetry } from '../../telemetry';
 
+const DEFAULT_FOCAL_X = 0.5;
+const DEFAULT_FOCAL_Y = 0.40;
+
 /**
- * 视频水平移动管理器 - 全新模块化设计
+ * 计算双轴单溢出自适应填充几何参数与对称 Minimap 指标（纯函数）
+ * @param {Object} params
+ * @returns {Object}
+ */
+export function computeAdaptiveFillMetrics({
+    videoWidth = 0,
+    videoHeight = 0,
+    containerWidth = 0,
+    containerHeight = 0,
+    allowVerticalFill = false,
+    isLandscapeViewport = false,
+    focalX = DEFAULT_FOCAL_X,
+    focalY = DEFAULT_FOCAL_Y
+} = {}) {
+    if (videoWidth <= 0 || videoHeight <= 0 || containerWidth <= 0 || containerHeight <= 0) {
+        return {
+            valid: false,
+            overflowAxis: 'none',
+            fitMode: 'fit-height',
+            renderedWidth: containerWidth || 0,
+            renderedHeight: containerHeight || 0,
+            videoScale: 1,
+            maxOffsetX: 0,
+            maxOffsetY: 0,
+            offsetX: 0,
+            offsetY: 0,
+            minimap: null
+        };
+    }
+
+    const videoAspect = videoWidth / videoHeight;
+    const containerAspect = containerWidth / containerHeight;
+    const EPS = 0.01;
+
+    let fitMode = 'fit-height';
+    let overflowAxis = 'none';
+    let renderedWidth = containerHeight * videoAspect;
+    let renderedHeight = containerHeight;
+    let videoScale = containerHeight / videoHeight;
+    let maxOffsetX = 0;
+    let maxOffsetY = 0;
+
+    if (allowVerticalFill && videoAspect < containerAspect - EPS) {
+        fitMode = 'fit-width';
+        overflowAxis = 'y';
+        renderedWidth = containerWidth;
+        renderedHeight = containerWidth / videoAspect;
+        videoScale = containerWidth / videoWidth;
+        maxOffsetY = Math.max(0, (renderedHeight - containerHeight) / 2);
+    } else if (videoAspect > containerAspect + EPS) {
+        fitMode = 'fit-height';
+        overflowAxis = 'x';
+        renderedHeight = containerHeight;
+        renderedWidth = containerHeight * videoAspect;
+        videoScale = containerHeight / videoHeight;
+        maxOffsetX = Math.max(0, (renderedWidth - containerWidth) / 2);
+    }
+
+    const clampedFocalX = Math.max(0, Math.min(1, Number.isFinite(focalX) ? focalX : DEFAULT_FOCAL_X));
+    const clampedFocalY = Math.max(0, Math.min(1, Number.isFinite(focalY) ? focalY : DEFAULT_FOCAL_Y));
+
+    const offsetX = maxOffsetX > 0
+        ? Math.max(-maxOffsetX, Math.min((0.5 - clampedFocalX) * renderedWidth, maxOffsetX))
+        : 0;
+    const offsetY = maxOffsetY > 0
+        ? Math.max(-maxOffsetY, Math.min((0.5 - clampedFocalY) * renderedHeight, maxOffsetY))
+        : 0;
+
+    const usePortraitBox = !isLandscapeViewport && videoAspect < 1;
+    const maxW = usePortraitBox ? 45 : 80;
+    const maxH = usePortraitBox ? 80 : 45;
+    let miniW = maxW;
+    let miniH = Math.round(maxW / videoAspect);
+    if (miniH > maxH) {
+        miniH = maxH;
+        miniW = Math.round(maxH * videoAspect);
+    }
+
+    const viewportW = Math.min(miniW, renderedWidth > 0 ? (containerWidth / renderedWidth) * miniW : miniW);
+    const viewportH = Math.min(miniH, renderedHeight > 0 ? (containerHeight / renderedHeight) * miniH : miniH);
+    const maxTravelX = Math.max(0, miniW - viewportW);
+    const maxTravelY = Math.max(0, miniH - viewportH);
+    const miniX = maxOffsetX > 0 ? ((maxOffsetX - offsetX) / (2 * maxOffsetX)) * maxTravelX : 0;
+    const miniY = maxOffsetY > 0 ? ((maxOffsetY - offsetY) / (2 * maxOffsetY)) * maxTravelY : 0;
+
+    return {
+        valid: true,
+        overflowAxis,
+        fitMode,
+        renderedWidth,
+        renderedHeight,
+        videoScale,
+        maxOffsetX,
+        maxOffsetY,
+        offsetX,
+        offsetY,
+        minimap: {
+            width: miniW,
+            height: miniH,
+            viewportWidth: viewportW,
+            viewportHeight: viewportH,
+            maxTravelX,
+            maxTravelY,
+            x: miniX,
+            y: miniY
+        }
+    };
+}
+
+/**
+ * 视频双轴自适应平移与微缩图管理器 - 全新模块化设计
  */
 export class VideoSwipeManager {
     constructor(videoElement, containerElement, handleElement, uiElements = null, onClose = null, uiManager = null) {
@@ -13,10 +126,22 @@ export class VideoSwipeManager {
         this.onClose = onClose;
         this.uiManager = uiManager;
         this._touchPreventDefault = (e) => {
-            // 垂直拖拽下拉关闭时阻止浏览器默认滚动行为；上滑手势（移动端横/竖屏）一律放行穿透，驱动宿主滚动触发 Safari 自动全屏
+            // 垂直拖拽下拉关闭时阻止浏览器默认滚动行为；上滑手势（移动端横/竖屏）一律放行穿透，驱动宿主滚动触发 Safari 自动全屏（竖屏视频可纵轴平移且未到底边时优先平移）
             if (this.isDragging && e.touches && e.touches.length > 0) {
+                if (this.dragDirection === 'vertical' && this._verticalMode === 'pan-y') {
+                    if (e.cancelable) {
+                        e.preventDefault();
+                    }
+                    return;
+                }
                 const dy = e.touches[0].clientY - this.startY;
                 const dx = e.touches[0].clientX - this.startX;
+                if (this.dragDirection === null && dy < 0 && Math.abs(dy) >= Math.abs(dx) && this.canPanUp()) {
+                    if (e.cancelable) {
+                        e.preventDefault();
+                    }
+                    return;
+                }
                 if ((this.dragDirection === 'vertical' && this.deltaY < 0) ||
                     (this.dragDirection === null && dy <= 0 && Math.abs(dy) >= Math.abs(dx))) {
                     return;
@@ -31,14 +156,22 @@ export class VideoSwipeManager {
 
         // 状态管理
         this.offset = 0;          // 当前水平偏移量
-        this.maxOffset = 0;       // 最大偏移量限制
+        this.offsetY = 0;         // 当前垂直偏移量
+        this.maxOffset = 0;       // 最大水平偏移量限制
+        this.maxOffsetY = 0;      // 最大垂直偏移量限制
+        this.overflowAxis = 'none'; // 'x' | 'y' | 'none'
+        this.fitMode = 'fit-height'; // 'fit-height' | 'fit-width'
+        this.focalX = DEFAULT_FOCAL_X;
+        this.focalY = DEFAULT_FOCAL_Y;
         this.isDragging = false;  // 视频拖动状态
         this.isHandleDragging = false; // 手柄拖动状态
         this.startX = 0;          // 拖动起始X坐标
         this.startY = 0;          // 新增：拖动起始Y坐标
         this.dragDirection = null; // 新增：拖动方向锁定 ('horizontal', 'vertical', or null)
+        this._verticalMode = null; // 'pan-y' | 'dismiss' | 'safari-scroll' | null
         this.deltaY = 0;          // 新增：当前垂直位移
-        this.startOffset = 0;     // 拖动起始偏移量
+        this.startOffset = 0;     // 拖动起始水平偏移量
+        this.startOffsetY = 0;    // 拖动起始垂直偏移量
         this.lastSnapPosition = null; // 上次吸附位置，用于判断是否需要震动
         this.wasDragging = false;      // 新增：标记是否刚完成拖动操作
         this.dragEndTimestamp = 0;     // 新增：记录拖动结束的时间戳
@@ -50,13 +183,23 @@ export class VideoSwipeManager {
         this.videoHeight = 0;     // 视频自然高度
         this.containerWidth = 0;  // 容器宽度
         this.containerHeight = 0; // 容器高度
+        this.renderedWidth = 0;   // 实际渲染宽度
+        this.renderedHeight = 0;  // 实际渲染高度
         this.videoScale = 1;      // 视频缩放比例
+        this.minimapMaxTravel = 0;
+        this.minimapMaxTravelX = 0;
+        this.minimapMaxTravelY = 0;
 
         // 惯性滚动相关
         this.velocityTracker = {
             positions: [],       // 存储最近的位置记录
             lastTimestamp: 0,    // 上次记录时间
             currentVelocity: 0   // 当前速度
+        };
+        this.velocityTrackerY = {
+            positions: [],
+            lastTimestamp: 0,
+            currentVelocity: 0
         };
 
         // 手柄惯性滚动数据
@@ -93,14 +236,39 @@ export class VideoSwipeManager {
         this.uiManager = uiManager;
     }
 
+    _getTransformTarget() {
+        const core = this.playerCore || this.uiManager?.playerCore;
+        return core?.mediaHostElement || this.video;
+    }
+
+    _allowVerticalAdaptiveFill() {
+        const uiMgr = this.uiManager || this.playerCore?.uiManager;
+        return Boolean(uiMgr && !uiMgr.isLandscape && !uiMgr.isSidebarHidden);
+    }
+
+    hasOverflow() {
+        return this.maxOffset > 0 || this.maxOffsetY > 0;
+    }
+
+    canPanUp() {
+        return this.overflowAxis === 'y' && this.maxOffsetY > 0 && this.offsetY > -this.maxOffsetY + 1;
+    }
+
+    canPanDown() {
+        return this.overflowAxis === 'y' && this.maxOffsetY > 0 && this.offsetY < this.maxOffsetY - 1;
+    }
+
     /**
      * 初始化管理器
      */
     _init() {
         console.log('[VideoSwipeManager] 初始化管理器');
         // 设置视频元素性能相关样式，不修改原始布局样式
-        this.video.style.willChange = 'transform'; // 优化性能
-        this.video.style.transition = 'transform 0.2s cubic-bezier(0.215, 0.61, 0.355, 1)';
+        const transformTarget = this._getTransformTarget();
+        if (transformTarget) {
+            transformTarget.style.willChange = 'transform';
+            transformTarget.style.transition = 'transform 0.2s cubic-bezier(0.215, 0.61, 0.355, 1)';
+        }
 
         // 创建并插入微缩指示器 DOM
         if (this.container) {
@@ -146,43 +314,41 @@ export class VideoSwipeManager {
     }
 
     /**
-     * 计算视频的有效边界和可移动范围
+     * 计算视频的有效边界和双轴可移动范围
      * @private
      */
     _updateVideoDimensions() {
-        // 获取视频自然尺寸
         this.videoWidth = this.video.videoWidth || this.video.naturalWidth || 0;
         this.videoHeight = this.video.videoHeight || this.video.naturalHeight || 0;
-
-        // 获取容器尺寸
         this.containerWidth = this.container.offsetWidth;
         this.containerHeight = this.container.offsetHeight;
 
-        // 如果视频或容器尺寸无效，则不继续计算
-        if (this.videoWidth <= 0 || this.videoHeight <= 0 ||
-            this.containerWidth <= 0 || this.containerHeight <= 0) {
-            this.videoScale = 1;
-            this.maxOffset = 0;
-            return false;
+        const uiMgr = this.uiManager || this.playerCore?.uiManager;
+        const metrics = computeAdaptiveFillMetrics({
+            videoWidth: this.videoWidth,
+            videoHeight: this.videoHeight,
+            containerWidth: this.containerWidth,
+            containerHeight: this.containerHeight,
+            allowVerticalFill: this._allowVerticalAdaptiveFill(),
+            isLandscapeViewport: Boolean(uiMgr?.isLandscape),
+            focalX: this.focalX,
+            focalY: this.focalY
+        });
+
+        this._lastMetrics = metrics;
+        this.overflowAxis = metrics.overflowAxis;
+        this.fitMode = metrics.fitMode;
+        this.renderedWidth = metrics.renderedWidth;
+        this.renderedHeight = metrics.renderedHeight;
+        this.videoScale = metrics.videoScale;
+        this.maxOffset = metrics.maxOffsetX;
+        this.maxOffsetY = metrics.maxOffsetY;
+
+        if (this.container && this.container.classList) {
+            this.container.classList.toggle('is-fit-width', metrics.fitMode === 'fit-width');
         }
 
-        // 获取视频元素容器内的理论渲染实际宽度 (基于 height: 100% contain 几何渲染特性)
-        const videoAspect = this.videoWidth / this.videoHeight;
-        const renderedVideoWidth = this.containerHeight * videoAspect;
-
-        this.videoScale = this.containerHeight / this.videoHeight;
-
-        // 若视频渲染宽度未超过容器宽度（例如矮视频或竖屏），不可水平滑动以防止露出左右黑边
-        if (renderedVideoWidth <= this.containerWidth) {
-            this.maxOffset = 0;
-            return true;
-        }
-
-        // 计算最大水平偏移量 (视频超出容器的部分的一半，确保边缘严丝合缝)
-        const overflow = renderedVideoWidth - this.containerWidth;
-        this.maxOffset = overflow / 2;
-
-        return true;
+        return metrics.valid;
     }
 
     /**
@@ -205,95 +371,94 @@ export class VideoSwipeManager {
     _doUpdateConstraints() {
         if (!this.container || !this.video) return false;
 
-        // 更新视频尺寸和约束
         const dimensionsUpdated = this._updateVideoDimensions();
+        const metrics = this._lastMetrics;
 
-        // 如果尺寸计算失败或视频宽度不超过容器，则无需移动
-        // 无论是否有横向移动余地，只要视频宽高比有效，预先计算并固化 Minimap 的基础尺寸与比例
+        // 无论是否有可平移余地，只要视频宽高比有效，预先计算并固化 Minimap 的基础尺寸与比例
         if (this.minimap && this.videoWidth > 0 && this.videoHeight > 0) {
-            this.minimap.style.visibility = '';
-            const ratio = this.videoWidth / this.videoHeight;
-            if (ratio > 0) {
-                const maxW = 80;
-                const maxH = 45;
-                let miniW = maxW;
-                let miniH = Math.round(maxW / ratio);
-                if (miniH > maxH) {
-                    miniH = maxH;
-                    miniW = Math.round(maxH * ratio);
+            if (metrics?.minimap) {
+                this.minimap.style.visibility = '';
+                const mm = metrics.minimap;
+                this.minimap.style.width = `${mm.width}px`;
+                this.minimap.style.height = `${mm.height}px`;
+                if (this.minimapViewport) {
+                    this.minimapViewport.style.width = `${mm.viewportWidth}px`;
+                    this.minimapViewport.style.height = `${mm.viewportHeight}px`;
                 }
-                this.minimap.style.width = `${miniW}px`;
-                this.minimap.style.height = `${miniH}px`;
-
-                // 预先计算并固化 Minimap Viewport 的像素尺寸与可滑动区间，避免在 pointermove 中调用 getBoundingClientRect 触发重排
-                const videoRenderedWidth = (this.videoWidth * this.videoScale) || this.containerWidth;
-                if (videoRenderedWidth > 0 && this.minimapViewport) {
-                    const viewportW = Math.min(miniW, (this.containerWidth / videoRenderedWidth) * miniW);
-                    this.minimapViewport.style.width = `${viewportW}px`;
-                    this.minimapMaxTravel = Math.max(0, miniW - viewportW);
-                }
+                this.minimapMaxTravelX = mm.maxTravelX;
+                this.minimapMaxTravelY = mm.maxTravelY;
+                this.minimapMaxTravel = mm.maxTravelX;
             }
         }
 
-        if (!dimensionsUpdated || this.maxOffset <= 0) {
-            // 重置到居中位置
-            this._applyOffset(0, false);
-            // 更新手柄状态为禁用移动，但宽度相应设置
+        if (!dimensionsUpdated || !this.hasOverflow()) {
+            this._applyOffset(0, false, 0);
             this._updateHandleState(false);
             return false;
         }
 
-        // 限制当前偏移量在新的范围内
-        this.offset = Math.max(-this.maxOffset, Math.min(this.offset, this.maxOffset));
-
-        // 应用可能调整后的偏移量
-        this._applyOffset(this.offset, false);
-
-        // 更新手柄状态为可用
-        this._updateHandleState(true);
-
+        const nextOffsetX = metrics ? metrics.offsetX : 0;
+        const nextOffsetY = metrics ? metrics.offsetY : 0;
+        this._applyOffset(nextOffsetX, false, nextOffsetY);
+        this._updateHandleState(this.maxOffset > 0);
         this._updateMinimapViewport();
 
         return true;
     }
 
     /**
-     * 应用偏移量到视频元素
-     * @param {number} offset - 要应用的偏移量
+     * 应用双轴偏移量到媒体目标元素
+     * @param {number} offset - 要应用的水平偏移量
      * @param {boolean} animate - 是否使用动画过渡
+     * @param {number} [offsetY=this.offsetY] - 要应用的垂直偏移量
      */
-    _applyOffset(offset, animate = true) {
-        // 确保偏移量在有效范围内
-        this.offset = Math.max(-this.maxOffset, Math.min(offset, this.maxOffset));
+    _applyOffset(offset, animate = true, offsetY = this.offsetY) {
+        this.offset = this.maxOffset > 0
+            ? Math.max(-this.maxOffset, Math.min(offset, this.maxOffset))
+            : 0;
+        this.offsetY = this.maxOffsetY > 0
+            ? Math.max(-this.maxOffsetY, Math.min(offsetY, this.maxOffsetY))
+            : 0;
 
-        if (animate) {
-            this.video.style.transition = 'transform 0.2s cubic-bezier(0.215, 0.61, 0.355, 1)';
-        } else {
-            this.video.style.transition = 'none';
+        if (this.maxOffset > 0 && this.renderedWidth > 0) {
+            this.focalX = Math.max(0, Math.min(1, 0.5 - (this.offset / this.renderedWidth)));
+        }
+        if (this.maxOffsetY > 0 && this.renderedHeight > 0) {
+            this.focalY = Math.max(0, Math.min(1, 0.5 - (this.offsetY / this.renderedHeight)));
         }
 
-        // 使用transform而不是left，利用GPU加速
-        this.video.style.transform = `translateX(${this.offset}px)`;
+        const target = this._getTransformTarget();
+        if (target) {
+            target.style.transition = animate
+                ? 'transform 0.2s cubic-bezier(0.215, 0.61, 0.355, 1)'
+                : 'none';
+            target.style.transform = `translate3d(${this.offset}px, ${this.offsetY}px, 0)`;
+        }
 
-        // 同步更新手柄位置
         this._updateHandlePosition();
-
-        // 更新微缩图Viewport指示器
         this._updateMinimapViewport();
 
         return this;
     }
 
     /**
-     * 更新微缩地图中的视口高亮框位置 (使用 GPU transform 零延迟跟手)
+     * 更新微缩地图中的视口高亮框位置 (使用 GPU translate3d 双轴零延迟跟手)
      * @private
      */
     _updateMinimapViewport() {
-        if (!this.minimapViewport || this.maxOffset <= 0) return;
-        
-        // 映射 offset 到 minimapMaxTravel (GPU 加速 transform 替代 left，实现 100% 实时跟手)
-        const miniX = ((this.maxOffset - this.offset) / (2 * this.maxOffset)) * (this.minimapMaxTravel || 0);
-        this.minimapViewport.style.transform = `translateX(${miniX}px)`;
+        if (!this.minimapViewport) return;
+        if (!this.hasOverflow()) {
+            this.minimapViewport.style.transform = 'translate3d(0px, 0px, 0)';
+            return;
+        }
+
+        const miniX = this.maxOffset > 0
+            ? ((this.maxOffset - this.offset) / (2 * this.maxOffset)) * (this.minimapMaxTravelX || 0)
+            : 0;
+        const miniY = this.maxOffsetY > 0
+            ? ((this.maxOffsetY - this.offsetY) / (2 * this.maxOffsetY)) * (this.minimapMaxTravelY || 0)
+            : 0;
+        this.minimapViewport.style.transform = `translate3d(${miniX}px, ${miniY}px, 0)`;
     }
 
     /**
@@ -307,12 +472,12 @@ export class VideoSwipeManager {
         this._updateHandleWidth();
 
         const handleContainer = this.handle.parentElement;
+        const target = this._getTransformTarget();
 
         if (enabled && this.maxOffset > 0) {
             // 画面超宽/放大，存在可移动余地：激活水平拖动手柄
             this.handle.classList.remove('is-locked');
             this.handle.classList.add('is-active');
-            this.video.style.cursor = 'grab';
 
             if (handleContainer) {
                 handleContainer.classList.remove('is-locked');
@@ -321,11 +486,14 @@ export class VideoSwipeManager {
             // 画面无左右移动余地 (maxOffset <= 0)：仅锁定水平平移，手柄垂直拉伸放大视频保持 100% 可用！
             this.handle.classList.add('is-locked');
             this.handle.classList.remove('is-active');
-            this.video.style.cursor = 'default';
 
             if (handleContainer) {
                 handleContainer.classList.add('is-locked');
             }
+        }
+
+        if (target) {
+            target.style.cursor = this.hasOverflow() ? 'grab' : 'default';
         }
 
         // 立即更新手柄物理位移
@@ -350,7 +518,7 @@ export class VideoSwipeManager {
 
         // 视频实际渲染宽度
         const videoAspect = (this.videoWidth && this.videoHeight) ? (this.videoWidth / this.videoHeight) : (16 / 9);
-        const renderedVideoWidth = (this.containerHeight * videoAspect) || this.containerWidth;
+        const renderedVideoWidth = this.renderedWidth || ((this.containerHeight * videoAspect) || this.containerWidth);
 
         if (renderedVideoWidth <= this.containerWidth) {
             this.handle.style.width = '72px';
@@ -425,42 +593,45 @@ export class VideoSwipeManager {
         this._updateVelocityTracker(this.velocityTracker, x);
     }
 
+    _computeInertiaTarget(velocity, currentOffset, maxOffset) {
+        if (Math.abs(velocity) < 0.1 || maxOffset <= 0) return null;
+        const deceleration = 0.002;
+        const distance = (velocity * velocity) / (2 * deceleration) * Math.sign(velocity);
+        const targetOffset = Math.max(-maxOffset, Math.min(currentOffset + distance, maxOffset));
+        const duration = Math.min(Math.abs(velocity / deceleration) * 0.8, 400);
+        return { targetOffset, duration };
+    }
+
     /**
-     * 应用惯性滚动
+     * 应用水平惯性滚动
      */
     _applyInertia() {
-        if (Math.abs(this.velocityTracker.currentVelocity) < 0.1) return;
-        
-        // 计算最终位置
-        const velocity = this.velocityTracker.currentVelocity; // 像素/毫秒
-        const deceleration = 0.002; // 减速率
-        const distance = (velocity * velocity) / (2 * deceleration) * Math.sign(velocity);
-        
-        // 计算目标偏移量（考虑边界）
-        let targetOffset = this.offset + distance;
-        targetOffset = Math.max(-this.maxOffset, Math.min(targetOffset, this.maxOffset));
-        
-        // 计算动画持续时间（速度越快，时间越长）
-        const duration = Math.min(
-            Math.abs(velocity / deceleration) * 0.8, // 基于物理的持续时间
-            400 // 最大不超过400ms
-        );
-        
-        // 开始动画
-        this._animateTo(targetOffset, duration);
+        const res = this._computeInertiaTarget(this.velocityTracker.currentVelocity, this.offset, this.maxOffset);
+        if (!res) return;
+        this._animateTo(res.targetOffset, res.duration, this.offsetY);
+    }
+
+    /**
+     * 应用垂直惯性滚动
+     */
+    _applyInertiaY() {
+        const res = this._computeInertiaTarget(this.velocityTrackerY.currentVelocity, this.offsetY, this.maxOffsetY);
+        if (!res) return;
+        this._animateTo(this.offset, res.duration, res.targetOffset);
     }
 
     /**
      * 动画滚动到指定偏移量 (使用 CSS 原生 Transition 替代 rAF 手写帧动画，降低 CPU/GPU 功耗)
-     * @param {number} targetOffset - 目标偏移量
+     * @param {number} targetOffset - 目标水平偏移量
      * @param {number} duration - 动画持续时间(毫秒)
+     * @param {number} [targetOffsetY=this.offsetY] - 目标垂直偏移量
      */
-    _animateTo(targetOffset, duration = 300) {
+    _animateTo(targetOffset, duration = 300, targetOffsetY = this.offsetY) {
         if (this.animation.rafId) {
             cancelAnimationFrame(this.animation.rafId);
             this.animation.rafId = null;
         }
-        this._applyOffset(targetOffset, true);
+        this._applyOffset(targetOffset, true, targetOffsetY);
     }
 
     /**
@@ -491,8 +662,10 @@ export class VideoSwipeManager {
         this.startX = e.clientX;
         this.startY = e.clientY;
         this.dragDirection = null; // 重置拖动方向
+        this._verticalMode = null; // 重置纵轴交互分支
         this.deltaY = 0;          // 重置垂直位移
         this.startOffset = this.offset;
+        this.startOffsetY = this.offsetY;
         this.dragDistance = 0;  // 重置拖动距离
         this._startWindowScrollY = typeof window !== 'undefined' ? (window.scrollY || 0) : 0;
         
@@ -500,13 +673,20 @@ export class VideoSwipeManager {
         this.velocityTracker.positions = [];
         this.velocityTracker.lastTimestamp = Date.now();
         this.velocityTracker.currentVelocity = 0;
+        this.velocityTrackerY.positions = [];
+        this.velocityTrackerY.lastTimestamp = Date.now();
+        this.velocityTrackerY.currentVelocity = 0;
 
-        // 记录初始位置 (仅横向)
+        // 记录初始位置
         this._trackVelocity(e.clientX);
+        this._updateVelocityTracker(this.velocityTrackerY, e.clientY);
         
         // 更新视觉状态
-        this.video.style.cursor = 'grabbing';
-        this.video.style.transition = 'none';
+        const target = this._getTransformTarget();
+        if (target) {
+            target.style.cursor = 'grabbing';
+            target.style.transition = 'none';
+        }
 
         const dragTarget = this.uiElements && this.uiElements.videoWrapper ? this.uiElements.videoWrapper : this.video;
 
@@ -574,7 +754,7 @@ export class VideoSwipeManager {
         if (this.dragDirection === 'horizontal') {
             // 标记正在左右滑动画面，供 CSS 高亮/显示 Minimap
             const dragTarget = this.uiElements && this.uiElements.videoWrapper ? this.uiElements.videoWrapper : this.video;
-            if (dragTarget && dragTarget.classList) {
+            if (this.hasOverflow() && dragTarget && dragTarget.classList) {
                 dragTarget.classList.add('is-swiping');
             }
             
@@ -586,31 +766,66 @@ export class VideoSwipeManager {
                     Math.min(this.startOffset + deltaX, this.maxOffset)
                 );
                 
-                // 应用新偏移量
-                this._applyOffset(newOffset, false);
+                // 应用新偏移量（保持当前纵轴偏移）
+                this._applyOffset(newOffset, false, this.offsetY);
                 // 记录位置用于计算速度
                 this._trackVelocity(e.clientX);
             }
         } else if (this.dragDirection === 'vertical') {
-            // 纵向移动：下拉渐隐/关闭播放器
-            this.deltaY = deltaY;
-            this.dragDistance = Math.max(this.dragDistance, Math.abs(deltaY));
-            
-            if (deltaY > 0) {
-                // 向下滑动：添加正在下滑的标志 class 到 body，隐藏所有控制和面板组件
-                document.body.classList.add('tm-swiping-down');
-                
-                // 向下滑动：仅平移 playerContainer 并保持 opacity=1（防止视频硬件合成层因半透明或移出屏幕被提前挂起），由底层 overlay 渐隐透出宿主原页面
-                if (this.uiElements && this.uiElements.playerContainer) {
-                    this.uiElements.playerContainer.style.transform = `translate3d(0, ${deltaY}px, 0)`;
-                    this.uiElements.playerContainer.style.opacity = '1';
-                    this.uiElements.playerContainer.style.transition = 'none';
+            // 判定纵轴模式（在一次拖拽中仅锁定一次）：纵轴平移 vs 顶边下拉关闭 vs 底边上滑折叠地址栏
+            if (this._verticalMode === null) {
+                if (this.overflowAxis === 'y' && this.maxOffsetY > 0) {
+                    if (deltaY < 0) {
+                        this._verticalMode = (this.startOffsetY > -this.maxOffsetY + 1) ? 'pan-y' : 'safari-scroll';
+                    } else if (deltaY > 0) {
+                        this._verticalMode = (this.startOffsetY < this.maxOffsetY - 1) ? 'pan-y' : 'dismiss';
+                    }
+                } else {
+                    this._verticalMode = deltaY > 0 ? 'dismiss' : 'safari-scroll';
                 }
-                if (this.uiElements && this.uiElements.overlay) {
-                    this.uiElements.overlay.style.opacity = Math.max(0.1, 1 - deltaY / 280);
-                    this.uiElements.overlay.style.transition = 'none';
+            }
+
+            this.deltaY = deltaY;
+
+            if (this._verticalMode === 'pan-y') {
+                this.dragDistance = Math.max(this.dragDistance, Math.abs(deltaY));
+                const dragTarget = this.uiElements && this.uiElements.videoWrapper ? this.uiElements.videoWrapper : this.video;
+                if (dragTarget && dragTarget.classList) {
+                    dragTarget.classList.add('is-swiping');
+                }
+                const newOffsetY = Math.max(-this.maxOffsetY, Math.min(this.startOffsetY + deltaY, this.maxOffsetY));
+                this._applyOffset(this.offset, false, newOffsetY);
+                this._updateVelocityTracker(this.velocityTrackerY, e.clientY);
+            } else if (this._verticalMode === 'dismiss') {
+                this.dragDistance = Math.max(this.dragDistance, Math.abs(deltaY));
+                if (deltaY > 0) {
+                    // 向下滑动：添加正在下滑的标志 class 到 body，隐藏所有控制和面板组件
+                    document.body.classList.add('tm-swiping-down');
+                    
+                    // 向下滑动：仅平移 playerContainer 并保持 opacity=1（防止视频硬件合成层因半透明或移出屏幕被提前挂起），由底层 overlay 渐隐透出宿主原页面
+                    if (this.uiElements && this.uiElements.playerContainer) {
+                        this.uiElements.playerContainer.style.transform = `translate3d(0, ${deltaY}px, 0)`;
+                        this.uiElements.playerContainer.style.opacity = '1';
+                        this.uiElements.playerContainer.style.transition = 'none';
+                    }
+                    if (this.uiElements && this.uiElements.overlay) {
+                        this.uiElements.overlay.style.opacity = Math.max(0.1, 1 - deltaY / 280);
+                        this.uiElements.overlay.style.transition = 'none';
+                    }
+                } else {
+                    document.body.classList.remove('tm-swiping-down');
+                    if (this.uiElements && this.uiElements.playerContainer) {
+                        this.uiElements.playerContainer.style.transform = 'translate3d(0, 0, 0)';
+                        this.uiElements.playerContainer.style.opacity = '1';
+                        this.uiElements.playerContainer.style.transition = 'none';
+                    }
+                    if (this.uiElements && this.uiElements.overlay) {
+                        this.uiElements.overlay.style.opacity = '1';
+                        this.uiElements.overlay.style.transition = 'none';
+                    }
                 }
             } else {
+                this.dragDistance = Math.max(this.dragDistance, Math.abs(deltaY));
                 // 向上滑动/拉回：移除正在下滑的标志 class
                 document.body.classList.remove('tm-swiping-down');
                 
@@ -638,11 +853,11 @@ export class VideoSwipeManager {
             }
         }
 
-        // 阻止默认行为，如页面滚动 (仅在非上滑穿透时阻止，以允许原生向上滚动冒泡)
-        const isUpwardSwipe = this.dragDirection === 'vertical' && deltaY < 0;
-        const isUndeterminedUpward = this.dragDirection === null && deltaY <= 0 && Math.abs(deltaX) <= 5;
+        // 阻止默认行为，如页面滚动 (仅在底边上滑穿透时放行原生滚动，纵轴平移/下拉关闭均消费手势)
+        const isUpwardSafariScroll = this.dragDirection === 'vertical' && this._verticalMode === 'safari-scroll' && deltaY < 0;
+        const isUndeterminedUpward = this.dragDirection === null && deltaY <= 0 && Math.abs(deltaX) <= 5 && !this.canPanUp();
 
-        if (!isUpwardSwipe && !isUndeterminedUpward) {
+        if (!isUpwardSafariScroll && !isUndeterminedUpward) {
             if (e.cancelable) {
                 e.preventDefault();
             }
@@ -670,8 +885,8 @@ export class VideoSwipeManager {
                 });
             }
 
-            // 移动端上滑结束时若原生未接管滚动，平滑滚动微调巩固 Safari 工具栏折叠态
-            if (e.type !== 'pointercancel' && e.pointerType === 'touch' && this.dragDirection === 'vertical' && this.deltaY < -20) {
+            // 移动端上滑结束时若原生未接管滚动且处于 Safari 上滑穿透分支，平滑滚动微调巩固 Safari 工具栏折叠态
+            if (e.type !== 'pointercancel' && e.pointerType === 'touch' && this.dragDirection === 'vertical' && this._verticalMode === 'safari-scroll' && this.deltaY < -20) {
                 if (typeof window !== 'undefined' && (window.scrollY || 0) === (this._startWindowScrollY || 0)) {
                     try {
                         window.scrollBy({ top: 50, behavior: 'smooth' });
@@ -695,7 +910,9 @@ export class VideoSwipeManager {
         if (dragTarget && dragTarget.classList) {
             // 延迟 600ms 移除 is-swiping 类，让 Minimap 在手势/滑动停止后平滑淡出隐藏，而不是立即消失
             setTimeout(() => {
-                if (!this.isDragging && dragTarget && dragTarget.classList) {
+                const dragManager = uiMgr?.dragManager || this.playerCore?.dragManager;
+                const isStillResizing = Boolean(dragManager && dragManager.isDraggingHandle);
+                if (!this.isDragging && !this.isHandleDragging && !isStillResizing && dragTarget && dragTarget.classList) {
                     dragTarget.classList.remove('is-swiping');
                 }
             }, 600);
@@ -715,11 +932,22 @@ export class VideoSwipeManager {
         dragTarget.removeEventListener('touchmove', this._touchPreventDefault);
 
         // 恢复视觉状态
-        this.video.style.cursor = 'grab';
+        const transformTarget = this._getTransformTarget();
+        if (transformTarget) {
+            transformTarget.style.cursor = 'grab';
+        }
         
         if (this.dragDirection === 'vertical') {
-            // 处理纵向下拉拖放释放逻辑
-            if (this.deltaY > 120) {
+            if (this._verticalMode === 'pan-y') {
+                if (this.maxOffsetY > 0) {
+                    this._applyInertiaY();
+                }
+                const subMgr = uiMgr?.managers?.subtitleManager || uiMgr?.controlManager?.subtitleManager;
+                if (subMgr && typeof subMgr._syncOverlayGeometry === 'function') {
+                    subMgr._syncOverlayGeometry();
+                    setTimeout(() => subMgr._syncOverlayGeometry?.(), 240);
+                }
+            } else if (this._verticalMode === 'dismiss' && this.deltaY > 120) {
                 // 拖动距离超过120px，立即在第 0 帧将视频无损归还至宿主原位，彻底消除 1 秒空白期
                 console.log('[VideoSwipeManager] 触发下拉关闭视频（0ms 瞬时归位）');
                 document.body.classList.remove('tm-swiping-down');
@@ -744,10 +972,10 @@ export class VideoSwipeManager {
                         this.uiElements.playerContainer.style.opacity = '';
                         this.uiElements.playerContainer.style.transition = '';
                     }
-                    if (this.video) {
-                        this.video.style.transform = '';
-                        this.video.style.opacity = '';
-                        this.video.style.transition = '';
+                    if (transformTarget) {
+                        transformTarget.style.transform = '';
+                        transformTarget.style.opacity = '';
+                        transformTarget.style.transition = '';
                     }
                     if (this.onClose) {
                         this.onClose();
@@ -774,11 +1002,12 @@ export class VideoSwipeManager {
             }
         }
         
-        const wasUpwardSwipe = this.dragDirection === 'vertical' && this.deltaY < 0;
+        const wasUpwardSafariScroll = this.dragDirection === 'vertical' && this._verticalMode === 'safari-scroll' && this.deltaY < 0;
         this.dragDirection = null; // 重置方向
+        this._verticalMode = null;
 
         // 阻止默认行为 (上滑穿透与 cancel 事件不阻止)
-        if (e.cancelable && !wasUpwardSwipe) {
+        if (e.cancelable && !wasUpwardSafariScroll) {
             e.preventDefault();
         }
     }
@@ -813,12 +1042,15 @@ export class VideoSwipeManager {
         this._cachedHalfTravel = Math.max(0, (containerW - handleW) / 2);
 
         // 更新视觉状态与硬件加速模式
+        const target = this._getTransformTarget();
         this.handle.style.cursor = 'grabbing';
         this.handle.style.transition = 'none';
-        this.video.style.transition = 'none';
+        if (target) {
+            target.style.transition = 'none';
+        }
 
         // 若当前有可移动溢出空间，唤醒小窗 Minimap
-        if (this.maxOffset > 0 && this.container) {
+        if (this.hasOverflow() && this.container) {
             this.container.classList.add('is-swiping');
         }
 
@@ -849,7 +1081,13 @@ export class VideoSwipeManager {
         const newOffset = Math.max(-this.maxOffset, Math.min(this.maxOffset, this.startOffset + offsetDelta));
 
         this.offset = newOffset;
-        this.video.style.transform = `translateX(${newOffset}px)`;
+        const target = this._getTransformTarget();
+        if (target) {
+            target.style.transform = `translate3d(${newOffset}px, ${this.offsetY}px, 0)`;
+        }
+        if (this.maxOffset > 0 && this.renderedWidth > 0) {
+            this.focalX = Math.max(0, Math.min(1, 0.5 - (this.offset / this.renderedWidth)));
+        }
 
         const ratio = newOffset / this.maxOffset;
         const offsetX = Math.round(-ratio * this._cachedHalfTravel);
@@ -998,7 +1236,10 @@ export class VideoSwipeManager {
      * @returns {VideoSwipeManager} 当前实例，支持链式调用
      */
     reset(animate = true) {
-        this._applyOffset(0, animate);
+        this.focalX = DEFAULT_FOCAL_X;
+        this.focalY = DEFAULT_FOCAL_Y;
+        const metrics = this._updateVideoDimensions() ? this._lastMetrics : null;
+        this._applyOffset(metrics ? metrics.offsetX : 0, animate, metrics ? metrics.offsetY : 0);
         this.wasDragging = false; // 重置拖动标记
         return this;
     }
@@ -1036,6 +1277,9 @@ export class VideoSwipeManager {
             this._windowResizeHandler = null;
         }
 
+        if (this.container && this.container.classList) {
+            this.container.classList.remove('is-fit-width', 'is-swiping');
+        }
         const dragTarget = this.uiElements && this.uiElements.videoWrapper ? this.uiElements.videoWrapper : this.video;
         if (dragTarget) {
             dragTarget.removeEventListener('pointerdown', this._pointerDownHandler);

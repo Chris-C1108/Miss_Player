@@ -271,6 +271,11 @@ runStep('执行分享链接零污染试看隔离层单元测试', () => {
     execSync('node tests/shared-capsules-preview.test.mjs', { stdio: 'inherit' });
 });
 
+// 4.41 手机竖屏自适应填充、双轴 Minimap 与尺寸调整单元测试
+runStep('执行手机竖屏自适应填充与双轴 Minimap 单元测试', () => {
+    execSync('node tests/portrait-adaptive-fill.test.mjs', { stdio: 'inherit' });
+});
+
 // 5. 沙箱无报错启动验证
 runStep('无头浏览器沙箱安全启动测试', () => {
     const code = fs.readFileSync('dist/miss_player.user.js', 'utf8');

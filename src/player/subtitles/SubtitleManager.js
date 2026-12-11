@@ -662,7 +662,7 @@ export class SubtitleManager {
         if (video) this._resizeObserver.observe(video);
     }
 
-    /** 按 object-fit: contain 的实际画面矩形对齐字幕层（真动态几何注入） */
+    /** 按 object-fit: contain 的实际画面矩形对齐字幕层（含双轴溢出时的可视视口交集钳制） */
     _syncOverlayGeometry() {
         const layer = this.overlayLayer;
         const video = this.targetVideo;
@@ -688,6 +688,25 @@ export class SubtitleManager {
             top += (height - picH) / 2;
             width = picW;
             height = picH;
+        }
+
+        const wrapper = this.uiManager?.videoWrapper;
+        if (wrapper && typeof wrapper.getBoundingClientRect === 'function') {
+            const wRect = wrapper.getBoundingClientRect();
+            if (wRect.width > 0 && wRect.height > 0) {
+                const wLeft = wRect.left - hRect.left;
+                const wTop = wRect.top - hRect.top;
+                const iLeft = Math.max(left, wLeft);
+                const iTop = Math.max(top, wTop);
+                const iRight = Math.min(left + width, wLeft + wRect.width);
+                const iBottom = Math.min(top + height, wTop + wRect.height);
+                if (iRight > iLeft && iBottom > iTop) {
+                    left = iLeft;
+                    top = iTop;
+                    width = iRight - iLeft;
+                    height = iBottom - iTop;
+                }
+            }
         }
 
         layer.style.left = `${Math.round(left)}px`;

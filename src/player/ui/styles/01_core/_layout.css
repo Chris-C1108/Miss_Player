@@ -122,7 +122,7 @@
 
 @media screen and (orientation: portrait) {
     .tm-video-container {
-        max-height: calc(100dvh - 130px);
+        max-height: calc(100dvh - 80px);
         min-height: 0;
     }
 
@@ -141,6 +141,11 @@
     overflow: hidden;
     width: 100%;
     height: 100%;
+    min-height: 0;
+    --mp-video-w: auto;
+    --mp-video-h: 100%;
+    --mp-video-max-w: none;
+    --mp-video-max-h: 100%;
     aspect-ratio: 16 / 9; /* 兜底 16:9 比例，杜绝视频流未加载时画面塌陷与尺寸漂移 */
     display: flex;
     justify-content: center;
@@ -148,6 +153,18 @@
     will-change: transform;
     border-radius: var(--shadcn-radius) var(--shadcn-radius) 0 0;
     touch-action: pan-y; /* 仅允许纵向原生手势以支持单向滚动穿透 */
+}
+
+.tm-video-wrapper.is-fit-width {
+    --mp-video-w: 100%;
+    --mp-video-h: auto;
+    --mp-video-max-w: 100%;
+    --mp-video-max-h: none;
+}
+
+.tm-video-wrapper.is-fit-width hlsjs-video,
+.tm-video-wrapper.is-fit-width dash-video {
+    aspect-ratio: var(--mp-video-aspect, auto);
 }
 
 /* video 标签内部隔离：强制隐藏原站注入在 video 内部的控制/遮罩层节点 */
@@ -164,14 +181,15 @@
 .tm-video-wrapper video,
 .tm-video-wrapper hlsjs-video,
 .tm-video-wrapper dash-video {
-    width: auto !important; 
-    height: 100% !important; 
-    max-height: 100% !important; 
-    max-width: none !important; 
-    object-fit: contain !important; 
+    width: var(--mp-video-w, auto) !important;
+    height: var(--mp-video-h, 100%) !important;
+    max-height: var(--mp-video-max-h, 100%) !important;
+    max-width: var(--mp-video-max-w, none) !important;
+    object-fit: contain !important;
+    flex-shrink: 0;
     transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     touch-action: pan-y; /* 更改为 pan-y 以允许上滑穿透冒泡 */
-    cursor: grab; 
+    cursor: grab;
     -webkit-touch-callout: none;
     -webkit-user-select: none;
     user-select: none;
