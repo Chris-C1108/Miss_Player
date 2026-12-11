@@ -155,7 +155,7 @@ export class DragManager {
             !this.uiManager.isFloatingControlPanel &&
             this.uiManager.controlsVisible &&
             !this._autoHidControlsThisDrag &&
-            rawHeight > safeAbovePanelHeight + 24
+            rawHeight > safeAbovePanelHeight + 16
         ) {
             this._autoHidControlsThisDrag = true;
             this.uiManager.hideControls(true);

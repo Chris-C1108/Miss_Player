@@ -1410,18 +1410,25 @@ export class UIManager {
         // 确保overlay已创建
         if (!this.overlay) return;
         
-        const nonControlOverlaySelector = '.tm-comments-panel, .tm-comment-submit-bar-wrapper, .tm-comment-backdrop, .tm-bottom-sheet-panel, .tm-bottom-sheet-overlay, .tm-custom-modal-overlay, .tm-report-modal-dialog, .mp-s2-panel, .tm-inline-remark-popover, .jc-code-preview-popover, .tm-surface-event-sink';
+        const nonControlOverlaySelector = '.tm-handle-container, .tm-resize-handle, .tm-comments-panel, .tm-comment-submit-bar-wrapper, .tm-comment-backdrop, .tm-bottom-sheet-panel, .tm-bottom-sheet-overlay, .tm-custom-modal-overlay, .tm-report-modal-dialog, .mp-s2-panel, .tm-inline-remark-popover, .jc-code-preview-popover, .tm-surface-event-sink';
 
         // 使用事件委托处理鼠标移动和触摸移动，绑定到整个 playerContainer 以支持隐藏侧栏或竖屏模式下的控制恢复
         this._lastMouseX = null;
         this._lastMouseY = null;
         this._lastHideAt = 0;
 
+        const isMoveAutoShowBlocked = (e) => {
+            // 竖屏下禁止 touchmove/mousemove 自动拉起控制栏；拖拽手柄或平移视频期间一律禁止唤醒
+            if (!this.isLandscape) return true;
+            if (this.dragManager?.isDraggingHandle) return true;
+            if (this.swipeManager?.isDragging || this.swipeManager?.isHandleDragging) return true;
+            if (this.surfaceMachine && this.surfaceMachine.isInteractionBlocked()) return true;
+            if (e && e.target && e.target.closest && e.target.closest(nonControlOverlaySelector)) return true;
+            return false;
+        };
+
         this.playerContainer.addEventListener('mousemove', (e) => {
-            if (this.surfaceMachine && this.surfaceMachine.isInteractionBlocked()) {
-                return;
-            }
-            if (e && e.target && e.target.closest && e.target.closest(nonControlOverlaySelector)) {
+            if (isMoveAutoShowBlocked(e)) {
                 return;
             }
             // 过滤浏览器因布局变化/光标切换触发的同坐标合成 mousemove 及隐藏后 160ms 内微抖动，防止控制栏与鼠标闪烁
@@ -1447,10 +1454,7 @@ export class UIManager {
         });
 
         this.playerContainer.addEventListener('touchmove', (e) => {
-            if (this.surfaceMachine && this.surfaceMachine.isInteractionBlocked()) {
-                return;
-            }
-            if (e && e.target && e.target.closest && e.target.closest(nonControlOverlaySelector)) {
+            if (isMoveAutoShowBlocked(e)) {
                 return;
             }
             this.showControls();
@@ -1816,7 +1820,10 @@ export class UIManager {
 
     _getPortraitChromeMetrics() {
         const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 390;
-        const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 844;
+        const containerHeight = (this.playerContainer && this.playerContainer.clientHeight > 0)
+            ? this.playerContainer.clientHeight
+            : 0;
+        const viewportHeight = containerHeight || (typeof window !== 'undefined' ? window.innerHeight : 844);
         let headerHeight = 44;
         if (this.container && typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
             const marginTop = parseFloat(window.getComputedStyle(this.container).marginTop);

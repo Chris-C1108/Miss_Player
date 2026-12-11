@@ -6,7 +6,7 @@
 // @name:ja            Miss Player | シアターモード (片手プレーヤー)
 // @name:vi            Miss Player | Chế Độ Rạp Hát (Trình Phát Một Tay)
 // @namespace          loadingi.local
-// @version            5.7.126-beta.015
+// @version            5.7.126-beta.016
 // @author             Chris_C
 // @description        MissAV去广告|单手模式|MissAV自动展开详情|MissAV自动高画质|MissAV重定向支持|MissAV自动登录|定制播放器|多语言支持 支持 jable po*nhub 等通用
 // @description:en     MissAV ad-free|one-handed mode|MissAV auto-expand details|MissAV auto high quality|MissAV redirect support|MissAV auto login|custom player|multilingual support for jable po*nhub etc.
@@ -2050,7 +2050,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.126-beta.015";
+		return "5.7.126-beta.016";
 	}
 	var EventCollector = class {
 		constructor() {
@@ -8154,7 +8154,7 @@
 	var SETTING_TIMESTAMPS_KEY = "mp_setting_timestamps";
 	var CURRENT_SCHEMA_VERSION = 2;
 	var MAX_TOMBSTONE_AGE = 2592e6;
-	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.126-beta.015";
+	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.126-beta.016";
 	function getOrCreateClientId() {
 		let storedId = getValue(CLIENT_ID_KEY, "");
 		if (storedId) return storedId;
@@ -10746,13 +10746,20 @@
 		setupInteractionListeners() {
 			console.log("[UIManager] 设置交互事件监听器");
 			if (!this.overlay) return;
-			const nonControlOverlaySelector = ".tm-comments-panel, .tm-comment-submit-bar-wrapper, .tm-comment-backdrop, .tm-bottom-sheet-panel, .tm-bottom-sheet-overlay, .tm-custom-modal-overlay, .tm-report-modal-dialog, .mp-s2-panel, .tm-inline-remark-popover, .jc-code-preview-popover, .tm-surface-event-sink";
+			const nonControlOverlaySelector = ".tm-handle-container, .tm-resize-handle, .tm-comments-panel, .tm-comment-submit-bar-wrapper, .tm-comment-backdrop, .tm-bottom-sheet-panel, .tm-bottom-sheet-overlay, .tm-custom-modal-overlay, .tm-report-modal-dialog, .mp-s2-panel, .tm-inline-remark-popover, .jc-code-preview-popover, .tm-surface-event-sink";
 			this._lastMouseX = null;
 			this._lastMouseY = null;
 			this._lastHideAt = 0;
+			const isMoveAutoShowBlocked = (e) => {
+				if (!this.isLandscape) return true;
+				if (this.dragManager?.isDraggingHandle) return true;
+				if (this.swipeManager?.isDragging || this.swipeManager?.isHandleDragging) return true;
+				if (this.surfaceMachine && this.surfaceMachine.isInteractionBlocked()) return true;
+				if (e && e.target && e.target.closest && e.target.closest(nonControlOverlaySelector)) return true;
+				return false;
+			};
 			this.playerContainer.addEventListener("mousemove", (e) => {
-				if (this.surfaceMachine && this.surfaceMachine.isInteractionBlocked()) return;
-				if (e && e.target && e.target.closest && e.target.closest(nonControlOverlaySelector)) return;
+				if (isMoveAutoShowBlocked(e)) return;
 				const cx = typeof e.clientX === "number" ? e.clientX : null;
 				const cy = typeof e.clientY === "number" ? e.clientY : null;
 				if (cx !== null && cy !== null) {
@@ -10768,8 +10775,7 @@
 				if (this.isLandscape) this.autoHideControls();
 			});
 			this.playerContainer.addEventListener("touchmove", (e) => {
-				if (this.surfaceMachine && this.surfaceMachine.isInteractionBlocked()) return;
-				if (e && e.target && e.target.closest && e.target.closest(nonControlOverlaySelector)) return;
+				if (isMoveAutoShowBlocked(e)) return;
 				this.showControls();
 				if (this.isLandscape) this.autoHideControls();
 			}, { passive: true });
@@ -10969,7 +10975,7 @@
 		}
 		_getPortraitChromeMetrics() {
 			const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 390;
-			const viewportHeight = typeof window !== "undefined" ? window.innerHeight : 844;
+			const viewportHeight = (this.playerContainer && this.playerContainer.clientHeight > 0 ? this.playerContainer.clientHeight : 0) || (typeof window !== "undefined" ? window.innerHeight : 844);
 			let headerHeight = 44;
 			if (this.container && typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
 				const marginTop = parseFloat(window.getComputedStyle(this.container).marginTop);
@@ -23103,7 +23109,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.126-beta.015";
+		return "5.7.126-beta.016";
 	}
 	function compareVersions(v1, v2) {
 		if (!v1 && !v2) return 0;
@@ -28972,7 +28978,7 @@
 			const safeAbovePanelHeight = bounds ? bounds.safeAbovePanelHeight : maxAllowedHeight;
 			const naturalFitWidthHeight = bounds ? bounds.naturalFitWidthHeight : minHeight;
 			const rawHeight = this.startHeight + deltaY;
-			if (this.uiManager && !this.uiManager.isLandscape && !this.uiManager.isFloatingControlPanel && this.uiManager.controlsVisible && !this._autoHidControlsThisDrag && rawHeight > safeAbovePanelHeight + 24) {
+			if (this.uiManager && !this.uiManager.isLandscape && !this.uiManager.isFloatingControlPanel && this.uiManager.controlsVisible && !this._autoHidControlsThisDrag && rawHeight > safeAbovePanelHeight + 16) {
 				this._autoHidControlsThisDrag = true;
 				this.uiManager.hideControls(true);
 				if (window.navigator && window.navigator.vibrate) window.navigator.vibrate(5);

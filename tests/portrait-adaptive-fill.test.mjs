@@ -923,3 +923,106 @@ test('8. CommentPanel：标签栏点击展开、上滑/下滑切换沉浸态、�
     panel.commentsList.dispatchEvent('click', { target: panel.commentsList });
     assert.deepEqual(hideReasons, ['comments']);
 });
+
+test('9. 回归：拖手柄越线自动收起控制栏后，后续 touchmove 气泡绝不把控制栏拉回原位', () => {
+    const { docListeners } = setupDomEnv({ innerWidth: 393, innerHeight: 740 });
+    const overlay = new FakeElement('div');
+    const rootHost = new FakeElement('miss-player-root');
+    const playerContainer = new FakeElement('div');
+    playerContainer.className = 'tm-player-container';
+    playerContainer.clientHeight = 740;
+
+    const container = new FakeElement('div');
+    container.className = 'tm-video-container';
+    container.offsetWidth = 393;
+    container.offsetHeight = 418;
+
+    const videoWrapper = new FakeElement('div');
+    videoWrapper.className = 'tm-video-wrapper';
+    const video = new FakeElement('video');
+    video.videoWidth = 720;
+    video.videoHeight = 1280;
+    videoWrapper.appendChild(video);
+    container.appendChild(videoWrapper);
+
+    const handleContainer = new FakeElement('div');
+    handleContainer.className = 'tm-handle-container';
+    handleContainer.offsetHeight = 18;
+    const handle = new FakeElement('div');
+    handle.className = 'tm-resize-handle';
+    handleContainer.appendChild(handle);
+
+    const controlPanel = new FakeElement('div');
+    controlPanel.offsetHeight = 260;
+    const commentsPanel = new FakeElement('div');
+    commentsPanel.className = 'tm-comments-panel';
+    const commentNavBar = new FakeElement('div');
+    commentNavBar.offsetHeight = 50;
+
+    playerContainer.appendChild(container);
+    playerContainer.appendChild(handleContainer);
+    playerContainer.appendChild(commentsPanel);
+
+    const ui = Object.create(UIManager.prototype);
+    ui.overlay = overlay;
+    ui.rootHost = rootHost;
+    ui.playerContainer = playerContainer;
+    ui.container = container;
+    ui.handleContainer = handleContainer;
+    ui.targetVideo = video;
+    ui.isLandscape = false;
+    ui.isSidebarHidden = false;
+    ui.controlsVisible = true;
+    ui.customHeightPortrait = null;
+    ui.customHiddenHeightPortrait = null;
+    ui.portraitHiddenSubState = 'immersive';
+    ui.surfaceMachine = { isInteractionBlocked: () => false };
+    ui.autoHideControls = () => {};
+
+    const dragManager = new DragManager({ targetVideo: video, uiManager: ui }, { container, handle }, ui, null);
+    ui.managers = {
+        dragManager,
+        controlManager: {
+            controlPanel,
+            commentPanel: { commentsPanel, commentNavBar }
+        }
+    };
+
+    ui.setupInteractionListeners();
+
+    let showCalls = 0;
+    const origShow = ui.showControls.bind(ui);
+    ui.showControls = () => {
+        showCalls += 1;
+        return origShow();
+    };
+
+    // 开始从 418px 向下拖动手柄
+    dragManager.startHandleDrag({ type: 'touchstart', touches: [{ clientY: 400 }], preventDefault() {} });
+
+    const fireTouchMoveFrame = (targetEl, clientY) => {
+        const moveEvt = { type: 'touchmove', target: targetEl, touches: [{ clientX: 180, clientY }], preventDefault() {} };
+        targetEl.dispatchEvent('touchmove', moveEvt);
+        (docListeners.touchmove || []).forEach((fn) => fn(moveEvt));
+    };
+
+    // 第 1 帧越过安全线 +16px (418 + 60 = 478 > 434)：触发 hideControls(true)
+    fireTouchMoveFrame(handle, 460);
+    assert.equal(ui.controlsVisible, false, '越线第 1 帧应自动隐藏控制面板');
+    assert.equal(playerContainer.classList.contains('controls-hidden'), true);
+    assert.equal(showCalls, 0);
+
+    // 第 2 帧继续下拉 (558px)：handle -> playerContainer 冒泡绝不能唤醒控制栏
+    fireTouchMoveFrame(handle, 540);
+    assert.equal(showCalls, 0, '拖动手柄越线后的后续 touchmove 严禁调用 showControls() 拉回控制栏');
+    assert.equal(ui.controlsVisible, false);
+    assert.equal(playerContainer.classList.contains('controls-hidden'), true);
+    assert.equal(container.style.height, '558px');
+
+    (docListeners.touchend || []).forEach((fn) => fn({ type: 'touchend', preventDefault() {} }));
+
+    // 隐藏态下直接在视频区滑动也不得误唤醒控制栏
+    videoWrapper.dispatchEvent('touchmove', { type: 'touchmove', target: videoWrapper, touches: [{ clientX: 180, clientY: 300 }] });
+    assert.equal(showCalls, 0, '竖屏隐藏态下视频区 touchmove 严禁误唤醒控制栏');
+    assert.equal(ui.controlsVisible, false);
+});
