@@ -441,6 +441,7 @@ export class CommentComposer {
         }
         if (this.panel?.uiManager && !this.panel.uiManager.isLandscape) {
             this.panel.uiManager.hideControls(true);
+            this.panel.uiManager.portraitHiddenSubState = 'comments';
         }
         const playerContainer = this.submitBarWrapper.closest('.tm-player-container') ||
             document.querySelector('miss-player-root')?.shadowRoot?.querySelector('.tm-player-container');

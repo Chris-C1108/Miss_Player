@@ -245,6 +245,8 @@
     align-items: center;
     gap: 3px;
     padding: 3px;
+    min-width: 0;
+    flex: 0 1 auto;
     background: rgba(255, 255, 255, 0.045);
     border: 1px solid rgba(255, 255, 255, 0.06);
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
@@ -254,6 +256,58 @@
     -webkit-overflow-scrolling: touch;
 }
 .tm-comment-tab-strip::-webkit-scrollbar { display: none; }
+
+.tm-comment-nav-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.tm-comment-peek-controls-btn {
+    position: relative;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 9999px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.88);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.16s ease, transform 0.14s ease, color 0.16s ease;
+}
+
+.tm-comment-peek-controls-btn::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+}
+
+.tm-comment-peek-controls-btn:active {
+    transform: scale(0.92);
+    background: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+}
+
+.tm-comment-peek-controls-btn svg {
+    width: 15px;
+    height: 15px;
+    display: block;
+}
+
+.tm-comment-peek-controls-btn svg path {
+    fill: currentColor;
+    stroke: none;
+}
+
+.tm-comments-panel.is-comments-peek .tm-comment-peek-controls-btn {
+    display: inline-flex;
+}
 
 .tm-comment-tab-item {
     display: inline-flex;

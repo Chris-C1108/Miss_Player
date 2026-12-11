@@ -164,11 +164,20 @@ export class DragManager {
             }
         }
 
-        // 轻磁吸停靠点（±10px）：控制面板上沿贴合线 / 满宽无裁切自然高度
+        // 轻磁吸停靠点（±10px）：控制面板上沿贴合线 / 满宽无裁切自然高度 / 隐藏态大屏沉浸高度
         let targetHeight = rawHeight;
         const detents = [];
         if (this.uiManager && !this.uiManager.isLandscape && !this.uiManager.isFloatingControlPanel) {
             detents.push({ key: 'safe-above-panel', value: safeAbovePanelHeight });
+            const hiddenImmersive = bounds?.hiddenImmersiveHeight;
+            if (
+                !this.uiManager.controlsVisible &&
+                bounds?.isStrictPortraitVideo &&
+                hiddenImmersive >= minHeight + 16 &&
+                hiddenImmersive <= maxAllowedHeight - 16
+            ) {
+                detents.push({ key: 'hidden-immersive', value: hiddenImmersive });
+            }
         }
         if (naturalFitWidthHeight >= minHeight + 16 && naturalFitWidthHeight <= maxAllowedHeight - 16) {
             detents.push({ key: 'natural-fit-width', value: naturalFitWidthHeight });
@@ -205,6 +214,9 @@ export class DragManager {
             if (!this.uiManager.isLandscape) {
                 if (!this.uiManager.controlsVisible) {
                     this.uiManager.customHiddenHeightPortrait = newHeight + 'px';
+                    if (bounds?.isStrictPortraitVideo) {
+                        this.uiManager.portraitHiddenSubState = newHeight > safeAbovePanelHeight ? 'immersive' : 'comments';
+                    }
                     if (this.uiManager.customHeightPortrait) {
                         const existing = parseFloat(this.uiManager.customHeightPortrait);
                         if (!isNaN(existing) && existing > safeAbovePanelHeight) {
@@ -217,6 +229,7 @@ export class DragManager {
             } else {
                 this.uiManager.customHeightLandscape = newHeight + 'px';
             }
+            this.uiManager.syncCommentsPeekState?.(newHeight);
         }
 
         // 随着手柄垂直拉伸高度，视频有效渲染尺寸动态发生变化，即时同步 SwipeManager 双轴几何约束并刷新 Minimap

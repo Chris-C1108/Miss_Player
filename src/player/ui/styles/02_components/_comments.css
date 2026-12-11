@@ -833,3 +833,11 @@
         display: none !important;
     }
 }
+
+/* 竖屏视频大屏沉浸态（底部仅露评论标签栏）：隐藏右下角纵向堆叠悬浮圆钮防裁切与遮挡，由标签栏右侧紧凑键盘钮承接 */
+.tm-comments-panel.is-comments-peek .tm-comment-fab-btn,
+.tm-comments-panel.is-comments-peek .tm-show-controls-float-btn {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}

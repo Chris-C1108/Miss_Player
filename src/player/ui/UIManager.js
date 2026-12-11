@@ -61,17 +61,25 @@ export function computePortraitHeightBounds({
     headerHeight = 44,
     handleHeight = 18,
     controlPanelHeight = 0,
+    commentPeekHeight = 58,
+    safeAreaBottom = 0,
     isFloatingControlPanel = false
 } = {}) {
     const w = Math.max(1, Number(viewportWidth) || 390);
     const h = Math.max(1, Number(viewportHeight) || 844);
     const headerH = Number.isFinite(Number(headerHeight)) ? Math.max(0, Number(headerHeight)) : 44;
     const handleH = Number.isFinite(Number(handleHeight)) ? Math.max(0, Number(handleHeight)) : 18;
-    const maxHeight = Math.max(180, Math.round(Math.min(h * 0.85, h - headerH - handleH - 48)));
+    const peekBase = Number.isFinite(Number(commentPeekHeight)) ? Number(commentPeekHeight) : 58;
+    const peekH = Math.max(48, peekBase) + Math.max(0, Number(safeAreaBottom) || 0);
+    const peekMaxHeight = Math.max(180, Math.round(h - headerH - handleH - peekH));
+    const maxHeight = isFloatingControlPanel
+        ? Math.max(180, Math.round(Math.min(h * 0.85, h - headerH - handleH - 48)))
+        : peekMaxHeight;
 
     const hasValidVideo = videoWidth > 0 && videoHeight > 0;
     const videoAspect = hasValidVideo ? (videoWidth / videoHeight) : (16 / 9);
     const isPortraitOrSquare = videoAspect <= 1.001;
+    const isStrictPortraitVideo = hasValidVideo && videoAspect < 0.99;
     const naturalFitWidthHeight = Math.round(w / videoAspect);
 
     const minHeight = isPortraitOrSquare
@@ -99,18 +107,26 @@ export function computePortraitHeightBounds({
         ? Math.round(Math.max(minHeight, Math.min(naturalFitWidthHeight, Math.round(h * 0.40), safeAbovePanelHeight)))
         : minHeight;
 
+    const hiddenImmersiveHeight = (isStrictPortraitVideo && !isFloatingControlPanel)
+        ? Math.round(Math.max(minHeight, Math.min(naturalFitWidthHeight, peekMaxHeight, maxHeight)))
+        : compactCommentHeight;
+
     const compactOverlayHeight = minHeight;
 
     return {
         minHeight,
         maxHeight,
+        peekMaxHeight,
+        commentPeekHeight: peekH,
         naturalFitWidthHeight,
         safeAbovePanelHeight,
         defaultExpandedHeight,
         compactCommentHeight,
+        hiddenImmersiveHeight,
         compactOverlayHeight,
         videoAspect,
-        isPortraitOrSquare
+        isPortraitOrSquare,
+        isStrictPortraitVideo
     };
 }
 
@@ -182,6 +198,7 @@ export class UIManager {
         this.customHeightPortrait = null;
         this.customHeightLandscape = null;
         this.customHiddenHeightPortrait = null;
+        this.portraitHiddenSubState = 'immersive'; // 'immersive' | 'comments'
         
         // 关联管理器引用
         this.managers = {};
@@ -1704,8 +1721,9 @@ export class UIManager {
     /**
      * 隐藏控制界面
      * @param {boolean} force - 是否强制隐藏 (绕过横屏/吸附状态判断)
+     * @param {Object} [options] - 附加隐藏上下文，如 { reason: 'comments' }
      */
-    hideControls(force = false) {
+    hideControls(force = false, options = {}) {
         if (!this.overlay) return;
         if (!this.isLandscape && !force) return;
         
@@ -1722,10 +1740,11 @@ export class UIManager {
         document.body.classList.add('controls-hidden');
         this.controlsVisible = false;
 
-        // 手机竖屏场景下：控制面板隐藏时评论区与手柄同步变亮 (解除变暗)，并临时缩小视频区域到紧凑比例
+        // 手机竖屏场景下：控制面板隐藏时评论区与手柄同步变亮 (解除变暗)，并切换至大屏沉浸态或评论阅读态
         if (!this.isLandscape) {
             if (!(this.dragManager && this.dragManager.isDraggingHandle)) {
                 this.customHiddenHeightPortrait = null;
+                this.portraitHiddenSubState = options?.reason === 'comments' ? 'comments' : 'immersive';
             }
             const commentPanel = this.controlManager && this.controlManager.commentPanel;
             if (commentPanel && commentPanel.commentsPanel) {
@@ -1737,6 +1756,18 @@ export class UIManager {
             if (!this.isSidebarHidden) {
                 this.updatePortraitVideoHeight();
             }
+        }
+    }
+
+    /**
+     * 切换竖屏控制栏隐藏状态下的子态（大屏沉浸观影态 vs 评论阅读态）
+     * @param {'immersive'|'comments'} subState
+     */
+    setPortraitHiddenSubState(subState) {
+        this.portraitHiddenSubState = subState === 'comments' ? 'comments' : 'immersive';
+        this.customHiddenHeightPortrait = null;
+        if (!this.isLandscape && !this.isSidebarHidden && !this.controlsVisible) {
+            this.updatePortraitVideoHeight();
         }
     }
     
@@ -1783,16 +1814,9 @@ export class UIManager {
         }, 3000);
     }
 
-    /**
-     * 计算竖屏模式下各阶段视频容器高度边界（统一供 UIManager 与 DragManager 使用）
-     * @returns {Object}
-     */
-    getPortraitHeightBounds() {
+    _getPortraitChromeMetrics() {
         const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 390;
         const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 844;
-        const videoWidth = this.targetVideo?.videoWidth || this.targetVideo?.naturalWidth || 0;
-        const videoHeight = this.targetVideo?.videoHeight || this.targetVideo?.naturalHeight || 0;
-
         let headerHeight = 44;
         if (this.container && typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
             const marginTop = parseFloat(window.getComputedStyle(this.container).marginTop);
@@ -1801,9 +1825,59 @@ export class UIManager {
             }
         }
         const handleHeight = this.handleContainer?.offsetHeight || 18;
+        return { viewportWidth, viewportHeight, headerHeight, handleHeight };
+    }
+
+    _hasActiveOverlayOrKeyboard() {
+        return Boolean(
+            this.playerContainer && (
+                this.playerContainer.classList.contains('tm-ios-keyboard-open') ||
+                this.playerContainer.classList.contains('has-composer-active') ||
+                this.playerContainer.classList.contains('has-sheet-open') ||
+                // 字幕抽屉与评论区共用同一套竖屏双态视口机：展开时视频收缩至紧凑比例，释放阅读空间
+                this.playerContainer.classList.contains('has-subtitle-panel-open')
+            )
+        );
+    }
+
+    /**
+     * 同步评论区窥视态（底部仅露标签栏时隐藏右下角堆叠悬浮圆钮，由标签栏右侧小键盘按钮承接唤醒）
+     * @param {number} videoHeightPx
+     */
+    syncCommentsPeekState(videoHeightPx) {
+        const commentsPanel = this.controlManager?.commentPanel?.commentsPanel;
+        if (!commentsPanel) return;
+
+        if (
+            this.isLandscape ||
+            this.isSidebarHidden ||
+            this.isFloatingControlPanel ||
+            this.controlsVisible ||
+            this._hasActiveOverlayOrKeyboard()
+        ) {
+            commentsPanel.classList.remove('is-comments-peek');
+            return;
+        }
+
+        const { viewportHeight, headerHeight, handleHeight } = this._getPortraitChromeMetrics();
+        const remaining = viewportHeight - headerHeight - handleHeight - (Number(videoHeightPx) || 0);
+        commentsPanel.classList.toggle('is-comments-peek', remaining < 128);
+    }
+
+    /**
+     * 计算竖屏模式下各阶段视频容器高度边界（统一供 UIManager 与 DragManager 使用）
+     * @returns {Object}
+     */
+    getPortraitHeightBounds() {
+        const { viewportWidth, viewportHeight, headerHeight, handleHeight } = this._getPortraitChromeMetrics();
+        const videoWidth = this.targetVideo?.videoWidth || this.targetVideo?.naturalWidth || 0;
+        const videoHeight = this.targetVideo?.videoHeight || this.targetVideo?.naturalHeight || 0;
+
         const isFloating = this.isFloatingControlPanel;
         const controlPanelEl = this.controlManager?.controlPanel;
         const controlPanelHeight = !isFloating && controlPanelEl ? (controlPanelEl.offsetHeight || 0) : 0;
+        const navBarH = this.controlManager?.commentPanel?.commentNavBar?.offsetHeight || 0;
+        const commentPeekHeight = navBarH > 0 ? Math.max(58, navBarH + 8) : 58;
 
         return computePortraitHeightBounds({
             viewportWidth,
@@ -1813,6 +1887,7 @@ export class UIManager {
             headerHeight,
             handleHeight,
             controlPanelHeight,
+            commentPeekHeight,
             isFloatingControlPanel: isFloating
         });
     }
@@ -1844,7 +1919,7 @@ export class UIManager {
     }
 
     /**
-     * 响应式调度竖屏视频高度 (三态自适应：覆盖态紧凑 / 评论浏览紧凑 / 控制态舒展)
+     * 响应式调度竖屏视频高度 (三态自适应：覆盖态紧凑 / 大屏沉浸或评论阅读 / 控制态舒展)
      */
     updatePortraitVideoHeight() {
         if (!this.container) return;
@@ -1861,25 +1936,17 @@ export class UIManager {
                 this.container.style.minHeight = '';
             }
             this.container.classList.remove('is-collapsed-ratio');
+            this.controlManager?.commentPanel?.commentsPanel?.classList?.remove('is-comments-peek');
             return;
         }
 
         const bounds = this.getPortraitHeightBounds();
         this.container.style.minHeight = `${bounds.minHeight}px`;
 
-        const isOverlayOrKeyboardActive = Boolean(
-            this.playerContainer && (
-                this.playerContainer.classList.contains('tm-ios-keyboard-open') ||
-                this.playerContainer.classList.contains('has-composer-active') ||
-                this.playerContainer.classList.contains('has-sheet-open') ||
-                // 字幕抽屉与评论区共用同一套竖屏双态视口机：展开时视频收缩至紧凑比例，释放阅读空间
-                this.playerContainer.classList.contains('has-subtitle-panel-open')
-            )
-        );
-
-        if (isOverlayOrKeyboardActive) {
+        if (this._hasActiveOverlayOrKeyboard()) {
             this.container.style.height = `${bounds.compactOverlayHeight}px`;
             this.container.classList.add('is-collapsed-ratio');
+            this.syncCommentsPeekState(bounds.compactOverlayHeight);
             console.log('[UIManager] 竖屏遮罩/键盘态：缩小视频高度到最小安全值:', bounds.compactOverlayHeight);
         } else if (!this.controlsVisible) {
             const customHidden = this.customHiddenHeightPortrait ? parseFloat(this.customHiddenHeightPortrait) : NaN;
@@ -1887,9 +1954,20 @@ export class UIManager {
                 const clampedHidden = Math.round(Math.min(customHidden, bounds.maxHeight));
                 this.container.style.height = `${clampedHidden}px`;
                 this.container.classList.remove('is-collapsed-ratio');
+                this.syncCommentsPeekState(clampedHidden);
+            } else if (
+                bounds.isStrictPortraitVideo &&
+                !this.isFloatingControlPanel &&
+                this.portraitHiddenSubState === 'immersive'
+            ) {
+                this.container.style.height = `${bounds.hiddenImmersiveHeight}px`;
+                this.container.classList.remove('is-collapsed-ratio');
+                this.syncCommentsPeekState(bounds.hiddenImmersiveHeight);
+                console.log('[UIManager] 竖屏沉浸态：视频自动变高并保留底部评论标签栏:', bounds.hiddenImmersiveHeight);
             } else {
                 this.container.style.height = `${bounds.compactCommentHeight}px`;
                 this.container.classList.add('is-collapsed-ratio');
+                this.syncCommentsPeekState(bounds.compactCommentHeight);
                 console.log('[UIManager] 竖屏评论紧凑态：视频高度设为:', bounds.compactCommentHeight);
             }
         } else {
@@ -1897,6 +1975,7 @@ export class UIManager {
             const expandedHeight = this.getExpandedVideoHeight();
             this.container.style.height = `${expandedHeight}px`;
             this.container.classList.remove('is-collapsed-ratio');
+            this.syncCommentsPeekState(expandedHeight);
             console.log('[UIManager] 竖屏控制态：还原视频高度为舒展比例:', expandedHeight);
         }
 

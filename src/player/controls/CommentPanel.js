@@ -1897,10 +1897,13 @@ export class CommentPanel {
         this.commentsPanel.innerHTML = `
             <div class="tm-comment-nav-bar">
                 <div class="tm-comment-tab-strip"></div>
-                <button type="button" class="tm-comment-filter-pill" title="只看带时间戳的高能评论">
-                    <span class="tm-filter-text">高能现场</span>
-                    <span class="tm-filter-count is-hidden">0</span>
-                </button>
+                <div class="tm-comment-nav-actions">
+                    <button type="button" class="tm-comment-filter-pill" title="只看带时间戳的高能评论">
+                        <span class="tm-filter-text">高能现场</span>
+                        <span class="tm-filter-count is-hidden">0</span>
+                    </button>
+                    <button type="button" class="tm-comment-peek-controls-btn" title="${__('commentShowControlsTitle')}">${KEYBOARD}</button>
+                </div>
             </div>
             <div class="tm-comments-list tm-comments-panel-list"></div>
             <div class="tm-comment-loading tm-comments-panel-loading is-hidden"></div>
@@ -1980,6 +1983,70 @@ export class CommentPanel {
             });
         }
 
+        // 绑定窥视态标签栏最右侧的紧凑键盘唤醒按钮与标签栏展开/收起手势
+        this.peekShowControlsBtn = this.commentsPanel.querySelector('.tm-comment-peek-controls-btn');
+        if (this.peekShowControlsBtn) {
+            this.peekShowControlsBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.commentsPanel.classList.remove('is-dimmed');
+                if (this.uiManager) {
+                    this.uiManager.showControls();
+                    this.uiManager.autoHideControls();
+                }
+            });
+        }
+
+        if (this.commentNavBar) {
+            let navSwipeStart = null;
+            let lastNavSwipeAt = 0;
+
+            this.commentNavBar.addEventListener('touchstart', (e) => {
+                if (e.target.closest('.tm-comment-peek-controls-btn')) {
+                    navSwipeStart = null;
+                    return;
+                }
+                const touch = e.touches && e.touches[0];
+                navSwipeStart = touch ? { x: touch.clientX, y: touch.clientY } : null;
+            }, { passive: true });
+
+            this.commentNavBar.addEventListener('touchend', (e) => {
+                if (!navSwipeStart) return;
+                const touch = e.changedTouches && e.changedTouches[0];
+                const start = navSwipeStart;
+                navSwipeStart = null;
+                if (!touch || !this.uiManager || this.uiManager.isLandscape || this.uiManager.isFloatingControlPanel || this.uiManager.controlsVisible) {
+                    return;
+                }
+                const dx = touch.clientX - start.x;
+                const dy = touch.clientY - start.y;
+                if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx)) {
+                    lastNavSwipeAt = Date.now();
+                    if (dy < 0) {
+                        this.uiManager.setPortraitHiddenSubState?.('comments');
+                    } else {
+                        const bounds = this.uiManager.getPortraitHeightBounds?.();
+                        if (bounds?.isStrictPortraitVideo) {
+                            this.uiManager.setPortraitHiddenSubState?.('immersive');
+                        }
+                    }
+                }
+            }, { passive: true });
+
+            this.commentNavBar.addEventListener('click', (e) => {
+                if (e.target.closest('.tm-comment-peek-controls-btn')) return;
+                if (Date.now() - lastNavSwipeAt < 280) return;
+                if (
+                    this.uiManager &&
+                    !this.uiManager.controlsVisible &&
+                    !this.uiManager.isLandscape &&
+                    !this.uiManager.isFloatingControlPanel &&
+                    (this.uiManager.portraitHiddenSubState === 'immersive' || this.commentsPanel.classList.contains('is-comments-peek'))
+                ) {
+                    this.uiManager.setPortraitHiddenSubState?.('comments');
+                }
+            });
+        }
+
         // 应用设置状态 (同步 debugMode 等设置)
         this.applySettingsState();
 
@@ -1990,7 +2057,7 @@ export class CommentPanel {
                 if (this.uiManager.isFloatingControlPanel) {
                     return;
                 }
-                this.uiManager.hideControls(true);
+                this.uiManager.hideControls(true, { reason: 'comments' });
             }
         };
         this.commentsList.addEventListener('touchmove', hideControlsOnScroll, { passive: true });
@@ -2469,7 +2536,7 @@ export class CommentPanel {
 
                 // 手机端：如果控制面板已显示，点击空白处将其隐藏；但不允许点击空白处再次拉起/弹起控制面板
                 if (this.uiManager.controlsVisible) {
-                    this.uiManager.hideControls(true);
+                    this.uiManager.hideControls(true, { reason: 'comments' });
                 }
             }
         });
@@ -2478,18 +2545,21 @@ export class CommentPanel {
         const handleCommentTouchStart = (e) => {
             if (!this.uiManager) return;
 
-            // 检查是否点击了显示控制栏的浮动按钮
-            let isShowControlsBtn = e.target.closest('.tm-show-controls-float-btn');
-            if (!isShowControlsBtn) {
+            // 检查是否点击了显示控制栏的浮动按钮或窥视态标签栏紧凑唤醒按钮
+            let isShowControlsBtn = e.target.closest('.tm-show-controls-float-btn, .tm-comment-peek-controls-btn');
+            if (!isShowControlsBtn && !this.commentsPanel.classList.contains('is-comments-peek')) {
                 // 回退方案：通过坐标判断，防止 iOS/Safari 在 pointer-events 混合或层级覆盖时导致 target 无法正确匹配
                 const floatBtn = this.commentsPanel.querySelector('.tm-show-controls-float-btn');
-                if (floatBtn && window.getComputedStyle(floatBtn).display !== 'none') {
-                    const rect = floatBtn.getBoundingClientRect();
-                    const touch = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
-                    const clientX = touch ? touch.clientX : e.clientX;
-                    const clientY = touch ? touch.clientY : e.clientY;
-                    if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
-                        isShowControlsBtn = floatBtn;
+                if (floatBtn) {
+                    const floatStyle = window.getComputedStyle(floatBtn);
+                    if (floatStyle.display !== 'none' && floatStyle.visibility !== 'hidden') {
+                        const rect = floatBtn.getBoundingClientRect();
+                        const touch = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+                        const clientX = touch ? touch.clientX : e.clientX;
+                        const clientY = touch ? touch.clientY : e.clientY;
+                        if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
+                            isShowControlsBtn = floatBtn;
+                        }
                     }
                 }
             }
@@ -2508,9 +2578,9 @@ export class CommentPanel {
             // 只要评论区是变暗状态，任何触摸或点击都应立即激活它并移除 is-dimmed
             if (this.commentsPanel.classList.contains('is-dimmed')) {
                 this.setDimmed(false);
-                // 手机竖屏模式下，激活评论区的同时隐藏控制面板
+                // 手机竖屏模式下，激活评论区的同时隐藏控制面板并停留在评论阅读态
                 if (!this.uiManager.isLandscape) {
-                    this.uiManager.hideControls(true);
+                    this.uiManager.hideControls(true, { reason: 'comments' });
                 }
                 // 如果用户点击的是发表栏或弹窗控件，不阻止默认行为以允许正常聚焦输入或点击按钮
                 if (!isSubmitBar) {
@@ -2529,7 +2599,7 @@ export class CommentPanel {
             } else if (controlsVisible) {
                 // 手机端：若控制面板已显示，用户点击/触摸评论区（排除时间戳链接与发表栏）时，立即隐藏控制面板以防止误触
                 if (!e.target.closest('.jc-time-link, .tm-comment-submit-bar-wrapper, .tm-comment-tag-select-modal, .tm-floating-comment-panel, .tm-comment-fab-btn, .tm-comment-backdrop')) {
-                    this.uiManager.hideControls(true);
+                    this.uiManager.hideControls(true, { reason: 'comments' });
                 }
             }
 
