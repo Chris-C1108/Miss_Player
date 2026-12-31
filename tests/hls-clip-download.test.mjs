@@ -22,6 +22,11 @@ import {
     formatBytes,
     formatClipDuration
 } from '../src/player/clips/HlsClipDownloader.js';
+import {
+    decryptAes128CbcPure,
+    decodeDataUriBytes,
+    stripPngOuterWrapper
+} from '../src/player/clips/Aes128Cbc.js';
 
 console.log('🧪 开始执行区间胶囊 HLS 片段下载与方案 B 手势仲裁测试...');
 
@@ -168,6 +173,55 @@ const nonHlsSrc = resolveHlsSource(
 );
 assert.equal(nonHlsSrc.ok, false);
 assert.equal(nonHlsSrc.code, 'NON_HLS_STREAM');
+
+// 双 #EXT-X-KEY（AES-128 与并行 SAMPLE-AES/skd:// 任意顺序共存）不得误报 DRM
+const dualKeyAesFirst = parseMediaPlaylist(`#EXTM3U
+#EXT-X-KEY:METHOD=AES-128,URI="enc.key"
+#EXT-X-KEY:METHOD=SAMPLE-AES,KEYFORMAT="com.apple.streamingkeydelivery",URI="skd://drm.example.com/k"
+#EXTINF:2.0,
+seg0.ts
+`, 'https://cdn.example.com/dual/index.m3u8');
+assert.equal(dualKeyAesFirst.unsupportedEncryption, false);
+assert.equal(dualKeyAesFirst.segments[0].key?.method, 'AES-128');
+assert.equal(dualKeyAesFirst.segments[0].key?.url, 'https://cdn.example.com/dual/enc.key');
+
+const dualKeyDrmFirst = parseMediaPlaylist(`#EXTM3U
+#EXT-X-KEY:METHOD=SAMPLE-AES,KEYFORMAT="com.apple.streamingkeydelivery",URI="skd://drm.example.com/k"
+#EXT-X-KEY:METHOD=AES-128,URI="enc.key"
+#EXTINF:2.0,
+seg0.ts
+`, 'https://cdn.example.com/dual/index.m3u8');
+assert.equal(dualKeyDrmFirst.unsupportedEncryption, false);
+assert.equal(dualKeyDrmFirst.segments[0].key?.method, 'AES-128');
+
+// 过滤噪音 URL（manifest.json / 图片）并降权预览流
+const noisySniff = resolveHlsSource(
+    { currentSrc: 'blob:https://example.com/video' },
+    {
+        sniffedStreams: [
+            { url: 'https://cdn.example.com/full/index.m3u8', type: 'hls' },
+            { url: 'https://cdn.example.com/preview/trailer.m3u8', type: 'hls' },
+            { url: 'https://site.example.com/manifest.json', type: 'media' }
+        ]
+    }
+);
+assert.equal(noisySniff.ok, true);
+assert.equal(noisySniff.candidates.some((u) => u.endsWith('.json')), false, '必须过滤 manifest.json');
+assert.equal(noisySniff.url, 'https://cdn.example.com/full/index.m3u8', '正片流应排在 preview 流之前');
+
+// 纯 JS AES-128-CBC 逐字节一致性验证
+for (const size of [1, 15, 16, 31, 188, 376, 1024]) {
+    const k = crypto.randomBytes(16);
+    const iv = crypto.randomBytes(16);
+    const plain = crypto.randomBytes(size);
+    const cipher = crypto.createCipheriv('aes-128-cbc', k, iv);
+    const ct = Buffer.concat([cipher.update(plain), cipher.final()]);
+    const decrypted = decryptAes128CbcPure(new Uint8Array(ct), new Uint8Array(k), new Uint8Array(iv));
+    assert.deepEqual(Buffer.from(decrypted), plain, `AES-128-CBC 纯 JS 解密应与 Node crypto 逐字节一致 (len=${size})`);
+}
+const sampleKey = crypto.randomBytes(16);
+const dataUriKey = `data:application/octet-stream;base64,${sampleKey.toString('base64')}`;
+assert.deepEqual(Buffer.from(decodeDataUriBytes(dataUriKey)), sampleKey);
 
 assert.equal(buildClipFilename({ avcode: 'SSIS 001/A', startTime: 80, endTime: 115, mode: 'video' }), 'SSIS_001_A_01m20s-01m55s.mp4');
 assert.equal(buildClipFilename({ avcode: 'SSIS-001', startTime: 3665, endTime: 3720, mode: 'audio' }), 'SSIS-001_01h01m05s-01h02m00s.m4a');
@@ -345,6 +399,227 @@ if (hasBinary('ffmpeg') && hasBinary('ffprobe')) {
         fs.writeFileSync(encAudioOutPath, encAudioRes.data);
         assertCleanFfmpegDecode(encAudioOutPath);
         console.log('   ✅ 2D. AES-128 CBC 加密 TS (默认 mediaSequence IV) -> MP4 & M4A 验证通过');
+
+        // 2D-2. 模拟 crypto.subtle 不可用（非安全上下文 / 隔离沙箱）纯 JS AES-128-CBC 兜底解密
+        const cryptoDesc = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+        const subtleDesc = cryptoDesc?.value ? Object.getOwnPropertyDescriptor(cryptoDesc.value, 'subtle') : null;
+        try {
+            Object.defineProperty(globalThis, 'crypto', {
+                value: { getRandomValues: crypto.webcrypto.getRandomValues.bind(crypto.webcrypto) },
+                configurable: true,
+                writable: true
+            });
+            const pureAesVideo = await encDownloader.download({
+                source: encBaseUrl,
+                startTime: 2.5,
+                endTime: 8.2,
+                mode: 'video',
+                avcode: 'PURE-AES-001'
+            });
+            const pureAesVPath = path.join(tmpDir, 'out_pure_aes.mp4');
+            fs.writeFileSync(pureAesVPath, pureAesVideo.data);
+            assertCleanFfmpegDecode(pureAesVPath);
+
+            const pureAesAudio = await encDownloader.download({
+                source: encBaseUrl,
+                startTime: 2.5,
+                endTime: 8.2,
+                mode: 'audio',
+                avcode: 'PURE-AES-001'
+            });
+            const pureAesAPath = path.join(tmpDir, 'out_pure_aes.m4a');
+            fs.writeFileSync(pureAesAPath, pureAesAudio.data);
+            assertCleanFfmpegDecode(pureAesAPath);
+        } finally {
+            if (cryptoDesc) Object.defineProperty(globalThis, 'crypto', cryptoDesc);
+            if (subtleDesc && globalThis.crypto) Object.defineProperty(globalThis.crypto, 'subtle', subtleDesc);
+        }
+        console.log('   ✅ 2D-2. 无 crypto.subtle 纯 JS AES-128-CBC -> MP4 & M4A 验证通过');
+
+        // 2D-3. PNG 外包 AES-128 密文 + 非标准零填充密文 + data: URI 内联 Key
+        const fakePngIend = Buffer.from([
+            0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+            0x00, 0x00, 0x00, 0x00,
+            0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82
+        ]);
+        const inlineKey = crypto.randomBytes(16);
+        const inlineKeyDataUri = `data:application/octet-stream;base64,${inlineKey.toString('base64')}`;
+        const pngEncPlaylist = `#EXTM3U
+#EXT-X-TARGETDURATION:2
+#EXT-X-MEDIA-SEQUENCE:1
+#EXT-X-KEY:METHOD=AES-128,URI="${inlineKeyDataUri}"
+` + tsPlaylist.split('\n').filter((l) => l.startsWith('#EXTINF:') || l.endsWith('.ts')).join('\n') + '\n#EXT-X-ENDLIST\n';
+        const pngEncMedia = parseMediaPlaylist(pngEncPlaylist, 'https://local.test/pngenc/index.m3u8');
+        const pngEncSegments = new Map();
+        for (const seg of pngEncMedia.segments) {
+            const plain = tsFiles.get(`https://local.test/ts/${path.basename(seg.url)}`);
+            // 人为使用非标准零填充（长度补齐 16 倍数，关闭 PKCS#7 autoPadding）
+            const rem = plain.length % 16;
+            const paddedPlain = rem === 0 ? plain : Buffer.concat([plain, Buffer.alloc(16 - rem, 0)]);
+            const iv = Buffer.alloc(16, 0);
+            iv.writeUInt32BE(seg.mediaSequence, 12);
+            const cipher = crypto.createCipheriv('aes-128-cbc', inlineKey, iv);
+            cipher.setAutoPadding(false);
+            const encrypted = Buffer.concat([cipher.update(paddedPlain), cipher.final()]);
+            const wrapped = Buffer.concat([fakePngIend, encrypted]);
+            assert.ok(stripPngOuterWrapper(new Uint8Array(wrapped)), '应成功剥离外层 PNG 壳');
+            pngEncSegments.set(seg.url, new Uint8Array(wrapped));
+        }
+        const pngEncDownloader = new HlsClipDownloader({
+            fetchText: async () => pngEncPlaylist,
+            fetchBinary: async (url) => pngEncSegments.get(url)
+        });
+        const pngEncVideoRes = await pngEncDownloader.download({
+            source: 'https://local.test/pngenc/index.m3u8',
+            startTime: 2.5,
+            endTime: 8.2,
+            mode: 'video',
+            avcode: 'PNG-AES-001'
+        });
+        const pngEncOutPath = path.join(tmpDir, 'out_png_aes.mp4');
+        fs.writeFileSync(pngEncOutPath, pngEncVideoRes.data);
+        assertCleanFfmpegDecode(pngEncOutPath);
+        console.log('   ✅ 2D-3. PNG 外包 + 零填充 AES-128 + data: URI 内联 Key -> MP4 验证通过');
+
+        // 2D-4. 多候选自动回退（跳过 JSON 200 & 4s 短预览）+ HTTP 302 finalUrl 保留
+        const redirectTargetUrl = 'https://redirected.test/final/index.m3u8';
+        const shortPreviewPl = '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.0,\np0.ts\n#EXTINF:2.0,\np1.ts\n#EXT-X-ENDLIST\n';
+        const relKeyPl = `#EXTM3U
+#EXT-X-TARGETDURATION:2
+#EXT-X-MEDIA-SEQUENCE:7
+#EXT-X-KEY:METHOD=AES-128,URI="video.key"
+` + tsPlaylist.split('\n').filter((l) => l.startsWith('#EXTINF:') || l.endsWith('.ts')).join('\n') + '\n#EXT-X-ENDLIST\n';
+        const fallbackDownloader = new HlsClipDownloader({
+            fetchText: async (url) => {
+                if (url === 'https://bad.test/manifest.json') return '{"name":"app"}';
+                if (url === 'https://bad.test/preview.m3u8') return shortPreviewPl;
+                if (url === 'https://origin.test/play.m3u8') return { text: relKeyPl, finalUrl: redirectTargetUrl };
+                throw new Error(`Unexpected URL: ${url}`);
+            },
+            fetchBinary: async (url) => {
+                if (url === 'https://redirected.test/final/video.key') return new Uint8Array(aesKey);
+                const fname = path.basename(url);
+                if (url === `https://redirected.test/final/${fname}`) {
+                    return encSegments.get(`https://local.test/enc/${fname}`);
+                }
+                throw new Error(`Unexpected binary URL (finalUrl 未生效?): ${url}`);
+            }
+        });
+        const fbRes = await fallbackDownloader.download({
+            source: 'https://bad.test/manifest.json',
+            candidates: ['https://bad.test/preview.m3u8', 'https://origin.test/play.m3u8'],
+            startTime: 5.0,
+            endTime: 8.2,
+            mode: 'video',
+            avcode: 'FALLBACK-001'
+        });
+        const fbOutPath = path.join(tmpDir, 'out_fallback.mp4');
+        fs.writeFileSync(fbOutPath, fbRes.data);
+        assertCleanFfmpegDecode(fbOutPath);
+        console.log('   ✅ 2D-4. 多候选回退 + 302 finalUrl 保留验证通过');
+
+        // 2D-5. Live hls.js 内存 details.fragments + decryptdata.key (blob: URL 场景)
+        const liveFrags = encMedia.segments.map((seg) => {
+            const iv = new Uint8Array(16);
+            new DataView(iv.buffer).setUint32(12, seg.mediaSequence, false);
+            return {
+                sn: seg.mediaSequence,
+                url: seg.url,
+                start: seg.startTime,
+                duration: seg.duration,
+                cc: 0,
+                decryptdata: {
+                    method: 'AES-128',
+                    uri: 'blob:https://site.test/ignored-key',
+                    iv,
+                    key: new Uint8Array(aesKey)
+                }
+            };
+        });
+        const liveSource = resolveHlsSource({
+            videoHeight: 240,
+            currentSrc: 'blob:https://site.test/video',
+            hls: {
+                url: 'blob:https://site.test/master.m3u8',
+                currentLevel: 0,
+                levels: [{ height: 240, details: { live: false, startSN: 7, targetduration: 2, fragments: liveFrags } }]
+            }
+        });
+        assert.equal(liveSource.ok, true);
+        assert.ok(liveSource.liveMedia, '应从 hls.js 内存提取 liveMedia');
+        const liveDownloader = new HlsClipDownloader({
+            fetchText: async () => { throw new Error('Live 快路径不应请求文本清单'); },
+            fetchBinary: async (url) => encSegments.get(url)
+        });
+        const liveVRes = await liveDownloader.download({
+            source: liveSource.url,
+            liveMedia: liveSource.liveMedia,
+            startTime: 2.5,
+            endTime: 8.2,
+            mode: 'video',
+            avcode: 'LIVE-001'
+        });
+        const liveOutPath = path.join(tmpDir, 'out_live.mp4');
+        fs.writeFileSync(liveOutPath, liveVRes.data);
+        assertCleanFfmpegDecode(liveOutPath);
+        const liveARes = await liveDownloader.download({
+            source: liveSource.url,
+            liveMedia: liveSource.liveMedia,
+            startTime: 2.5,
+            endTime: 8.2,
+            mode: 'audio',
+            avcode: 'LIVE-001'
+        });
+        const liveAOutPath = path.join(tmpDir, 'out_live.m4a');
+        fs.writeFileSync(liveAOutPath, liveARes.data);
+        assertCleanFfmpegDecode(liveAOutPath);
+        console.log('   ✅ 2D-5. Live hls.js 内存分片 + 密钥快路径 (blob: URL) -> MP4 & M4A 验证通过');
+
+        // 2D-6. GM_xmlhttpRequest arraybuffer 0B 空响应自动通过原生 fetch() 救援
+        const prevGm = globalThis.GM_xmlhttpRequest;
+        const prevFetch = globalThis.fetch;
+        const observedResponseTypes = [];
+        try {
+            globalThis.GM_xmlhttpRequest = (opts) => {
+                observedResponseTypes.push(opts.responseType);
+                setTimeout(() => {
+                    opts.onload({ status: 200, response: new ArrayBuffer(0), responseText: '', finalUrl: opts.url });
+                }, 0);
+                return { abort() {} };
+            };
+            globalThis.fetch = async (url) => {
+                if (url === baseTsUrl) {
+                    const buf = Buffer.from(tsPlaylist, 'utf8');
+                    return {
+                        ok: true,
+                        status: 200,
+                        url,
+                        arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
+                    };
+                }
+                const seg = tsFiles.get(url);
+                return {
+                    ok: true,
+                    status: 200,
+                    url,
+                    arrayBuffer: async () => seg.buffer.slice(seg.byteOffset, seg.byteOffset + seg.byteLength)
+                };
+            };
+            const rescueDownloader = new HlsClipDownloader();
+            const rescueRes = await rescueDownloader.download({
+                source: baseTsUrl,
+                startTime: 2.5,
+                endTime: 6.2,
+                mode: 'video',
+                avcode: 'RESCUE-001'
+            });
+            assert.ok(rescueRes.sizeBytes > 1024);
+            assert.ok(observedResponseTypes.length > 0 && observedResponseTypes.every((t) => t === 'arraybuffer'), 'GM 请求必须统一使用 arraybuffer');
+        } finally {
+            globalThis.GM_xmlhttpRequest = prevGm;
+            globalThis.fetch = prevFetch;
+        }
+        console.log('   ✅ 2D-6. GM_xmlhttpRequest arraybuffer 0B 自动救援原生 fetch() 验证通过');
 
         // 2E. fMP4 HLS (#EXT-X-MAP + .m4s)
         execFileSync('ffmpeg', [

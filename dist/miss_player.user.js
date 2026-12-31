@@ -6,7 +6,7 @@
 // @name:ja            Miss Player | シアターモード (片手プレーヤー)
 // @name:vi            Miss Player | Chế Độ Rạp Hát (Trình Phát Một Tay)
 // @namespace          loadingi.local
-// @version            5.7.127-beta.002
+// @version            5.7.127-beta.003
 // @author             Chris_C
 // @description        MissAV去广告|单手模式|MissAV自动展开详情|MissAV自动高画质|MissAV重定向支持|MissAV自动登录|定制播放器|多语言支持 支持 jable po*nhub 等通用
 // @description:en     MissAV ad-free|one-handed mode|MissAV auto-expand details|MissAV auto high quality|MissAV redirect support|MissAV auto login|custom player|multilingual support for jable po*nhub etc.
@@ -2052,7 +2052,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.127-beta.002";
+		return "5.7.127-beta.003";
 	}
 	var EventCollector = class {
 		constructor() {
@@ -8286,7 +8286,7 @@
 	var SETTING_TIMESTAMPS_KEY = "mp_setting_timestamps";
 	var CURRENT_SCHEMA_VERSION = 2;
 	var MAX_TOMBSTONE_AGE = 2592e6;
-	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.127-beta.002";
+	var SCRIPT_VERSION = typeof GM_info !== "undefined" && GM_info?.script?.version ? GM_info.script.version : "5.7.127-beta.003";
 	function getOrCreateClientId() {
 		let storedId = getValue(CLIENT_ID_KEY, "");
 		if (storedId) return storedId;
@@ -23241,7 +23241,7 @@
 		try {
 			if (typeof GM_info !== "undefined" && GM_info?.script?.version) return GM_info.script.version;
 		} catch (_) {}
-		return "5.7.127-beta.002";
+		return "5.7.127-beta.003";
 	}
 	function compareVersions(v1, v2) {
 		if (!v1 && !v2) return 0;
@@ -31022,10 +31022,306 @@
 			if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
 		}
 	};
+	var _tables = null;
+	function gmul(a, b) {
+		let p = 0;
+		let x = a & 255;
+		let y = b & 255;
+		for (let i = 0; i < 8; i++) {
+			if (y & 1) p ^= x;
+			const hi = x & 128;
+			x = x << 1 & 255;
+			if (hi) x ^= 27;
+			y >>>= 1;
+		}
+		return p;
+	}
+	function gfInv(a) {
+		if (a === 0) return 0;
+		let res = 1;
+		let base = a & 255;
+		let exp = 254;
+		while (exp > 0) {
+			if (exp & 1) res = gmul(res, base);
+			base = gmul(base, base);
+			exp >>>= 1;
+		}
+		return res;
+	}
+	function rotl8(x, shift) {
+		return (x << shift | x >>> 8 - shift) & 255;
+	}
+	function ensureAesTables() {
+		if (_tables) return _tables;
+		const sbox = new Uint8Array(256);
+		const invSbox = new Uint8Array(256);
+		const mul9 = new Uint8Array(256);
+		const mul11 = new Uint8Array(256);
+		const mul13 = new Uint8Array(256);
+		const mul14 = new Uint8Array(256);
+		for (let i = 0; i < 256; i++) {
+			const inv = gfInv(i);
+			const s = (inv ^ rotl8(inv, 1) ^ rotl8(inv, 2) ^ rotl8(inv, 3) ^ rotl8(inv, 4) ^ 99) & 255;
+			sbox[i] = s;
+			invSbox[s] = i;
+			mul9[i] = gmul(i, 9);
+			mul11[i] = gmul(i, 11);
+			mul13[i] = gmul(i, 13);
+			mul14[i] = gmul(i, 14);
+		}
+		_tables = {
+			sbox,
+			invSbox,
+			mul9,
+			mul11,
+			mul13,
+			mul14,
+			rcon: new Uint8Array([
+				0,
+				1,
+				2,
+				4,
+				8,
+				16,
+				32,
+				64,
+				128,
+				27,
+				54
+			])
+		};
+		return _tables;
+	}
+	function expandKey128(keyBytes) {
+		const { sbox, rcon } = ensureAesTables();
+		const rk = new Uint8Array(176);
+		rk.set(keyBytes.subarray(0, 16), 0);
+		for (let i = 16; i < 176; i += 4) {
+			let t0 = rk[i - 4];
+			let t1 = rk[i - 3];
+			let t2 = rk[i - 2];
+			let t3 = rk[i - 1];
+			if ((i & 15) === 0) {
+				const tmp = t0;
+				t0 = sbox[t1] ^ rcon[i >>> 4];
+				t1 = sbox[t2];
+				t2 = sbox[t3];
+				t3 = sbox[tmp];
+			}
+			rk[i] = rk[i - 16] ^ t0;
+			rk[i + 1] = rk[i - 15] ^ t1;
+			rk[i + 2] = rk[i - 14] ^ t2;
+			rk[i + 3] = rk[i - 13] ^ t3;
+		}
+		return rk;
+	}
+	function addRoundKey(state, rk, offset) {
+		for (let i = 0; i < 16; i++) state[i] ^= rk[offset + i];
+	}
+	function invShiftRows(s) {
+		let t = s[13];
+		s[13] = s[9];
+		s[9] = s[5];
+		s[5] = s[1];
+		s[1] = t;
+		t = s[2];
+		s[2] = s[10];
+		s[10] = t;
+		t = s[6];
+		s[6] = s[14];
+		s[14] = t;
+		t = s[3];
+		s[3] = s[7];
+		s[7] = s[11];
+		s[11] = s[15];
+		s[15] = t;
+	}
+	function invSubBytes(state, invSbox) {
+		for (let i = 0; i < 16; i++) state[i] = invSbox[state[i]];
+	}
+	function invMixColumns(s, mul9, mul11, mul13, mul14) {
+		for (let c = 0; c < 16; c += 4) {
+			const s0 = s[c];
+			const s1 = s[c + 1];
+			const s2 = s[c + 2];
+			const s3 = s[c + 3];
+			s[c] = mul14[s0] ^ mul11[s1] ^ mul13[s2] ^ mul9[s3];
+			s[c + 1] = mul9[s0] ^ mul14[s1] ^ mul11[s2] ^ mul13[s3];
+			s[c + 2] = mul13[s0] ^ mul9[s1] ^ mul14[s2] ^ mul11[s3];
+			s[c + 3] = mul11[s0] ^ mul13[s1] ^ mul9[s2] ^ mul14[s3];
+		}
+	}
+	function stripPkcs7Padding(bytes) {
+		if (bytes.length === 0) return null;
+		const pad = bytes[bytes.length - 1];
+		if (pad < 1 || pad > 16 || pad > bytes.length) return null;
+		for (let i = bytes.length - pad; i < bytes.length; i++) if (bytes[i] !== pad) return null;
+		return bytes.subarray(0, bytes.length - pad);
+	}
+	function toFreshRealmBytes(input) {
+		if (!input) return new Uint8Array(0);
+		if (input instanceof Uint8Array) {
+			const out = new Uint8Array(input.length);
+			out.set(input);
+			return out;
+		}
+		if (ArrayBuffer.isView(input)) {
+			const src = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+			const out = new Uint8Array(src.length);
+			out.set(src);
+			return out;
+		}
+		if (input instanceof ArrayBuffer) return new Uint8Array(input.slice(0));
+		if (typeof input.byteLength === "number" && input.byteLength > 0) try {
+			const view = new Uint8Array(input);
+			const out = new Uint8Array(view.length);
+			out.set(view);
+			return out;
+		} catch (_) {}
+		return new Uint8Array(0);
+	}
+	function decodeDataUriBytes(uri) {
+		if (typeof uri !== "string" || !/^data:/i.test(uri.trim())) return null;
+		const commaIdx = uri.indexOf(",");
+		if (commaIdx === -1) return null;
+		const meta = uri.slice(5, commaIdx);
+		const dataPart = uri.slice(commaIdx + 1);
+		if (/;base64/i.test(meta)) {
+			const b64 = dataPart.replace(/\s+/g, "");
+			if (typeof atob === "function") try {
+				const bin = atob(b64);
+				const out = new Uint8Array(bin.length);
+				for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i) & 255;
+				return out;
+			} catch (_) {
+				return null;
+			}
+			if (typeof Buffer !== "undefined") try {
+				return new Uint8Array(Buffer.from(b64, "base64"));
+			} catch (_) {
+				return null;
+			}
+			return null;
+		}
+		const bytes = [];
+		for (let i = 0; i < dataPart.length; i++) {
+			if (dataPart[i] === "%" && i + 2 < dataPart.length) {
+				const hex = dataPart.slice(i + 1, i + 3);
+				if (/^[0-9a-f]{2}$/i.test(hex)) {
+					bytes.push(parseInt(hex, 16));
+					i += 2;
+					continue;
+				}
+			}
+			bytes.push(dataPart.charCodeAt(i) & 255);
+		}
+		return new Uint8Array(bytes);
+	}
+	function stripPngOuterWrapper(bytes) {
+		if (!(bytes instanceof Uint8Array) || bytes.length < 24) return null;
+		if (bytes[0] !== 137 || bytes[1] !== 80 || bytes[2] !== 78 || bytes[3] !== 71) return null;
+		for (let i = 8; i <= bytes.length - 8; i++) if (bytes[i] === 73 && bytes[i + 1] === 69 && bytes[i + 2] === 78 && bytes[i + 3] === 68 && bytes[i + 4] === 174 && bytes[i + 5] === 66 && bytes[i + 6] === 96 && bytes[i + 7] === 130) {
+			const afterEnd = i + 8;
+			const rem = bytes.length - afterEnd;
+			if (rem >= 16 && rem % 16 === 0) return bytes.subarray(afterEnd);
+		}
+		return null;
+	}
+	function decryptAes128CbcPure(ciphertext, keyBytes, ivBytes, { allowUnpadded = false } = {}) {
+		const ct = toFreshRealmBytes(ciphertext);
+		const key = toFreshRealmBytes(keyBytes);
+		const iv = toFreshRealmBytes(ivBytes);
+		if (key.length !== 16) throw new Error("INVALID_AES_KEY");
+		if (iv.length !== 16) throw new Error("INVALID_AES_IV");
+		if (ct.length === 0 || ct.length % 16 !== 0) throw new Error("INVALID_AES_CIPHERTEXT_LENGTH");
+		const { invSbox, mul9, mul11, mul13, mul14 } = ensureAesTables();
+		const rk = expandKey128(key);
+		const out = new Uint8Array(ct.length);
+		const state = new Uint8Array(16);
+		let prev = iv;
+		for (let off = 0; off < ct.length; off += 16) {
+			const block = ct.subarray(off, off + 16);
+			state.set(block);
+			addRoundKey(state, rk, 160);
+			for (let round = 9; round >= 1; round--) {
+				invShiftRows(state);
+				invSubBytes(state, invSbox);
+				addRoundKey(state, rk, round * 16);
+				invMixColumns(state, mul9, mul11, mul13, mul14);
+			}
+			invShiftRows(state);
+			invSubBytes(state, invSbox);
+			addRoundKey(state, rk, 0);
+			for (let i = 0; i < 16; i++) out[off + i] = state[i] ^ prev[i];
+			prev = block;
+		}
+		const unpadded = stripPkcs7Padding(out);
+		if (unpadded !== null) return new Uint8Array(unpadded);
+		if (allowUnpadded) return out;
+		throw new Error("AES_BAD_PADDING");
+	}
+	async function decryptAes128Segment(ciphertext, keyBytes, ivBytes, { validateMedia = null } = {}) {
+		const ct = toFreshRealmBytes(ciphertext);
+		const key = toFreshRealmBytes(keyBytes);
+		const iv = toFreshRealmBytes(ivBytes);
+		if (key.length !== 16) throw new Error("INVALID_AES_KEY");
+		if (iv.length !== 16) throw new Error("INVALID_AES_IV");
+		const isAcceptable = (plain) => {
+			if (!(plain instanceof Uint8Array) || plain.length === 0) return false;
+			return typeof validateMedia === "function" ? Boolean(validateMedia(plain)) : true;
+		};
+		const trySubtle = async (buf) => {
+			const subtle = globalThis.crypto?.subtle;
+			if (!subtle || buf.length < 16 || buf.length % 16 !== 0) return null;
+			try {
+				const cryptoKey = await subtle.importKey("raw", key, { name: "AES-CBC" }, false, ["decrypt"]);
+				const plainBuf = await subtle.decrypt({
+					name: "AES-CBC",
+					iv
+				}, cryptoKey, buf);
+				const plain = new Uint8Array(plainBuf);
+				return isAcceptable(plain) ? plain : null;
+			} catch (_) {
+				return null;
+			}
+		};
+		const tryPure = (buf, allowUnpadded) => {
+			if (buf.length < 16 || buf.length % 16 !== 0) return null;
+			try {
+				const plain = decryptAes128CbcPure(buf, key, iv, { allowUnpadded });
+				return isAcceptable(plain) ? plain : null;
+			} catch (_) {
+				return null;
+			}
+		};
+		const s1 = await trySubtle(ct);
+		if (s1) return s1;
+		const p1 = tryPure(ct, false);
+		if (p1) return p1;
+		const stripped = stripPngOuterWrapper(ct);
+		if (stripped) {
+			const s2 = await trySubtle(stripped);
+			if (s2) return s2;
+			const p2 = tryPure(stripped, false);
+			if (p2) return p2;
+			if (typeof validateMedia === "function") {
+				const p2u = tryPure(stripped, true);
+				if (p2u) return p2u;
+			}
+		}
+		if (typeof validateMedia === "function") {
+			const p3 = tryPure(ct, true);
+			if (p3) return p3;
+		}
+		throw new Error("AES_DECRYPT_FAILED");
+	}
 	var HLS_URL_PATTERN = /\.m3u8(?:$|[?#])|\/playlist(?:$|[?#/])|\/manifest(?:$|[?#/])/i;
+	var NON_PLAYLIST_EXT_RE = /\.(?:json|webmanifest|js|mjs|css|html?|vtt|srt|ass|jpe?g|png|gif|webp|svg|ico|woff2?|ttf|mp4|m4v|m4a|m4s|webm|ts|aac|mp3)(?:$|[?#])/i;
+	var PREVIEW_URL_RE = /(?:preview|trailer|thumb|sample|teaser)/i;
 	function resolveUrl(ref, baseUrl) {
 		const trimmed = String(ref || "").trim();
 		if (!trimmed) return "";
+		if (/^data:/i.test(trimmed)) return trimmed;
 		try {
 			return new URL(trimmed, baseUrl || void 0).href;
 		} catch {
@@ -31036,12 +31332,23 @@
 		if (!url || typeof url !== "string") return false;
 		const trimmed = url.trim();
 		if (!trimmed || trimmed.startsWith("blob:") || trimmed.startsWith("data:")) return false;
+		if (NON_PLAYLIST_EXT_RE.test(trimmed)) return false;
 		return HLS_URL_PATTERN.test(trimmed);
 	}
 	function isHttpUrl(url) {
 		if (!url || typeof url !== "string") return false;
-		const trimmed = url.trim();
-		return /^https?:\/\//i.test(trimmed);
+		return /^https?:\/\//i.test(url.trim());
+	}
+	function isPlayableCandidateUrl(url) {
+		return isHttpUrl(url) && !NON_PLAYLIST_EXT_RE.test(url.trim());
+	}
+	function scoreHlsCandidate(url, sourceWeight = 0) {
+		const lower = String(url || "").toLowerCase();
+		let score = sourceWeight;
+		if (/\.m3u8(?:$|[?#])/i.test(lower)) score += 100;
+		else if (/\/playlist(?:$|[?#/])|\/manifest(?:$|[?#/])/i.test(lower)) score += 40;
+		if (PREVIEW_URL_RE.test(lower)) score -= 80;
+		return score;
 	}
 	function parseAttributeList(attrStr) {
 		const attrs = {};
@@ -31079,6 +31386,8 @@
 		const pageWin = typeof unsafeWindow !== "undefined" && unsafeWindow ? unsafeWindow : null;
 		if (pageWin?.hls) candidates.push(pageWin.hls);
 		if (safeWin?.hls) candidates.push(safeWin.hls);
+		if (pageWin?.player?.hls) candidates.push(pageWin.player.hls);
+		if (safeWin?.player?.hls) candidates.push(safeWin.player.hls);
 		if (videoEl?.hls) candidates.push(videoEl.hls);
 		const roots = [];
 		if (videoEl && typeof videoEl.getRootNode === "function") {
@@ -31099,81 +31408,282 @@
 	}
 	function extractLevelUrl(level) {
 		if (!level) return "";
-		if (Array.isArray(level.url)) return level.url.find((u) => typeof u === "string" && isHttpUrl(u)) || "";
+		if (Array.isArray(level.url)) return level.url.find((u) => typeof u === "string" && isPlayableCandidateUrl(u)) || "";
 		return typeof level.url === "string" ? level.url : "";
+	}
+	function extractLiveKeyObject(rawKeyObj, baseUrl) {
+		if (!rawKeyObj || typeof rawKeyObj !== "object") return null;
+		const method = String(rawKeyObj.method || "").toUpperCase();
+		const rawUri = rawKeyObj.uri || rawKeyObj.url || "";
+		if (!method || method === "NONE") return null;
+		let iv = null;
+		if (rawKeyObj.iv && rawKeyObj.iv.byteLength === 16) iv = toFreshRealmBytes(rawKeyObj.iv);
+		else if (typeof rawKeyObj.iv === "string") iv = parseHexIv(rawKeyObj.iv);
+		let keyBytes = null;
+		const maybeBytes = rawKeyObj.key || rawKeyObj.keyBytes;
+		if (maybeBytes && maybeBytes.byteLength === 16) keyBytes = toFreshRealmBytes(maybeBytes);
+		if (method === "AES-128" && (rawUri || keyBytes) && !/^skd:\/\//i.test(rawUri)) return {
+			method: "AES-128",
+			url: rawUri ? resolveUrl(rawUri, baseUrl) : "",
+			iv,
+			keyBytes
+		};
+		if (method.includes("SAMPLE-AES") || /^skd:\/\//i.test(rawUri) || method !== "AES-128") return {
+			method,
+			url: rawUri ? resolveUrl(rawUri, baseUrl) : "",
+			iv: null,
+			keyBytes: null,
+			unsupported: true
+		};
+		return null;
+	}
+	function extractFragKey(frag, baseUrl) {
+		const identityKey = frag?.levelkeys?.identity;
+		const parsedIdentity = extractLiveKeyObject(identityKey, baseUrl);
+		if (parsedIdentity && !parsedIdentity.unsupported) return parsedIdentity;
+		const parsedDecrypt = extractLiveKeyObject(frag?.decryptdata, baseUrl);
+		if (parsedDecrypt && !parsedDecrypt.unsupported) return parsedDecrypt;
+		if (frag?.levelkeys && typeof frag.levelkeys === "object") for (const kObj of Object.values(frag.levelkeys)) {
+			const candidate = extractLiveKeyObject(kObj, baseUrl);
+			if (candidate && !candidate.unsupported) return candidate;
+		}
+		return parsedDecrypt || parsedIdentity || null;
+	}
+	function extractFragByteRange(frag) {
+		if (Array.isArray(frag?.byteRange) && frag.byteRange.length >= 2) {
+			const start = Number(frag.byteRange[0]);
+			const end = Number(frag.byteRange[1]);
+			if (Number.isFinite(start) && Number.isFinite(end) && end > start) return {
+				offset: start,
+				length: end - start
+			};
+		}
+		const start = Number(frag?.byteRangeStartOffset);
+		const end = Number(frag?.byteRangeEndOffset);
+		if (Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end > start) return {
+			offset: start,
+			length: end - start
+		};
+		return null;
+	}
+	function extractLiveMediaFromDetails(details, fallbackUrl = "") {
+		const frags = details?.fragments;
+		if (!Array.isArray(frags) || frags.length === 0) return null;
+		const baseUrl = typeof details.url === "string" && isHttpUrl(details.url) ? details.url : isHttpUrl(fallbackUrl) ? fallbackUrl : "";
+		const startSN = Number.isFinite(Number(details.startSN)) ? Number(details.startSN) : 0;
+		let currentTime = 0;
+		let hasDiscontinuity = false;
+		let hasFmp4Map = false;
+		let unsupportedEncryption = false;
+		let prevCc = null;
+		const segments = [];
+		for (let i = 0; i < frags.length; i++) {
+			const frag = frags[i];
+			if (!frag) continue;
+			const rawUrl = frag.url || (frag.relurl ? resolveUrl(frag.relurl, baseUrl) : "");
+			if (!isHttpUrl(rawUrl)) continue;
+			const dur = Number(frag.duration);
+			const duration = Number.isFinite(dur) && dur >= 0 ? dur : 0;
+			const startVal = Number(frag.start);
+			const startTime = Number.isFinite(startVal) && startVal >= 0 ? startVal : currentTime;
+			const endTime = startTime + duration;
+			const cc = Number.isFinite(Number(frag.cc)) ? Number(frag.cc) : 0;
+			const discontinuity = prevCc !== null && cc > prevCc;
+			if (discontinuity) hasDiscontinuity = true;
+			prevCc = cc;
+			let map = null;
+			if (frag.initSegment) {
+				const mapUrl = frag.initSegment.url || (frag.initSegment.relurl ? resolveUrl(frag.initSegment.relurl, baseUrl) : "");
+				if (isHttpUrl(mapUrl)) {
+					hasFmp4Map = true;
+					map = {
+						url: mapUrl,
+						byteRange: extractFragByteRange(frag.initSegment)
+					};
+				}
+			}
+			const key = extractFragKey(frag, baseUrl || rawUrl);
+			if (key?.unsupported) unsupportedEncryption = true;
+			segments.push({
+				index: segments.length,
+				mediaSequence: Number.isFinite(Number(frag.sn)) ? Number(frag.sn) : startSN + i,
+				url: rawUrl,
+				duration,
+				startTime,
+				endTime,
+				key,
+				map,
+				byteRange: extractFragByteRange(frag),
+				discontinuity
+			});
+			currentTime = endTime;
+		}
+		if (segments.length === 0) return null;
+		return {
+			isMedia: true,
+			isLiveExtracted: true,
+			playlistUrl: baseUrl,
+			mediaSequence: startSN,
+			targetDuration: Number(details.targetduration) || 0,
+			segments,
+			totalDuration: segments[segments.length - 1].endTime,
+			hasDiscontinuity,
+			hasFmp4Map,
+			unsupportedEncryption,
+			endList: details.live === false || details.live === void 0
+		};
+	}
+	function extractLiveHlsMedia(hls, preferredHeight = 0) {
+		if (!hls) return {
+			liveMedia: null,
+			liveAudioMedia: null
+		};
+		let liveMedia = null;
+		if (Array.isArray(hls.levels) && hls.levels.length > 0) {
+			const order = [];
+			const pushIdx = (idx) => {
+				if (typeof idx === "number" && idx >= 0 && idx < hls.levels.length && !order.includes(idx)) order.push(idx);
+			};
+			pushIdx(hls.currentLevel);
+			pushIdx(hls.loadLevel);
+			pushIdx(hls.nextLevel);
+			const rest = hls.levels.map((lvl, idx) => ({
+				lvl,
+				idx
+			})).filter((x) => !order.includes(x.idx));
+			if (preferredHeight > 0 && rest.some((x) => Number(x.lvl?.height) > 0)) rest.sort((a, b) => Math.abs((a.lvl?.height || 0) - preferredHeight) - Math.abs((b.lvl?.height || 0) - preferredHeight));
+			else rest.sort((a, b) => (b.lvl?.bitrate || 0) - (a.lvl?.bitrate || 0));
+			for (const r of rest) pushIdx(r.idx);
+			for (const idx of order) {
+				const lvl = hls.levels[idx];
+				if (!lvl?.details?.fragments?.length) continue;
+				const extracted = extractLiveMediaFromDetails(lvl.details, extractLevelUrl(lvl) || hls.url || "");
+				if (extracted) {
+					liveMedia = extracted;
+					break;
+				}
+			}
+		}
+		let liveAudioMedia = null;
+		if (Array.isArray(hls.audioTracks) && hls.audioTracks.length > 0) {
+			const audioOrder = [];
+			if (typeof hls.audioTrack === "number" && hls.audioTrack >= 0 && hls.audioTrack < hls.audioTracks.length) audioOrder.push(hls.audioTrack);
+			for (let i = 0; i < hls.audioTracks.length; i++) if (!audioOrder.includes(i)) audioOrder.push(i);
+			for (const idx of audioOrder) {
+				const track = hls.audioTracks[idx];
+				if (!track?.details?.fragments?.length) continue;
+				const extracted = extractLiveMediaFromDetails(track.details, track.url || "");
+				if (extracted) {
+					liveAudioMedia = extracted;
+					break;
+				}
+			}
+		}
+		return {
+			liveMedia,
+			liveAudioMedia
+		};
+	}
+	function collectPageScriptHlsCandidates(win, doc) {
+		const found = [];
+		const safeWin = win || (typeof window !== "undefined" ? window : null);
+		const pageWin = typeof unsafeWindow !== "undefined" && unsafeWindow ? unsafeWindow : null;
+		const pushIfValid = (val) => {
+			if (typeof val === "string" && isHlsLikeUrl(val) && isPlayableCandidateUrl(val) && !found.includes(val)) found.push(val);
+		};
+		pushIfValid(pageWin?.hlsUrl);
+		pushIfValid(safeWin?.hlsUrl);
+		pushIfValid(pageWin?.player?.source);
+		pushIfValid(safeWin?.player?.source);
+		const targetDoc = doc || (typeof document !== "undefined" ? document : null);
+		if (!targetDoc || typeof targetDoc.querySelectorAll !== "function") return found;
+		try {
+			const scripts = Array.from(targetDoc.querySelectorAll("script:not([src])")).slice(0, 80);
+			const reHlsAssign = /(?:hlsUrl|playlistUrl|m3u8Url|streamUrl)\s*[:=]\s*['"](https?:\/\/[^'"\s<>]+)['"]/gi;
+			const reM3u8 = /(https?:\/\/[^'"\s<>\\]+\.m3u8(?:\?[^'"\s<>\\]*)?)/gi;
+			for (const script of scripts) {
+				const text = script?.textContent || "";
+				if (!text || text.length > 262144) continue;
+				if (!/m3u8|hlsUrl|playlistUrl/i.test(text)) continue;
+				let m;
+				reHlsAssign.lastIndex = 0;
+				while ((m = reHlsAssign.exec(text)) !== null) pushIfValid(m[1].replace(/\\\//g, "/"));
+				reM3u8.lastIndex = 0;
+				while ((m = reM3u8.exec(text)) !== null) pushIfValid(m[1].replace(/\\\//g, "/"));
+			}
+		} catch (_) {}
+		return found;
 	}
 	function resolveHlsSource(videoEl = null, options = {}) {
 		const win = options.win || (typeof window !== "undefined" ? window : null);
+		const doc = options.doc || (typeof document !== "undefined" ? document : null);
 		const preferredHeight = Number(videoEl?.videoHeight) > 0 ? Number(videoEl.videoHeight) : 0;
-		const candidates = [];
-		const addCandidate = (u) => {
-			if (typeof u === "string" && isHttpUrl(u) && !candidates.includes(u)) candidates.push(u);
+		const scoredMap = new Map();
+		const addCandidate = (u, source, weight) => {
+			if (typeof u !== "string") return;
+			const trimmed = u.trim();
+			if (!isPlayableCandidateUrl(trimmed)) return;
+			const score = scoreHlsCandidate(trimmed, weight);
+			const existing = scoredMap.get(trimmed);
+			if (!existing || score > existing.score) scoredMap.set(trimmed, {
+				url: trimmed,
+				score,
+				source
+			});
 		};
 		let hlsMasterUrl = null;
+		let liveMedia = null;
+		let liveAudioMedia = null;
 		const hlsInstances = collectHlsInstances(videoEl, win);
 		for (const hls of hlsInstances) {
-			const master = typeof hls.url === "string" && isHttpUrl(hls.url) ? hls.url : null;
+			if (!liveMedia) {
+				const extracted = extractLiveHlsMedia(hls, preferredHeight);
+				if (extracted.liveMedia) liveMedia = extracted.liveMedia;
+				if (extracted.liveAudioMedia) liveAudioMedia = extracted.liveAudioMedia;
+			}
+			const master = typeof hls.url === "string" && isPlayableCandidateUrl(hls.url) ? hls.url : null;
 			if (master && !hlsMasterUrl) hlsMasterUrl = master;
 			if (Array.isArray(hls.levels) && hls.levels.length > 0) {
 				const levelIdx = typeof hls.currentLevel === "number" && hls.currentLevel >= 0 ? hls.currentLevel : typeof hls.loadLevel === "number" && hls.loadLevel >= 0 ? hls.loadLevel : -1;
-				if (levelIdx >= 0 && hls.levels[levelIdx]) {
-					const activeUrl = extractLevelUrl(hls.levels[levelIdx]);
-					if (activeUrl) addCandidate(activeUrl);
-				}
-				if (candidates.length === 0 && hls.levels.length > 0) {
-					const sorted = [...hls.levels].sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
-					for (const lvl of sorted) {
-						const u = extractLevelUrl(lvl);
-						if (u) addCandidate(u);
-					}
-				}
+				if (levelIdx >= 0 && hls.levels[levelIdx]) addCandidate(extractLevelUrl(hls.levels[levelIdx]), "hls.js", 50);
+				const sorted = [...hls.levels].sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+				for (const lvl of sorted) addCandidate(extractLevelUrl(lvl), "hls.js", 45);
 			}
-			if (master) addCandidate(master);
+			if (master) addCandidate(master, "hls.js", 40);
 		}
-		if (candidates.length > 0) return {
-			ok: true,
-			url: candidates[0],
-			masterUrl: hlsMasterUrl,
-			candidates,
-			source: "hls.js",
-			preferredHeight
-		};
-		const videoSrcCandidates = [];
 		if (videoEl) {
-			if (videoEl.currentSrc) videoSrcCandidates.push(videoEl.currentSrc);
-			if (videoEl.src) videoSrcCandidates.push(videoEl.src);
+			if (isHlsLikeUrl(videoEl.currentSrc)) addCandidate(videoEl.currentSrc, "video", 35);
+			if (isHlsLikeUrl(videoEl.src)) addCandidate(videoEl.src, "video", 34);
 			try {
 				const sourceEl = videoEl.querySelector?.("source[src]");
-				if (sourceEl?.src) videoSrcCandidates.push(sourceEl.src);
+				if (sourceEl?.src && isHlsLikeUrl(sourceEl.src)) addCandidate(sourceEl.src, "video", 33);
 			} catch (_) {}
 		}
-		for (const src of videoSrcCandidates) if (isHlsLikeUrl(src)) addCandidate(src);
-		if (candidates.length > 0) return {
-			ok: true,
-			url: candidates[0],
-			masterUrl: candidates[0],
-			candidates,
-			source: "video",
-			preferredHeight
-		};
+		for (const url of collectPageScriptHlsCandidates(win, doc)) addCandidate(url, "page", 25);
 		const reversed = [...Array.isArray(options.sniffedStreams) ? options.sniffedStreams : mediaSniffer?.getAllStreams?.() || []].reverse();
-		for (const item of reversed) {
+		for (let i = 0; i < reversed.length; i++) {
+			const item = reversed[i];
 			const u = item?.url || "";
-			if (item?.type === "hls" || isHlsLikeUrl(u)) {
-				if (isHttpUrl(u)) addCandidate(u);
-			}
+			if (!isHlsLikeUrl(u)) continue;
+			const recencyBonus = Math.max(0, 10 - i * .5);
+			addCandidate(u, "sniffer", 10 + (item?.type === "hls" ? 5 : 0) + recencyBonus);
 		}
-		if (candidates.length > 0) return {
-			ok: true,
-			url: candidates[0],
-			masterUrl: candidates[0],
-			candidates,
-			source: "sniffer",
-			preferredHeight
-		};
-		return {
+		const sortedEntries = Array.from(scoredMap.values()).sort((a, b) => b.score - a.score);
+		const candidates = sortedEntries.map((e) => e.url);
+		if (candidates.length === 0 && !liveMedia) return {
 			ok: false,
 			code: "NON_HLS_STREAM"
+		};
+		const primaryEntry = sortedEntries[0] || null;
+		return {
+			ok: true,
+			url: primaryEntry?.url || liveMedia?.playlistUrl || "live://hls.js",
+			masterUrl: hlsMasterUrl || primaryEntry?.url || null,
+			candidates,
+			liveMedia,
+			liveAudioMedia,
+			source: liveMedia ? "hls.js" : primaryEntry?.source || "sniffer",
+			preferredHeight
 		};
 	}
 	function parseMasterPlaylist(text, baseUrl = "") {
@@ -31185,7 +31695,8 @@
 		for (const rawLine of lines) {
 			const line = rawLine.trim();
 			if (!line) continue;
-			if (line.startsWith("#EXT-X-MEDIA:")) {
+			const upper = line.toUpperCase();
+			if (upper.startsWith("#EXT-X-MEDIA:")) {
 				const attrs = parseAttributeList(line.slice(13));
 				if ((attrs.TYPE || "").toUpperCase() === "AUDIO" && attrs["GROUP-ID"]) {
 					const groupId = attrs["GROUP-ID"];
@@ -31203,7 +31714,7 @@
 				}
 				continue;
 			}
-			if (line.startsWith("#EXT-X-STREAM-INF:")) {
+			if (upper.startsWith("#EXT-X-STREAM-INF:")) {
 				isMaster = true;
 				pendingStreamInf = parseAttributeList(line.slice(18));
 				continue;
@@ -31273,6 +31784,8 @@
 		let hasFmp4Map = false;
 		let unsupportedEncryption = false;
 		let currentKey = null;
+		let aesKeyDeclaredInBlock = false;
+		let pendingUnsupportedKey = null;
 		let currentMap = null;
 		let pendingDuration = null;
 		let pendingByteRange = null;
@@ -31285,47 +31798,62 @@
 		for (const rawLine of lines) {
 			const line = rawLine.trim();
 			if (!line) continue;
-			if (line.startsWith("#EXT-X-MEDIA-SEQUENCE:")) {
+			const upper = line.toUpperCase();
+			if (upper.startsWith("#EXT-X-MEDIA-SEQUENCE:")) {
 				const val = Number(line.slice(22).trim());
 				if (Number.isFinite(val) && val >= 0) mediaSequence = Math.floor(val);
 				continue;
 			}
-			if (line.startsWith("#EXT-X-TARGETDURATION:")) {
+			if (upper.startsWith("#EXT-X-TARGETDURATION:")) {
 				const val = Number(line.slice(22).trim());
 				if (Number.isFinite(val) && val > 0) targetDuration = val;
 				continue;
 			}
-			if (line === "#EXT-X-ENDLIST") {
+			if (upper === "#EXT-X-ENDLIST") {
 				endList = true;
 				continue;
 			}
-			if (line === "#EXT-X-DISCONTINUITY") {
+			if (upper === "#EXT-X-DISCONTINUITY") {
 				hasDiscontinuity = true;
 				pendingDiscontinuity = true;
 				continue;
 			}
-			if (line.startsWith("#EXT-X-KEY:")) {
+			if (upper.startsWith("#EXT-X-KEY:")) {
 				const attrs = parseAttributeList(line.slice(11));
 				const method = (attrs.METHOD || "").toUpperCase();
 				const rawUri = attrs.URI || "";
-				if (method === "NONE") currentKey = null;
-				else if (method === "AES-128" && rawUri && !/^skd:\/\//i.test(rawUri)) currentKey = {
-					method: "AES-128",
-					url: resolveUrl(rawUri, baseUrl),
-					iv: attrs.IV ? parseHexIv(attrs.IV) : null
-				};
-				else if (method.includes("SAMPLE-AES") || /^skd:\/\//i.test(rawUri) || method && method !== "AES-128") {
-					unsupportedEncryption = true;
+				const keyFormat = String(attrs.KEYFORMAT || "identity").trim().toLowerCase();
+				const isIdentity = !keyFormat || keyFormat === "identity";
+				if (method === "NONE") {
+					if (isIdentity) {
+						currentKey = null;
+						aesKeyDeclaredInBlock = false;
+						pendingUnsupportedKey = null;
+					}
+				} else if (method === "AES-128" && rawUri && !/^skd:\/\//i.test(rawUri)) {
 					currentKey = {
+						method: "AES-128",
+						url: resolveUrl(rawUri, baseUrl),
+						iv: attrs.IV ? parseHexIv(attrs.IV) : null
+					};
+					aesKeyDeclaredInBlock = true;
+					pendingUnsupportedKey = null;
+				} else if (method.includes("SAMPLE-AES") || /^skd:\/\//i.test(rawUri) || method && method !== "AES-128") {
+					const unsup = {
 						method,
 						url: rawUri ? resolveUrl(rawUri, baseUrl) : "",
 						iv: null,
 						unsupported: true
 					};
+					if (!isIdentity || aesKeyDeclaredInBlock) pendingUnsupportedKey = unsup;
+					else {
+						currentKey = null;
+						pendingUnsupportedKey = unsup;
+					}
 				}
 				continue;
 			}
-			if (line.startsWith("#EXT-X-MAP:")) {
+			if (upper.startsWith("#EXT-X-MAP:")) {
 				const attrs = parseAttributeList(line.slice(11));
 				if (attrs.URI) {
 					hasFmp4Map = true;
@@ -31343,11 +31871,11 @@
 				}
 				continue;
 			}
-			if (line.startsWith("#EXT-X-BYTERANGE:")) {
+			if (upper.startsWith("#EXT-X-BYTERANGE:")) {
 				pendingByteRange = line.slice(17).trim();
 				continue;
 			}
-			if (line.startsWith("#EXTINF:")) {
+			if (upper.startsWith("#EXTINF:")) {
 				const durPart = line.slice(8).split(",")[0].trim();
 				const dur = Number(durPart);
 				pendingDuration = Number.isFinite(dur) && dur >= 0 ? dur : 0;
@@ -31361,6 +31889,12 @@
 					byteRange = parseByteRange(pendingByteRange, prevEnd);
 					if (byteRange) lastByteRangeEndByUrl.set(url, byteRange.offset + byteRange.length);
 				}
+				let effectiveKey = null;
+				if (currentKey) effectiveKey = { ...currentKey };
+				else if (pendingUnsupportedKey) {
+					effectiveKey = { ...pendingUnsupportedKey };
+					unsupportedEncryption = true;
+				}
 				const startTime = currentTime;
 				const endTime = startTime + pendingDuration;
 				segments.push({
@@ -31370,7 +31904,7 @@
 					duration: pendingDuration,
 					startTime,
 					endTime,
-					key: currentKey ? { ...currentKey } : null,
+					key: effectiveKey,
 					map: currentMap ? { ...currentMap } : null,
 					byteRange,
 					discontinuity: pendingDiscontinuity
@@ -31380,6 +31914,7 @@
 				pendingDuration = null;
 				pendingByteRange = null;
 				pendingDiscontinuity = false;
+				aesKeyDeclaredInBlock = false;
 			}
 		}
 		return {
@@ -31823,9 +32358,6 @@
 			const parsed = parsePesPacket(concatUint8Arrays(chunks));
 			if (!parsed || parsed.payload.length === 0) return;
 			if (pid === ctx.videoPid) {
-				const mappedPts = mapTimestamp(ctx, parsed.pts, "video");
-				const mappedDts = parsed.dts !== null ? parsed.dts + ctx.ptsOffset90k : mappedPts;
-				if (mappedPts === null) return;
 				const nalus = splitAnnexBNalus(parsed.payload);
 				const kept = [];
 				let isKeyframe = false;
@@ -31852,6 +32384,9 @@
 					kept.push(nalu);
 				}
 				if (kept.length > 0) {
+					const mappedPts = mapTimestamp(ctx, parsed.pts, "video");
+					const mappedDts = parsed.dts !== null ? parsed.dts + ctx.ptsOffset90k : mappedPts;
+					if (mappedPts === null) return;
 					const avccData = nalusToAvccSample(kept);
 					if (avccData) videoSamples.push({
 						pts: mappedPts,
@@ -31872,6 +32407,57 @@
 			}
 		};
 		const len = bytes.length;
+		if (ctx.videoPid === -1 && ctx.audioPid === -1) {
+			let scanPmtPid = ctx.pmtPid;
+			for (let pos = syncOffset; pos + TS_PACKET_SIZE <= len; pos += TS_PACKET_SIZE) {
+				if (bytes[pos] !== 71) continue;
+				if (!((bytes[pos + 1] & 64) !== 0)) continue;
+				const pid = (bytes[pos + 1] & 31) << 8 | bytes[pos + 2];
+				const afc = bytes[pos + 3] >>> 4 & 3;
+				if (afc === 0 || afc === 2) continue;
+				let pStart = pos + 4;
+				if (afc === 3) pStart = pos + 5 + bytes[pos + 4];
+				if (pStart >= pos + TS_PACKET_SIZE) continue;
+				const payload = bytes.subarray(pStart, pos + TS_PACKET_SIZE);
+				if (pid === 0 && scanPmtPid === -1) {
+					const pointer = payload[0];
+					const sec = payload.subarray(1 + pointer);
+					if (sec.length >= 8 && sec[0] === 0) {
+						const sectionLen = (sec[1] & 15) << 8 | sec[2];
+						const end = Math.min(sec.length, 3 + sectionLen - 4);
+						for (let i = 8; i + 4 <= end; i += 4) if ((sec[i] << 8 | sec[i + 1]) !== 0) {
+							scanPmtPid = (sec[i + 2] & 31) << 8 | sec[i + 3];
+							ctx.pmtPid = scanPmtPid;
+							break;
+						}
+					}
+				} else if (scanPmtPid !== -1 && pid === scanPmtPid) {
+					const pointer = payload[0];
+					const sec = payload.subarray(1 + pointer);
+					if (sec.length >= 12 && sec[0] === 2) {
+						const sectionLen = (sec[1] & 15) << 8 | sec[2];
+						const progInfoLen = (sec[10] & 15) << 8 | sec[11];
+						const end = Math.min(sec.length, 3 + sectionLen - 4);
+						let i = 12 + progInfoLen;
+						while (i + 5 <= end) {
+							const streamType = sec[i];
+							const esPid = (sec[i + 1] & 31) << 8 | sec[i + 2];
+							const esInfoLen = (sec[i + 3] & 15) << 8 | sec[i + 4];
+							if (streamType === 27 && ctx.videoPid === -1) {
+								ctx.videoPid = esPid;
+								ctx.videoStreamType = streamType;
+							} else if (streamType === 36 && ctx.videoPid === -1) ctx.unsupportedVideoCodec = "hevc";
+							else if (streamType === 15 && ctx.audioPid === -1) {
+								ctx.audioPid = esPid;
+								ctx.audioStreamType = streamType;
+							}
+							i += 5 + esInfoLen;
+						}
+						if (ctx.videoPid !== -1 || ctx.audioPid !== -1) break;
+					}
+				}
+			}
+		}
 		for (let pos = syncOffset; pos + TS_PACKET_SIZE <= len; pos += TS_PACKET_SIZE) {
 			if (bytes[pos] !== 71) continue;
 			const pusi = (bytes[pos + 1] & 64) !== 0;
@@ -32707,6 +33293,26 @@
 			method: "download"
 		};
 	}
+	function getGmXhr() {
+		if (typeof GM_xmlhttpRequest === "function") return GM_xmlhttpRequest;
+		if (typeof GM !== "undefined" && typeof GM?.xmlHttpRequest === "function") return GM.xmlHttpRequest.bind(GM);
+		return null;
+	}
+	function safeHostname(url) {
+		try {
+			return new URL(url).hostname;
+		} catch {
+			return "";
+		}
+	}
+	function safeOrigin(url) {
+		try {
+			const parsed = new URL(url);
+			return /^https?:$/i.test(parsed.protocol) ? parsed.origin : "";
+		} catch {
+			return "";
+		}
+	}
 	function isSameOriginUrl(url) {
 		if (typeof window === "undefined" || !window.location) return false;
 		try {
@@ -32723,52 +33329,71 @@
 		const start = Math.max(0, Math.floor(byteRange.offset || 0));
 		return `bytes=${start}-${start + Math.floor(byteRange.length) - 1}`;
 	}
-	function createDefaultFetch(responseType) {
-		return (url, { headers = {}, signal = null, timeout = 25e3 } = {}) => {
-			if (signal?.aborted) return Promise.reject(makeAbortError());
-			if (isSameOriginUrl(url) && typeof fetch === "function") {
-				const controller = new AbortController();
-				const onAbort = () => controller.abort();
-				if (signal) signal.addEventListener("abort", onAbort, { once: true });
-				const timer = setTimeout(() => controller.abort(), timeout);
-				return fetch(url, {
-					headers,
-					signal: controller.signal,
-					credentials: "include"
-				}).then(async (res) => {
-					if (!res.ok) throw new ClipDownloadError("CLIP_NETWORK", `HTTP_${res.status}`);
-					if (responseType === "arraybuffer") return new Uint8Array(await res.arrayBuffer());
-					return await res.text();
-				}).catch((err) => {
-					if (signal?.aborted) throw makeAbortError();
-					if (err instanceof ClipDownloadError) throw err;
-					if (typeof GM_xmlhttpRequest === "function") return gmRequest(url, responseType, {
-						headers,
-						signal,
-						timeout
-					});
-					throw new ClipDownloadError("CLIP_NETWORK", err?.message || "NETWORK_ERROR");
-				}).finally(() => {
-					clearTimeout(timer);
-					if (signal) signal.removeEventListener("abort", onAbort);
-				});
-			}
-			if (typeof GM_xmlhttpRequest === "function") return gmRequest(url, responseType, {
-				headers,
-				signal,
-				timeout
-			});
-			if (typeof fetch === "function") return fetch(url, {
-				headers,
-				signal
-			}).then(async (res) => {
-				if (!res.ok) throw new ClipDownloadError("CLIP_NETWORK", `HTTP_${res.status}`);
-				return responseType === "arraybuffer" ? new Uint8Array(await res.arrayBuffer()) : await res.text();
-			});
-			return Promise.reject(new ClipDownloadError("CLIP_NETWORK", "NO_TRANSPORT"));
-		};
+	function sliceIfFull200(bytes, status, byteRange) {
+		if (byteRange && status === 200 && Number.isFinite(byteRange.length) && byteRange.length > 0 && bytes.length > byteRange.length) {
+			const start = Math.max(0, Math.floor(byteRange.offset || 0));
+			const end = Math.min(bytes.length, start + Math.floor(byteRange.length));
+			if (end > start) return bytes.subarray(start, end);
+		}
+		return bytes;
 	}
-	function gmRequest(url, responseType, { headers = {}, signal = null, timeout = 25e3 } = {}) {
+	function decodeUtf8Bytes(bytes, fallbackText = "") {
+		if (bytes instanceof Uint8Array && bytes.length > 0) try {
+			return new TextDecoder("utf-8").decode(bytes);
+		} catch (_) {}
+		return typeof fallbackText === "string" ? fallbackText : "";
+	}
+	function responseBufferToBytes(rawBuf, fallbackText = "") {
+		if (rawBuf instanceof ArrayBuffer) return new Uint8Array(rawBuf.slice(0));
+		if (rawBuf && ArrayBuffer.isView(rawBuf)) return toFreshRealmBytes(rawBuf);
+		if (rawBuf && rawBuf.buffer instanceof ArrayBuffer) return toFreshRealmBytes(rawBuf);
+		if (typeof rawBuf === "string" && rawBuf.length > 0) {
+			const out = new Uint8Array(rawBuf.length);
+			for (let i = 0; i < rawBuf.length; i++) out[i] = rawBuf.charCodeAt(i) & 255;
+			return out;
+		}
+		if (typeof fallbackText === "string" && fallbackText.length > 0) return new TextEncoder().encode(fallbackText);
+		return new Uint8Array(0);
+	}
+	function isValidDecryptedMedia(bytes) {
+		if (!(bytes instanceof Uint8Array) || bytes.length === 0) return false;
+		if (findTsSyncOffset(bytes) >= 0) return true;
+		if (isFmp4Data(bytes)) return true;
+		return extractAdtsFrames(bytes, 0).frames.length > 0;
+	}
+	function nativeFetchOnce(url, credentials, { rangeHeader = null, signal = null, timeout = 25e3 } = {}) {
+		if (typeof fetch !== "function") return Promise.reject(new ClipDownloadError("CLIP_NETWORK", "NO_FETCH"));
+		const controller = new AbortController();
+		const onAbort = () => controller.abort();
+		if (signal) signal.addEventListener("abort", onAbort, { once: true });
+		const timer = setTimeout(() => controller.abort(), timeout);
+		const headers = {};
+		if (rangeHeader) headers.Range = rangeHeader;
+		return fetch(url, {
+			method: "GET",
+			headers,
+			credentials,
+			signal: controller.signal
+		}).then(async (res) => {
+			if (!res.ok) throw new ClipDownloadError("CLIP_NETWORK", `HTTP_${res.status}`);
+			const buf = await res.arrayBuffer();
+			const bytes = new Uint8Array(buf);
+			if (bytes.length === 0) throw new ClipDownloadError("CLIP_NETWORK", "EMPTY_BODY");
+			return {
+				bytes,
+				status: res.status,
+				finalUrl: res.url || url
+			};
+		}).catch((err) => {
+			if (signal?.aborted) throw makeAbortError();
+			if (err instanceof ClipDownloadError) throw err;
+			throw new ClipDownloadError("CLIP_NETWORK", err?.message || "NETWORK_ERROR");
+		}).finally(() => {
+			clearTimeout(timer);
+			if (signal) signal.removeEventListener("abort", onAbort);
+		});
+	}
+	function gmFetchArrayBuffer(gmXhr, url, { headers = {}, signal = null, timeout = 25e3 } = {}) {
 		return new Promise((resolve, reject) => {
 			if (signal?.aborted) {
 				reject(makeAbortError());
@@ -32789,40 +33414,52 @@
 				reject(makeAbortError());
 			};
 			if (signal) signal.addEventListener("abort", onAbort, { once: true });
-			req = GM_xmlhttpRequest({
-				method: "GET",
-				url,
-				headers,
-				timeout,
-				responseType: responseType === "arraybuffer" ? "arraybuffer" : "text",
-				onload: (res) => {
-					if (settled) return;
-					settled = true;
-					cleanup();
-					if (res.status < 200 || res.status >= 400) {
-						reject(new ClipDownloadError("CLIP_NETWORK", `HTTP_${res.status}`));
-						return;
+			try {
+				req = gmXhr({
+					method: "GET",
+					url,
+					headers,
+					timeout,
+					responseType: "arraybuffer",
+					onload: (res) => {
+						if (settled) return;
+						settled = true;
+						cleanup();
+						if (res.status < 200 || res.status >= 400) {
+							reject(new ClipDownloadError("CLIP_NETWORK", `HTTP_${res.status}`));
+							return;
+						}
+						const bytes = responseBufferToBytes(res.response, res.responseText || "");
+						if (bytes.length === 0 && !res.responseText) {
+							reject(new ClipDownloadError("CLIP_NETWORK", "EMPTY_GM_BODY"));
+							return;
+						}
+						resolve({
+							bytes,
+							textFallback: typeof res.responseText === "string" ? res.responseText : "",
+							status: res.status,
+							finalUrl: res.finalUrl || url
+						});
+					},
+					onerror: (err) => {
+						if (settled) return;
+						settled = true;
+						cleanup();
+						reject(new ClipDownloadError("CLIP_NETWORK", err?.statusText || "NETWORK_ERROR"));
+					},
+					ontimeout: () => {
+						if (settled) return;
+						settled = true;
+						cleanup();
+						reject(new ClipDownloadError("CLIP_NETWORK", "NETWORK_TIMEOUT"));
 					}
-					if (responseType === "arraybuffer") {
-						const buf = res.response;
-						if (buf instanceof ArrayBuffer) resolve(new Uint8Array(buf));
-						else if (buf instanceof Uint8Array) resolve(buf);
-						else reject(new ClipDownloadError("CLIP_NETWORK", "INVALID_BINARY_RESPONSE"));
-					} else resolve(typeof res.responseText === "string" ? res.responseText : String(res.response || ""));
-				},
-				onerror: (err) => {
-					if (settled) return;
-					settled = true;
-					cleanup();
-					reject(new ClipDownloadError("CLIP_NETWORK", err?.statusText || "NETWORK_ERROR"));
-				},
-				ontimeout: () => {
-					if (settled) return;
-					settled = true;
-					cleanup();
-					reject(new ClipDownloadError("CLIP_NETWORK", "NETWORK_TIMEOUT"));
-				}
-			});
+				});
+			} catch (err) {
+				if (settled) return;
+				settled = true;
+				cleanup();
+				reject(new ClipDownloadError("CLIP_NETWORK", err?.message || "GM_ERROR"));
+			}
 		});
 	}
 	function buildSequenceIv(mediaSequence) {
@@ -32836,11 +33473,128 @@
 	}
 	var HlsClipDownloader = class {
 		constructor({ fetchText = null, fetchBinary = null, concurrency = DEFAULT_CONCURRENCY, maxBytes = DEFAULT_MAX_BYTES, maxRetries = DEFAULT_MAX_RETRIES } = {}) {
-			this._fetchText = fetchText || createDefaultFetch("text");
-			this._fetchBinary = fetchBinary || createDefaultFetch("arraybuffer");
+			this._customFetchText = fetchText;
+			this._customFetchBinary = fetchBinary;
 			this.concurrency = Math.max(1, concurrency);
 			this.maxBytes = maxBytes;
 			this.maxRetries = Math.max(0, maxRetries);
+			this._nativePreferredHosts = new Set();
+		}
+		_buildGmHeaders(referer, byteRange = null) {
+			const headers = {};
+			if (referer) {
+				const origin = safeOrigin(referer);
+				headers.Referer = referer;
+				if (origin) headers.Origin = origin;
+			}
+			const rangeVal = buildRangeHeader(byteRange);
+			if (rangeVal) headers.Range = rangeVal;
+			return headers;
+		}
+		async _tryNativeRescue(url, { byteRange = null, signal = null, timeout = 25e3 } = {}) {
+			const rangeHeader = buildRangeHeader(byteRange);
+			let lastErr = null;
+			for (const creds of ["include", "omit"]) {
+				if (signal?.aborted) throw makeAbortError();
+				try {
+					return await nativeFetchOnce(url, creds, {
+						rangeHeader,
+						signal,
+						timeout
+					});
+				} catch (err) {
+					if (signal?.aborted || err?.code === "CLIP_ABORTED") throw makeAbortError();
+					lastErr = err;
+				}
+			}
+			throw lastErr || new ClipDownloadError("CLIP_NETWORK", "NATIVE_FETCH_FAILED");
+		}
+		async _requestRaw(url, { referer = "", byteRange = null, signal = null, timeout = 25e3 } = {}) {
+			if (signal?.aborted) throw makeAbortError();
+			const host = safeHostname(url);
+			const sameOrigin = isSameOriginUrl(url);
+			const gmXhr = getGmXhr();
+			if ((sameOrigin || host && this._nativePreferredHosts.has(host) || !gmXhr) && typeof fetch === "function") try {
+				return await this._tryNativeRescue(url, {
+					byteRange,
+					signal,
+					timeout
+				});
+			} catch (nativeErr) {
+				if (signal?.aborted || nativeErr?.code === "CLIP_ABORTED") throw makeAbortError();
+				if (!gmXhr) throw nativeErr;
+			}
+			const headers = this._buildGmHeaders(referer, byteRange);
+			try {
+				return await gmFetchArrayBuffer(gmXhr, url, {
+					headers,
+					signal,
+					timeout
+				});
+			} catch (gmErr) {
+				if (signal?.aborted || gmErr?.code === "CLIP_ABORTED") throw makeAbortError();
+				if (typeof fetch === "function") {
+					const rescued = await this._tryNativeRescue(url, {
+						byteRange,
+						signal,
+						timeout
+					});
+					if (host) this._nativePreferredHosts.add(host);
+					return rescued;
+				}
+				throw gmErr;
+			}
+		}
+		async _fetchTextWithMeta(url, { referer = "", signal = null } = {}) {
+			if (this._customFetchText) {
+				const headers = this._buildGmHeaders(referer);
+				const raw = await this._customFetchText(url, {
+					headers,
+					signal
+				});
+				if (raw && typeof raw === "object" && typeof raw.text === "string") return {
+					text: raw.text,
+					finalUrl: raw.finalUrl || url
+				};
+				return {
+					text: typeof raw === "string" ? raw : String(raw || ""),
+					finalUrl: url
+				};
+			}
+			const res = await this._requestRaw(url, {
+				referer,
+				signal
+			});
+			return {
+				text: decodeUtf8Bytes(res.bytes, res.textFallback || ""),
+				finalUrl: res.finalUrl || url
+			};
+		}
+		async _fetchBinaryWithMeta(url, { referer = "", byteRange = null, signal = null } = {}) {
+			if (this._customFetchBinary) {
+				const headers = this._buildGmHeaders(referer, byteRange);
+				const raw = await this._customFetchBinary(url, {
+					headers,
+					signal
+				});
+				if (raw && typeof raw === "object" && raw.bytes !== void 0) return {
+					bytes: toFreshRealmBytes(raw.bytes),
+					finalUrl: raw.finalUrl || url
+				};
+				return {
+					bytes: toFreshRealmBytes(raw),
+					finalUrl: url
+				};
+			}
+			const res = await this._requestRaw(url, {
+				referer,
+				byteRange,
+				signal
+			});
+			return {
+				bytes: sliceIfFull200(res.bytes, res.status, byteRange),
+				finalUrl: res.finalUrl || url
+			};
 		}
 		async _withRetry(fn, signal) {
 			let lastErr = null;
@@ -32855,85 +33609,137 @@
 			}
 			throw lastErr instanceof ClipDownloadError ? lastErr : new ClipDownloadError("CLIP_NETWORK", lastErr?.message || "NETWORK_ERROR");
 		}
-		_buildHeaders(referer, byteRange = null) {
-			const headers = {};
-			if (referer) headers.Referer = referer;
-			const rangeVal = buildRangeHeader(byteRange);
-			if (rangeVal) headers.Range = rangeVal;
-			return headers;
-		}
-		async _resolvePlayableMediaPlaylist({ sourceUrl, masterUrl, mode, preferredHeight, referer, signal }) {
-			const headers = this._buildHeaders(referer);
-			let activeUrl = sourceUrl;
-			if (mode === "audio" && masterUrl && masterUrl !== sourceUrl) try {
-				const parsedMaster = parseMasterPlaylist(await this._withRetry(() => this._fetchText(masterUrl, {
-					headers,
+		async _resolveCandidateMedia({ candidateUrl, masterUrl, mode, preferredHeight, referer, signal }) {
+			let activeUrl = candidateUrl;
+			if (mode === "audio" && masterUrl && masterUrl !== candidateUrl && /^https?:\/\//i.test(masterUrl)) try {
+				const masterRes = await this._withRetry(() => this._fetchTextWithMeta(masterUrl, {
+					referer,
 					signal
-				}), signal), masterUrl);
-				if (parsedMaster.isMaster) {
-					const best = selectBestVariant(parsedMaster, { preferredHeight });
-					if (best?.audioPlaylistUrl) activeUrl = best.audioPlaylistUrl;
+				}), signal);
+				if (masterRes.text.toUpperCase().includes("#EXTM3U")) {
+					const parsedMaster = parseMasterPlaylist(masterRes.text, masterRes.finalUrl);
+					if (parsedMaster.isMaster) {
+						const best = selectBestVariant(parsedMaster, { preferredHeight });
+						if (best?.audioPlaylistUrl) activeUrl = best.audioPlaylistUrl;
+					}
 				}
 			} catch (_) {}
-			let playlistText = await this._withRetry(() => this._fetchText(activeUrl, {
-				headers,
+			let plRes = await this._withRetry(() => this._fetchTextWithMeta(activeUrl, {
+				referer,
 				signal
 			}), signal);
-			const maybeMaster = parseMasterPlaylist(playlistText, activeUrl);
+			if (!plRes.text || !plRes.text.toUpperCase().includes("#EXTM3U")) throw new ClipDownloadError("CLIP_NETWORK", "INVALID_PLAYLIST_BODY");
+			const maybeMaster = parseMasterPlaylist(plRes.text, plRes.finalUrl);
 			if (maybeMaster.isMaster) {
 				const best = selectBestVariant(maybeMaster, { preferredHeight });
 				if (!best?.url) throw new ClipDownloadError("CLIP_EMPTY", "NO_VARIANT");
 				activeUrl = mode === "audio" && best.audioPlaylistUrl ? best.audioPlaylistUrl : best.url;
-				playlistText = await this._withRetry(() => this._fetchText(activeUrl, {
-					headers,
+				plRes = await this._withRetry(() => this._fetchTextWithMeta(activeUrl, {
+					referer,
 					signal
 				}), signal);
+				if (!plRes.text || !plRes.text.toUpperCase().includes("#EXTM3U")) throw new ClipDownloadError("CLIP_NETWORK", "INVALID_VARIANT_BODY");
 			}
-			const media = parseMediaPlaylist(playlistText, activeUrl);
+			const media = parseMediaPlaylist(plRes.text, plRes.finalUrl);
 			if (media.unsupportedEncryption) throw new ClipDownloadError("CLIP_ENCRYPTED", "UNSUPPORTED_DRM");
 			if (!media.isMedia || media.segments.length === 0) throw new ClipDownloadError("CLIP_EMPTY", "EMPTY_PLAYLIST");
 			return {
 				media,
-				playlistUrl: activeUrl
+				playlistUrl: plRes.finalUrl
 			};
 		}
-		async _getCryptoKey(keyUrl, keyCache, referer, signal) {
+		async _resolvePlayableMedia({ source, candidates, masterUrl, liveMedia, liveAudioMedia, mode, sTime, eTime, preferredHeight, referer, signal }) {
+			const preferredLive = mode === "audio" && liveAudioMedia ? liveAudioMedia : liveMedia;
+			if (preferredLive && !preferredLive.unsupportedEncryption && Array.isArray(preferredLive.segments) && preferredLive.segments.length > 0) {
+				const liveRange = selectSegmentsForRange(preferredLive.segments, sTime, eTime);
+				if (liveRange.selected.length > 0) return {
+					media: preferredLive,
+					range: liveRange
+				};
+			}
+			const queue = [];
+			const addUrl = (u) => {
+				if (typeof u === "string" && /^https?:\/\//i.test(u) && !queue.includes(u)) queue.push(u);
+			};
+			addUrl(source);
+			if (Array.isArray(candidates)) for (const c of candidates) addUrl(c);
+			let sawEncrypted = false;
+			let sawEmptyPlaylist = false;
+			let sawNetworkErr = false;
+			for (const candidateUrl of queue) {
+				if (signal?.aborted) throw makeAbortError();
+				try {
+					const { media } = await this._resolveCandidateMedia({
+						candidateUrl,
+						masterUrl,
+						mode,
+						preferredHeight,
+						referer,
+						signal
+					});
+					const range = selectSegmentsForRange(media.segments, sTime, eTime);
+					if (range.selected.length === 0) {
+						sawEmptyPlaylist = true;
+						continue;
+					}
+					return {
+						media,
+						range
+					};
+				} catch (err) {
+					if (signal?.aborted || err?.code === "CLIP_ABORTED") throw makeAbortError();
+					if (err?.code === "CLIP_ENCRYPTED") sawEncrypted = true;
+					else if (err?.code === "CLIP_EMPTY") sawEmptyPlaylist = true;
+					else sawNetworkErr = true;
+				}
+			}
+			if (liveMedia?.unsupportedEncryption) sawEncrypted = true;
+			if (sawEncrypted) throw new ClipDownloadError("CLIP_ENCRYPTED", "UNSUPPORTED_DRM");
+			if (sawEmptyPlaylist) throw new ClipDownloadError("CLIP_EMPTY", "NO_MATCHING_SEGMENTS");
+			if (sawNetworkErr) throw new ClipDownloadError("CLIP_NETWORK", "ALL_CANDIDATES_FAILED");
+			throw new ClipDownloadError("CLIP_NON_HLS", "NO_HLS_SOURCE");
+		}
+		async _resolveKeyBytes(keyObj, keyCache, referer, signal) {
+			if (keyObj?.keyBytes && keyObj.keyBytes.byteLength === 16) return toFreshRealmBytes(keyObj.keyBytes);
+			const keyUrl = keyObj?.url || "";
+			if (!keyUrl) throw new ClipDownloadError("CLIP_ENCRYPTED", "MISSING_KEY_URI");
 			if (keyCache.has(keyUrl)) return keyCache.get(keyUrl);
-			const rawKey = await this._withRetry(() => this._fetchBinary(keyUrl, {
-				headers: this._buildHeaders(referer),
+			if (/^data:/i.test(keyUrl)) {
+				const inlineBytes = decodeDataUriBytes(keyUrl);
+				if (!inlineBytes || inlineBytes.byteLength !== 16) throw new ClipDownloadError("CLIP_ENCRYPTED", "INVALID_DATA_URI_KEY");
+				keyCache.set(keyUrl, inlineBytes);
+				return inlineBytes;
+			}
+			const rawKey = toFreshRealmBytes((await this._withRetry(() => this._fetchBinaryWithMeta(keyUrl, {
+				referer,
 				signal
-			}), signal);
-			if (!rawKey || rawKey.byteLength !== 16) throw new ClipDownloadError("CLIP_ENCRYPTED", "INVALID_AES_KEY");
-			const subtle = globalThis.crypto?.subtle;
-			if (!subtle) throw new ClipDownloadError("CLIP_ENCRYPTED", "NO_SUBTLE_CRYPTO");
-			const cryptoKey = await subtle.importKey("raw", rawKey, { name: "AES-CBC" }, false, ["decrypt"]);
-			keyCache.set(keyUrl, cryptoKey);
-			return cryptoKey;
+			}), signal)).bytes);
+			if (rawKey.byteLength !== 16) throw new ClipDownloadError("CLIP_ENCRYPTED", "INVALID_AES_KEY");
+			keyCache.set(keyUrl, rawKey);
+			return rawKey;
 		}
 		async _decryptIfNeeded(bytes, seg, keyCache, referer, signal) {
-			if (!seg?.key || seg.key.method !== "AES-128" || !seg.key.url) return bytes;
-			const cryptoKey = await this._getCryptoKey(seg.key.url, keyCache, referer, signal);
-			const iv = seg.key.iv || buildSequenceIv(seg.mediaSequence);
+			if (!seg?.key || seg.key.method !== "AES-128") return bytes;
+			const keyBytes = await this._resolveKeyBytes(seg.key, keyCache, referer, signal);
+			const iv = seg.key.iv ? toFreshRealmBytes(seg.key.iv) : buildSequenceIv(seg.mediaSequence);
 			try {
-				const plain = await globalThis.crypto.subtle.decrypt({
-					name: "AES-CBC",
-					iv
-				}, cryptoKey, bytes);
-				return new Uint8Array(plain);
+				return await decryptAes128Segment(bytes, keyBytes, iv, { validateMedia: isValidDecryptedMedia });
 			} catch {
 				throw new ClipDownloadError("CLIP_ENCRYPTED", "AES_DECRYPT_FAILED");
 			}
 		}
-		async download({ source, masterUrl = null, startTime, endTime, mode = "video", avcode = "", preferredHeight = 0, referer = "", signal = null, onProgress = null }) {
+		async download({ source, masterUrl = null, candidates = [], liveMedia = null, liveAudioMedia = null, startTime, endTime, mode = "video", avcode = "", preferredHeight = 0, referer = "", signal = null, onProgress = null }) {
 			const sTime = Number(startTime);
 			const eTime = Number(endTime);
 			if (!Number.isFinite(sTime) || !Number.isFinite(eTime) || eTime <= sTime) throw new ClipDownloadError("CLIP_INVALID_RANGE", "INVALID_RANGE");
-			if (!source || typeof source !== "string") throw new ClipDownloadError("CLIP_NON_HLS", "NO_HLS_SOURCE");
+			if ((!source || typeof source !== "string") && !liveMedia && (!Array.isArray(candidates) || candidates.length === 0)) throw new ClipDownloadError("CLIP_NON_HLS", "NO_HLS_SOURCE");
 			const emit = (payload) => {
 				if (typeof onProgress === "function") try {
 					onProgress(payload);
 				} catch (_) {}
 			};
+			this._nativePreferredHosts = new Set();
+			const refHeader = referer || (typeof window !== "undefined" ? window.location.href : "");
 			emit({
 				stage: "resolving",
 				percent: 5,
@@ -32941,17 +33747,19 @@
 				total: 0,
 				bytesLoaded: 0
 			});
-			const { media } = await this._resolvePlayableMediaPlaylist({
-				sourceUrl: source,
+			const { range } = await this._resolvePlayableMedia({
+				source,
+				candidates,
 				masterUrl,
+				liveMedia,
+				liveAudioMedia,
 				mode,
+				sTime,
+				eTime,
 				preferredHeight,
-				referer: referer || (typeof window !== "undefined" ? window.location.href : ""),
+				referer: refHeader,
 				signal
 			});
-			const range = selectSegmentsForRange(media.segments, sTime, eTime);
-			if (range.selected.length === 0) throw new ClipDownloadError("CLIP_EMPTY", "NO_MATCHING_SEGMENTS");
-			const refHeader = referer || (typeof window !== "undefined" ? window.location.href : "");
 			const totalSegs = range.selected.length;
 			const segmentBuffers = new Array(totalSegs);
 			const keyCache = new Map();
@@ -32973,10 +33781,11 @@
 			const firstMap = range.selected.find((s) => s.map?.url)?.map || null;
 			if (firstMap?.url) {
 				const mapKey = `${firstMap.url}|${firstMap.byteRange ? `${firstMap.byteRange.offset}-${firstMap.byteRange.length}` : "full"}`;
-				initMapBytes = await this._withRetry(() => this._fetchBinary(firstMap.url, {
-					headers: this._buildHeaders(refHeader, firstMap.byteRange),
+				initMapBytes = (await this._withRetry(() => this._fetchBinaryWithMeta(firstMap.url, {
+					referer: refHeader,
+					byteRange: firstMap.byteRange,
 					signal
-				}), signal);
+				}), signal)).bytes;
 				trackBytes(initMapBytes.length);
 				mapCache.set(mapKey, initMapBytes);
 			}
@@ -32992,12 +33801,13 @@
 					if (idx >= totalSegs) break;
 					const seg = range.selected[idx];
 					try {
-						const raw = await this._withRetry(() => this._fetchBinary(seg.url, {
-							headers: this._buildHeaders(refHeader, seg.byteRange),
+						const segRes = await this._withRetry(() => this._fetchBinaryWithMeta(seg.url, {
+							referer: refHeader,
+							byteRange: seg.byteRange,
 							signal
 						}), signal);
-						trackBytes(raw.length);
-						const decrypted = await this._decryptIfNeeded(raw, seg, keyCache, refHeader, signal);
+						trackBytes(segRes.bytes.length);
+						const decrypted = await this._decryptIfNeeded(segRes.bytes, seg, keyCache, refHeader, signal);
 						segmentBuffers[idx] = decrypted;
 						doneCount++;
 						const pct = 10 + Math.round(doneCount / totalSegs * 72);
@@ -33295,6 +34105,9 @@
 			this.downloader.download({
 				source: sourceInfo.url,
 				masterUrl: sourceInfo.masterUrl || null,
+				candidates: sourceInfo.candidates || [],
+				liveMedia: sourceInfo.liveMedia || null,
+				liveAudioMedia: sourceInfo.liveAudioMedia || null,
 				startTime: Number(tab.startTime),
 				endTime: Number(tab.endTime),
 				mode,

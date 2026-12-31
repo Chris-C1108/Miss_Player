@@ -1,9 +1,10 @@
 /**
  * 纯油猴前端 HLS 区间片段下载协调器 (HlsClipDownloader)
  * 职责：
- * 1. 拉取并解析 Master / Media Playlist，按区间最小化抓取覆盖分片（零服务端依赖）
- * 2. 支持并发分片抓取 (默认 4)、重试 (默认 2)、实时 AbortSignal 中断、180MB 移动端内存保护上限
- * 3. 支持 AES-128 CBC 解密 (Key 缓存 + mediaSequence 默认 IV)、伪装图片头 TS 跳过、纯 ADTS .aac 与 fMP4 .m4s
+ * 1. 优先复用运行中的 hls.js 内存分片表与密钥，其次自动遍历全部候选 URL 回退（跳过 JSON/HTML/短预览）
+ * 2. 统一以 arraybuffer 拉取清单与分片（规避 Safari Stay / Tampermonkey Brotli 0B 空串 Bug），
+ *    带 Origin + Referer 请求头、302 finalUrl 保留，以及 GM <-> 原生 fetch() 双通道自动救援
+ * 3. AES-128 CBC 综合解密：支持内存密钥、data: URI、跨 Realm 安全拷贝、硬件 crypto.subtle + 纯 JS 回退、PNG 外包剥离与非标准填充容错
  * 4. 导出标准 Fast-Start .mp4 / .m4a Blob 与跨端保存/分享原语 (iOS 优先 navigator.share)
  */
 
@@ -13,6 +14,11 @@ import {
     parseMediaPlaylist,
     selectSegmentsForRange
 } from './HlsPlaylistParser.js';
+import {
+    decodeDataUriBytes,
+    decryptAes128Segment,
+    toFreshRealmBytes
+} from './Aes128Cbc.js';
 import {
     createDemuxState,
     demuxMpegTsSegment,
@@ -125,6 +131,31 @@ export async function saveClipBlob({ blob, filename, mimeType, preferShare = isL
     return { ok: true, method: 'download' };
 }
 
+function getGmXhr() {
+    if (typeof GM_xmlhttpRequest === 'function') return GM_xmlhttpRequest;
+    if (typeof GM !== 'undefined' && typeof GM?.xmlHttpRequest === 'function') {
+        return GM.xmlHttpRequest.bind(GM);
+    }
+    return null;
+}
+
+function safeHostname(url) {
+    try {
+        return new URL(url).hostname;
+    } catch {
+        return '';
+    }
+}
+
+function safeOrigin(url) {
+    try {
+        const parsed = new URL(url);
+        return /^https?:$/i.test(parsed.protocol) ? parsed.origin : '';
+    } catch {
+        return '';
+    }
+}
+
 function isSameOriginUrl(url) {
     if (typeof window === 'undefined' || !window.location) return false;
     try {
@@ -145,62 +176,93 @@ function buildRangeHeader(byteRange) {
     return `bytes=${start}-${end}`;
 }
 
-function createDefaultFetch(responseType) {
-    return (url, { headers = {}, signal = null, timeout = 25000 } = {}) => {
-        if (signal?.aborted) {
-            return Promise.reject(makeAbortError());
-        }
-
-        const useNativeFetch = isSameOriginUrl(url) && typeof fetch === 'function';
-        if (useNativeFetch) {
-            const controller = new AbortController();
-            const onAbort = () => controller.abort();
-            if (signal) signal.addEventListener('abort', onAbort, { once: true });
-            const timer = setTimeout(() => controller.abort(), timeout);
-
-            return fetch(url, { headers, signal: controller.signal, credentials: 'include' })
-                .then(async (res) => {
-                    if (!res.ok) {
-                        throw new ClipDownloadError('CLIP_NETWORK', `HTTP_${res.status}`);
-                    }
-                    if (responseType === 'arraybuffer') {
-                        return new Uint8Array(await res.arrayBuffer());
-                    }
-                    return await res.text();
-                })
-                .catch((err) => {
-                    if (signal?.aborted) throw makeAbortError();
-                    if (err instanceof ClipDownloadError) throw err;
-                    if (typeof GM_xmlhttpRequest === 'function') {
-                        return gmRequest(url, responseType, { headers, signal, timeout });
-                    }
-                    throw new ClipDownloadError('CLIP_NETWORK', err?.message || 'NETWORK_ERROR');
-                })
-                .finally(() => {
-                    clearTimeout(timer);
-                    if (signal) signal.removeEventListener('abort', onAbort);
-                });
-        }
-
-        if (typeof GM_xmlhttpRequest === 'function') {
-            return gmRequest(url, responseType, { headers, signal, timeout });
-        }
-
-        if (typeof fetch === 'function') {
-            return fetch(url, { headers, signal })
-                .then(async (res) => {
-                    if (!res.ok) throw new ClipDownloadError('CLIP_NETWORK', `HTTP_${res.status}`);
-                    return responseType === 'arraybuffer'
-                        ? new Uint8Array(await res.arrayBuffer())
-                        : await res.text();
-                });
-        }
-
-        return Promise.reject(new ClipDownloadError('CLIP_NETWORK', 'NO_TRANSPORT'));
-    };
+function sliceIfFull200(bytes, status, byteRange) {
+    if (
+        byteRange &&
+        status === 200 &&
+        Number.isFinite(byteRange.length) &&
+        byteRange.length > 0 &&
+        bytes.length > byteRange.length
+    ) {
+        const start = Math.max(0, Math.floor(byteRange.offset || 0));
+        const end = Math.min(bytes.length, start + Math.floor(byteRange.length));
+        if (end > start) return bytes.subarray(start, end);
+    }
+    return bytes;
 }
 
-function gmRequest(url, responseType, { headers = {}, signal = null, timeout = 25000 } = {}) {
+function decodeUtf8Bytes(bytes, fallbackText = '') {
+    if (bytes instanceof Uint8Array && bytes.length > 0) {
+        try {
+            return new TextDecoder('utf-8').decode(bytes);
+        } catch (_) {}
+    }
+    return typeof fallbackText === 'string' ? fallbackText : '';
+}
+
+function responseBufferToBytes(rawBuf, fallbackText = '') {
+    if (rawBuf instanceof ArrayBuffer) {
+        return new Uint8Array(rawBuf.slice(0));
+    }
+    if (rawBuf && ArrayBuffer.isView(rawBuf)) {
+        return toFreshRealmBytes(rawBuf);
+    }
+    if (rawBuf && rawBuf.buffer instanceof ArrayBuffer) {
+        return toFreshRealmBytes(rawBuf);
+    }
+    if (typeof rawBuf === 'string' && rawBuf.length > 0) {
+        const out = new Uint8Array(rawBuf.length);
+        for (let i = 0; i < rawBuf.length; i++) out[i] = rawBuf.charCodeAt(i) & 0xff;
+        return out;
+    }
+    if (typeof fallbackText === 'string' && fallbackText.length > 0) {
+        return new TextEncoder().encode(fallbackText);
+    }
+    return new Uint8Array(0);
+}
+
+function isValidDecryptedMedia(bytes) {
+    if (!(bytes instanceof Uint8Array) || bytes.length === 0) return false;
+    if (findTsSyncOffset(bytes) >= 0) return true;
+    if (isFmp4Data(bytes)) return true;
+    return extractAdtsFrames(bytes, 0).frames.length > 0;
+}
+
+function nativeFetchOnce(url, credentials, { rangeHeader = null, signal = null, timeout = 25000 } = {}) {
+    if (typeof fetch !== 'function') {
+        return Promise.reject(new ClipDownloadError('CLIP_NETWORK', 'NO_FETCH'));
+    }
+    const controller = new AbortController();
+    const onAbort = () => controller.abort();
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    const timer = setTimeout(() => controller.abort(), timeout);
+    const headers = {};
+    if (rangeHeader) headers.Range = rangeHeader;
+
+    return fetch(url, { method: 'GET', headers, credentials, signal: controller.signal })
+        .then(async (res) => {
+            if (!res.ok) {
+                throw new ClipDownloadError('CLIP_NETWORK', `HTTP_${res.status}`);
+            }
+            const buf = await res.arrayBuffer();
+            const bytes = new Uint8Array(buf);
+            if (bytes.length === 0) {
+                throw new ClipDownloadError('CLIP_NETWORK', 'EMPTY_BODY');
+            }
+            return { bytes, status: res.status, finalUrl: res.url || url };
+        })
+        .catch((err) => {
+            if (signal?.aborted) throw makeAbortError();
+            if (err instanceof ClipDownloadError) throw err;
+            throw new ClipDownloadError('CLIP_NETWORK', err?.message || 'NETWORK_ERROR');
+        })
+        .finally(() => {
+            clearTimeout(timer);
+            if (signal) signal.removeEventListener('abort', onAbort);
+        });
+}
+
+function gmFetchArrayBuffer(gmXhr, url, { headers = {}, signal = null, timeout = 25000 } = {}) {
     return new Promise((resolve, reject) => {
         if (signal?.aborted) {
             reject(makeAbortError());
@@ -221,46 +283,53 @@ function gmRequest(url, responseType, { headers = {}, signal = null, timeout = 2
         };
         if (signal) signal.addEventListener('abort', onAbort, { once: true });
 
-        req = GM_xmlhttpRequest({
-            method: 'GET',
-            url,
-            headers,
-            timeout,
-            responseType: responseType === 'arraybuffer' ? 'arraybuffer' : 'text',
-            onload: (res) => {
-                if (settled) return;
-                settled = true;
-                cleanup();
-                if (res.status < 200 || res.status >= 400) {
-                    reject(new ClipDownloadError('CLIP_NETWORK', `HTTP_${res.status}`));
-                    return;
-                }
-                if (responseType === 'arraybuffer') {
-                    const buf = res.response;
-                    if (buf instanceof ArrayBuffer) {
-                        resolve(new Uint8Array(buf));
-                    } else if (buf instanceof Uint8Array) {
-                        resolve(buf);
-                    } else {
-                        reject(new ClipDownloadError('CLIP_NETWORK', 'INVALID_BINARY_RESPONSE'));
+        try {
+            req = gmXhr({
+                method: 'GET',
+                url,
+                headers,
+                timeout,
+                // 统一使用 arraybuffer，规避 Tampermonkey / Safari Stay 在 text 模式下 Brotli/gzip 返回 0B 空串
+                responseType: 'arraybuffer',
+                onload: (res) => {
+                    if (settled) return;
+                    settled = true;
+                    cleanup();
+                    if (res.status < 200 || res.status >= 400) {
+                        reject(new ClipDownloadError('CLIP_NETWORK', `HTTP_${res.status}`));
+                        return;
                     }
-                } else {
-                    resolve(typeof res.responseText === 'string' ? res.responseText : String(res.response || ''));
+                    const bytes = responseBufferToBytes(res.response, res.responseText || '');
+                    if (bytes.length === 0 && !res.responseText) {
+                        reject(new ClipDownloadError('CLIP_NETWORK', 'EMPTY_GM_BODY'));
+                        return;
+                    }
+                    resolve({
+                        bytes,
+                        textFallback: typeof res.responseText === 'string' ? res.responseText : '',
+                        status: res.status,
+                        finalUrl: res.finalUrl || url
+                    });
+                },
+                onerror: (err) => {
+                    if (settled) return;
+                    settled = true;
+                    cleanup();
+                    reject(new ClipDownloadError('CLIP_NETWORK', err?.statusText || 'NETWORK_ERROR'));
+                },
+                ontimeout: () => {
+                    if (settled) return;
+                    settled = true;
+                    cleanup();
+                    reject(new ClipDownloadError('CLIP_NETWORK', 'NETWORK_TIMEOUT'));
                 }
-            },
-            onerror: (err) => {
-                if (settled) return;
-                settled = true;
-                cleanup();
-                reject(new ClipDownloadError('CLIP_NETWORK', err?.statusText || 'NETWORK_ERROR'));
-            },
-            ontimeout: () => {
-                if (settled) return;
-                settled = true;
-                cleanup();
-                reject(new ClipDownloadError('CLIP_NETWORK', 'NETWORK_TIMEOUT'));
-            }
-        });
+            });
+        } catch (err) {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            reject(new ClipDownloadError('CLIP_NETWORK', err?.message || 'GM_ERROR'));
+        }
     });
 }
 
@@ -282,11 +351,103 @@ export class HlsClipDownloader {
         maxBytes = DEFAULT_MAX_BYTES,
         maxRetries = DEFAULT_MAX_RETRIES
     } = {}) {
-        this._fetchText = fetchText || createDefaultFetch('text');
-        this._fetchBinary = fetchBinary || createDefaultFetch('arraybuffer');
+        this._customFetchText = fetchText;
+        this._customFetchBinary = fetchBinary;
         this.concurrency = Math.max(1, concurrency);
         this.maxBytes = maxBytes;
         this.maxRetries = Math.max(0, maxRetries);
+        this._nativePreferredHosts = new Set();
+    }
+
+    _buildGmHeaders(referer, byteRange = null) {
+        const headers = {};
+        if (referer) {
+            const origin = safeOrigin(referer);
+            headers.Referer = referer;
+            if (origin) headers.Origin = origin;
+        }
+        const rangeVal = buildRangeHeader(byteRange);
+        if (rangeVal) headers.Range = rangeVal;
+        return headers;
+    }
+
+    async _tryNativeRescue(url, { byteRange = null, signal = null, timeout = 25000 } = {}) {
+        const rangeHeader = buildRangeHeader(byteRange);
+        let lastErr = null;
+        for (const creds of ['include', 'omit']) {
+            if (signal?.aborted) throw makeAbortError();
+            try {
+                const res = await nativeFetchOnce(url, creds, { rangeHeader, signal, timeout });
+                return res;
+            } catch (err) {
+                if (signal?.aborted || err?.code === 'CLIP_ABORTED') throw makeAbortError();
+                lastErr = err;
+            }
+        }
+        throw lastErr || new ClipDownloadError('CLIP_NETWORK', 'NATIVE_FETCH_FAILED');
+    }
+
+    async _requestRaw(url, { referer = '', byteRange = null, signal = null, timeout = 25000 } = {}) {
+        if (signal?.aborted) throw makeAbortError();
+
+        const host = safeHostname(url);
+        const sameOrigin = isSameOriginUrl(url);
+        const gmXhr = getGmXhr();
+
+        const preferNative = (sameOrigin || (host && this._nativePreferredHosts.has(host)) || !gmXhr) && typeof fetch === 'function';
+        if (preferNative) {
+            try {
+                return await this._tryNativeRescue(url, { byteRange, signal, timeout });
+            } catch (nativeErr) {
+                if (signal?.aborted || nativeErr?.code === 'CLIP_ABORTED') throw makeAbortError();
+                if (!gmXhr) throw nativeErr;
+            }
+        }
+
+        const headers = this._buildGmHeaders(referer, byteRange);
+        try {
+            return await gmFetchArrayBuffer(gmXhr, url, { headers, signal, timeout });
+        } catch (gmErr) {
+            if (signal?.aborted || gmErr?.code === 'CLIP_ABORTED') throw makeAbortError();
+            if (typeof fetch === 'function') {
+                const rescued = await this._tryNativeRescue(url, { byteRange, signal, timeout });
+                if (host) this._nativePreferredHosts.add(host);
+                return rescued;
+            }
+            throw gmErr;
+        }
+    }
+
+    async _fetchTextWithMeta(url, { referer = '', signal = null } = {}) {
+        if (this._customFetchText) {
+            const headers = this._buildGmHeaders(referer);
+            const raw = await this._customFetchText(url, { headers, signal });
+            if (raw && typeof raw === 'object' && typeof raw.text === 'string') {
+                return { text: raw.text, finalUrl: raw.finalUrl || url };
+            }
+            return { text: typeof raw === 'string' ? raw : String(raw || ''), finalUrl: url };
+        }
+        const res = await this._requestRaw(url, { referer, signal });
+        return {
+            text: decodeUtf8Bytes(res.bytes, res.textFallback || ''),
+            finalUrl: res.finalUrl || url
+        };
+    }
+
+    async _fetchBinaryWithMeta(url, { referer = '', byteRange = null, signal = null } = {}) {
+        if (this._customFetchBinary) {
+            const headers = this._buildGmHeaders(referer, byteRange);
+            const raw = await this._customFetchBinary(url, { headers, signal });
+            if (raw && typeof raw === 'object' && raw.bytes !== undefined) {
+                return { bytes: toFreshRealmBytes(raw.bytes), finalUrl: raw.finalUrl || url };
+            }
+            return { bytes: toFreshRealmBytes(raw), finalUrl: url };
+        }
+        const res = await this._requestRaw(url, { referer, byteRange, signal });
+        return {
+            bytes: sliceIfFull200(res.bytes, res.status, byteRange),
+            finalUrl: res.finalUrl || url
+        };
     }
 
     async _withRetry(fn, signal) {
@@ -307,94 +468,164 @@ export class HlsClipDownloader {
             : new ClipDownloadError('CLIP_NETWORK', lastErr?.message || 'NETWORK_ERROR');
     }
 
-    _buildHeaders(referer, byteRange = null) {
-        const headers = {};
-        if (referer) headers.Referer = referer;
-        const rangeVal = buildRangeHeader(byteRange);
-        if (rangeVal) headers.Range = rangeVal;
-        return headers;
-    }
+    async _resolveCandidateMedia({ candidateUrl, masterUrl, mode, preferredHeight, referer, signal }) {
+        let activeUrl = candidateUrl;
 
-    async _resolvePlayableMediaPlaylist({ sourceUrl, masterUrl, mode, preferredHeight, referer, signal }) {
-        const headers = this._buildHeaders(referer);
-        let activeUrl = sourceUrl;
-
-        // 音频模式且具备 Master URL 时，先查看是否存在独立轻量音轨清单
-        if (mode === 'audio' && masterUrl && masterUrl !== sourceUrl) {
+        // 音频模式且具备独立 Master URL 时，优先探查独立轻量音轨清单
+        if (mode === 'audio' && masterUrl && masterUrl !== candidateUrl && /^https?:\/\//i.test(masterUrl)) {
             try {
-                const masterText = await this._withRetry(
-                    () => this._fetchText(masterUrl, { headers, signal }),
+                const masterRes = await this._withRetry(
+                    () => this._fetchTextWithMeta(masterUrl, { referer, signal }),
                     signal
                 );
-                const parsedMaster = parseMasterPlaylist(masterText, masterUrl);
-                if (parsedMaster.isMaster) {
-                    const best = selectBestVariant(parsedMaster, { preferredHeight });
-                    if (best?.audioPlaylistUrl) {
-                        activeUrl = best.audioPlaylistUrl;
+                if (masterRes.text.toUpperCase().includes('#EXTM3U')) {
+                    const parsedMaster = parseMasterPlaylist(masterRes.text, masterRes.finalUrl);
+                    if (parsedMaster.isMaster) {
+                        const best = selectBestVariant(parsedMaster, { preferredHeight });
+                        if (best?.audioPlaylistUrl) {
+                            activeUrl = best.audioPlaylistUrl;
+                        }
                     }
                 }
             } catch (_) {
-                // 主清单探查失败时静默回落原始 sourceUrl
+                // 独立音轨探查失败时静默回落原始 candidateUrl
             }
         }
 
-        let playlistText = await this._withRetry(
-            () => this._fetchText(activeUrl, { headers, signal }),
+        let plRes = await this._withRetry(
+            () => this._fetchTextWithMeta(activeUrl, { referer, signal }),
             signal
         );
 
-        const maybeMaster = parseMasterPlaylist(playlistText, activeUrl);
+        if (!plRes.text || !plRes.text.toUpperCase().includes('#EXTM3U')) {
+            throw new ClipDownloadError('CLIP_NETWORK', 'INVALID_PLAYLIST_BODY');
+        }
+
+        const maybeMaster = parseMasterPlaylist(plRes.text, plRes.finalUrl);
         if (maybeMaster.isMaster) {
             const best = selectBestVariant(maybeMaster, { preferredHeight });
             if (!best?.url) {
                 throw new ClipDownloadError('CLIP_EMPTY', 'NO_VARIANT');
             }
             activeUrl = (mode === 'audio' && best.audioPlaylistUrl) ? best.audioPlaylistUrl : best.url;
-            playlistText = await this._withRetry(
-                () => this._fetchText(activeUrl, { headers, signal }),
+            plRes = await this._withRetry(
+                () => this._fetchTextWithMeta(activeUrl, { referer, signal }),
                 signal
             );
+            if (!plRes.text || !plRes.text.toUpperCase().includes('#EXTM3U')) {
+                throw new ClipDownloadError('CLIP_NETWORK', 'INVALID_VARIANT_BODY');
+            }
         }
 
-        const media = parseMediaPlaylist(playlistText, activeUrl);
+        const media = parseMediaPlaylist(plRes.text, plRes.finalUrl);
         if (media.unsupportedEncryption) {
             throw new ClipDownloadError('CLIP_ENCRYPTED', 'UNSUPPORTED_DRM');
         }
         if (!media.isMedia || media.segments.length === 0) {
             throw new ClipDownloadError('CLIP_EMPTY', 'EMPTY_PLAYLIST');
         }
-        return { media, playlistUrl: activeUrl };
+        return { media, playlistUrl: plRes.finalUrl };
     }
 
-    async _getCryptoKey(keyUrl, keyCache, referer, signal) {
+    async _resolvePlayableMedia({ source, candidates, masterUrl, liveMedia, liveAudioMedia, mode, sTime, eTime, preferredHeight, referer, signal }) {
+        // 1. 快路径：优先直接消费 hls.js 内存分片表（即使清单为 blob: 或 JS 解密流）
+        const preferredLive = (mode === 'audio' && liveAudioMedia) ? liveAudioMedia : liveMedia;
+        if (preferredLive && !preferredLive.unsupportedEncryption && Array.isArray(preferredLive.segments) && preferredLive.segments.length > 0) {
+            const liveRange = selectSegmentsForRange(preferredLive.segments, sTime, eTime);
+            if (liveRange.selected.length > 0) {
+                return { media: preferredLive, range: liveRange };
+            }
+        }
+
+        // 2. 构建去重候选队列并依次尝试，自动跳过 JSON/HTML/0B 与短预览清单
+        const queue = [];
+        const addUrl = (u) => {
+            if (typeof u === 'string' && /^https?:\/\//i.test(u) && !queue.includes(u)) {
+                queue.push(u);
+            }
+        };
+        addUrl(source);
+        if (Array.isArray(candidates)) {
+            for (const c of candidates) addUrl(c);
+        }
+
+        let sawEncrypted = false;
+        let sawEmptyPlaylist = false;
+        let sawNetworkErr = false;
+
+        for (const candidateUrl of queue) {
+            if (signal?.aborted) throw makeAbortError();
+            try {
+                const { media } = await this._resolveCandidateMedia({
+                    candidateUrl,
+                    masterUrl,
+                    mode,
+                    preferredHeight,
+                    referer,
+                    signal
+                });
+                const range = selectSegmentsForRange(media.segments, sTime, eTime);
+                if (range.selected.length === 0) {
+                    sawEmptyPlaylist = true;
+                    continue;
+                }
+                return { media, range };
+            } catch (err) {
+                if (signal?.aborted || err?.code === 'CLIP_ABORTED') throw makeAbortError();
+                if (err?.code === 'CLIP_ENCRYPTED') sawEncrypted = true;
+                else if (err?.code === 'CLIP_EMPTY') sawEmptyPlaylist = true;
+                else sawNetworkErr = true;
+            }
+        }
+
+        if (liveMedia?.unsupportedEncryption) sawEncrypted = true;
+
+        // 错误码精准优先级：加密 > 有效短清单为空 > 网络/空响应 > 非 HLS
+        if (sawEncrypted) throw new ClipDownloadError('CLIP_ENCRYPTED', 'UNSUPPORTED_DRM');
+        if (sawEmptyPlaylist) throw new ClipDownloadError('CLIP_EMPTY', 'NO_MATCHING_SEGMENTS');
+        if (sawNetworkErr) throw new ClipDownloadError('CLIP_NETWORK', 'ALL_CANDIDATES_FAILED');
+        throw new ClipDownloadError('CLIP_NON_HLS', 'NO_HLS_SOURCE');
+    }
+
+    async _resolveKeyBytes(keyObj, keyCache, referer, signal) {
+        if (keyObj?.keyBytes && keyObj.keyBytes.byteLength === 16) {
+            return toFreshRealmBytes(keyObj.keyBytes);
+        }
+        const keyUrl = keyObj?.url || '';
+        if (!keyUrl) {
+            throw new ClipDownloadError('CLIP_ENCRYPTED', 'MISSING_KEY_URI');
+        }
         if (keyCache.has(keyUrl)) return keyCache.get(keyUrl);
-        const rawKey = await this._withRetry(
-            () => this._fetchBinary(keyUrl, { headers: this._buildHeaders(referer), signal }),
+
+        if (/^data:/i.test(keyUrl)) {
+            const inlineBytes = decodeDataUriBytes(keyUrl);
+            if (!inlineBytes || inlineBytes.byteLength !== 16) {
+                throw new ClipDownloadError('CLIP_ENCRYPTED', 'INVALID_DATA_URI_KEY');
+            }
+            keyCache.set(keyUrl, inlineBytes);
+            return inlineBytes;
+        }
+
+        const keyRes = await this._withRetry(
+            () => this._fetchBinaryWithMeta(keyUrl, { referer, signal }),
             signal
         );
-        if (!rawKey || rawKey.byteLength !== 16) {
+        const rawKey = toFreshRealmBytes(keyRes.bytes);
+        if (rawKey.byteLength !== 16) {
             throw new ClipDownloadError('CLIP_ENCRYPTED', 'INVALID_AES_KEY');
         }
-        const subtle = globalThis.crypto?.subtle;
-        if (!subtle) {
-            throw new ClipDownloadError('CLIP_ENCRYPTED', 'NO_SUBTLE_CRYPTO');
-        }
-        const cryptoKey = await subtle.importKey('raw', rawKey, { name: 'AES-CBC' }, false, ['decrypt']);
-        keyCache.set(keyUrl, cryptoKey);
-        return cryptoKey;
+        keyCache.set(keyUrl, rawKey);
+        return rawKey;
     }
 
     async _decryptIfNeeded(bytes, seg, keyCache, referer, signal) {
-        if (!seg?.key || seg.key.method !== 'AES-128' || !seg.key.url) return bytes;
-        const cryptoKey = await this._getCryptoKey(seg.key.url, keyCache, referer, signal);
-        const iv = seg.key.iv || buildSequenceIv(seg.mediaSequence);
+        if (!seg?.key || seg.key.method !== 'AES-128') return bytes;
+        const keyBytes = await this._resolveKeyBytes(seg.key, keyCache, referer, signal);
+        const iv = seg.key.iv ? toFreshRealmBytes(seg.key.iv) : buildSequenceIv(seg.mediaSequence);
         try {
-            const plain = await globalThis.crypto.subtle.decrypt(
-                { name: 'AES-CBC', iv },
-                cryptoKey,
-                bytes
-            );
-            return new Uint8Array(plain);
+            return await decryptAes128Segment(bytes, keyBytes, iv, {
+                validateMedia: isValidDecryptedMedia
+            });
         } catch {
             throw new ClipDownloadError('CLIP_ENCRYPTED', 'AES_DECRYPT_FAILED');
         }
@@ -407,6 +638,9 @@ export class HlsClipDownloader {
     async download({
         source,
         masterUrl = null,
+        candidates = [],
+        liveMedia = null,
+        liveAudioMedia = null,
         startTime,
         endTime,
         mode = 'video',
@@ -421,7 +655,7 @@ export class HlsClipDownloader {
         if (!Number.isFinite(sTime) || !Number.isFinite(eTime) || eTime <= sTime) {
             throw new ClipDownloadError('CLIP_INVALID_RANGE', 'INVALID_RANGE');
         }
-        if (!source || typeof source !== 'string') {
+        if ((!source || typeof source !== 'string') && !liveMedia && (!Array.isArray(candidates) || candidates.length === 0)) {
             throw new ClipDownloadError('CLIP_NON_HLS', 'NO_HLS_SOURCE');
         }
 
@@ -431,23 +665,24 @@ export class HlsClipDownloader {
             }
         };
 
+        this._nativePreferredHosts = new Set();
+        const refHeader = referer || (typeof window !== 'undefined' ? window.location.href : '');
         emit({ stage: 'resolving', percent: 5, done: 0, total: 0, bytesLoaded: 0 });
 
-        const { media } = await this._resolvePlayableMediaPlaylist({
-            sourceUrl: source,
+        const { range } = await this._resolvePlayableMedia({
+            source,
+            candidates,
             masterUrl,
+            liveMedia,
+            liveAudioMedia,
             mode,
+            sTime,
+            eTime,
             preferredHeight,
-            referer: referer || (typeof window !== 'undefined' ? window.location.href : ''),
+            referer: refHeader,
             signal
         });
 
-        const range = selectSegmentsForRange(media.segments, sTime, eTime);
-        if (range.selected.length === 0) {
-            throw new ClipDownloadError('CLIP_EMPTY', 'NO_MATCHING_SEGMENTS');
-        }
-
-        const refHeader = referer || (typeof window !== 'undefined' ? window.location.href : '');
         const totalSegs = range.selected.length;
         const segmentBuffers = new Array(totalSegs);
         const keyCache = new Map();
@@ -469,10 +704,11 @@ export class HlsClipDownloader {
         const firstMap = range.selected.find((s) => s.map?.url)?.map || null;
         if (firstMap?.url) {
             const mapKey = `${firstMap.url}|${firstMap.byteRange ? `${firstMap.byteRange.offset}-${firstMap.byteRange.length}` : 'full'}`;
-            initMapBytes = await this._withRetry(
-                () => this._fetchBinary(firstMap.url, { headers: this._buildHeaders(refHeader, firstMap.byteRange), signal }),
+            const mapRes = await this._withRetry(
+                () => this._fetchBinaryWithMeta(firstMap.url, { referer: refHeader, byteRange: firstMap.byteRange, signal }),
                 signal
             );
+            initMapBytes = mapRes.bytes;
             trackBytes(initMapBytes.length);
             mapCache.set(mapKey, initMapBytes);
         }
@@ -490,12 +726,12 @@ export class HlsClipDownloader {
                 if (idx >= totalSegs) break;
                 const seg = range.selected[idx];
                 try {
-                    const raw = await this._withRetry(
-                        () => this._fetchBinary(seg.url, { headers: this._buildHeaders(refHeader, seg.byteRange), signal }),
+                    const segRes = await this._withRetry(
+                        () => this._fetchBinaryWithMeta(seg.url, { referer: refHeader, byteRange: seg.byteRange, signal }),
                         signal
                     );
-                    trackBytes(raw.length);
-                    const decrypted = await this._decryptIfNeeded(raw, seg, keyCache, refHeader, signal);
+                    trackBytes(segRes.bytes.length);
+                    const decrypted = await this._decryptIfNeeded(segRes.bytes, seg, keyCache, refHeader, signal);
                     segmentBuffers[idx] = decrypted;
                     doneCount++;
                     const pct = 10 + Math.round((doneCount / totalSegs) * 72);

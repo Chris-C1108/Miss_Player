@@ -205,6 +205,9 @@ export class ClipDownloadPopover {
         this.downloader.download({
             source: sourceInfo.url,
             masterUrl: sourceInfo.masterUrl || null,
+            candidates: sourceInfo.candidates || [],
+            liveMedia: sourceInfo.liveMedia || null,
+            liveAudioMedia: sourceInfo.liveAudioMedia || null,
             startTime: Number(tab.startTime),
             endTime: Number(tab.endTime),
             mode,

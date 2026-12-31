@@ -508,14 +508,11 @@ export function demuxMpegTsSegment(bytes, state = null) {
         if (!parsed || parsed.payload.length === 0) return;
 
         if (pid === ctx.videoPid) {
-            const mappedPts = mapTimestamp(ctx, parsed.pts, 'video');
-            const mappedDts = parsed.dts !== null ? (parsed.dts + ctx.ptsOffset90k) : mappedPts;
-            if (mappedPts === null) return;
-
             const nalus = splitAnnexBNalus(parsed.payload);
             const kept = [];
             let isKeyframe = false;
 
+            // 先提取 SPS/PPS 参数集，避免无 PTS 的参数集 PES 被提前丢弃
             for (const nalu of nalus) {
                 if (nalu.length === 0) continue;
                 const naluType = nalu[0] & 0x1f;
@@ -544,6 +541,9 @@ export function demuxMpegTsSegment(bytes, state = null) {
             }
 
             if (kept.length > 0) {
+                const mappedPts = mapTimestamp(ctx, parsed.pts, 'video');
+                const mappedDts = parsed.dts !== null ? (parsed.dts + ctx.ptsOffset90k) : mappedPts;
+                if (mappedPts === null) return;
                 const avccData = nalusToAvccSample(kept);
                 if (avccData) {
                     videoSamples.push({
@@ -574,6 +574,66 @@ export function demuxMpegTsSegment(bytes, state = null) {
     };
 
     const len = bytes.length;
+
+    // 轻量预扫描 PAT/PMT，避免分片开头在首个 PAT/PMT 之前出现的视频/音频包被丢弃
+    if (ctx.videoPid === -1 && ctx.audioPid === -1) {
+        let scanPmtPid = ctx.pmtPid;
+        for (let pos = syncOffset; pos + TS_PACKET_SIZE <= len; pos += TS_PACKET_SIZE) {
+            if (bytes[pos] !== 0x47) continue;
+            const pusi = (bytes[pos + 1] & 0x40) !== 0;
+            if (!pusi) continue;
+            const pid = ((bytes[pos + 1] & 0x1f) << 8) | bytes[pos + 2];
+            const afc = (bytes[pos + 3] >>> 4) & 0x03;
+            if (afc === 0 || afc === 2) continue;
+            let pStart = pos + 4;
+            if (afc === 3) pStart = pos + 5 + bytes[pos + 4];
+            if (pStart >= pos + TS_PACKET_SIZE) continue;
+            const payload = bytes.subarray(pStart, pos + TS_PACKET_SIZE);
+
+            if (pid === 0x0000 && scanPmtPid === -1) {
+                const pointer = payload[0];
+                const sec = payload.subarray(1 + pointer);
+                if (sec.length >= 8 && sec[0] === 0x00) {
+                    const sectionLen = ((sec[1] & 0x0f) << 8) | sec[2];
+                    const end = Math.min(sec.length, 3 + sectionLen - 4);
+                    for (let i = 8; i + 4 <= end; i += 4) {
+                        const progNum = (sec[i] << 8) | sec[i + 1];
+                        if (progNum !== 0) {
+                            scanPmtPid = ((sec[i + 2] & 0x1f) << 8) | sec[i + 3];
+                            ctx.pmtPid = scanPmtPid;
+                            break;
+                        }
+                    }
+                }
+            } else if (scanPmtPid !== -1 && pid === scanPmtPid) {
+                const pointer = payload[0];
+                const sec = payload.subarray(1 + pointer);
+                if (sec.length >= 12 && sec[0] === 0x02) {
+                    const sectionLen = ((sec[1] & 0x0f) << 8) | sec[2];
+                    const progInfoLen = ((sec[10] & 0x0f) << 8) | sec[11];
+                    const end = Math.min(sec.length, 3 + sectionLen - 4);
+                    let i = 12 + progInfoLen;
+                    while (i + 5 <= end) {
+                        const streamType = sec[i];
+                        const esPid = ((sec[i + 1] & 0x1f) << 8) | sec[i + 2];
+                        const esInfoLen = ((sec[i + 3] & 0x0f) << 8) | sec[i + 4];
+                        if (streamType === 0x1b && ctx.videoPid === -1) {
+                            ctx.videoPid = esPid;
+                            ctx.videoStreamType = streamType;
+                        } else if (streamType === 0x24 && ctx.videoPid === -1) {
+                            ctx.unsupportedVideoCodec = 'hevc';
+                        } else if (streamType === 0x0f && ctx.audioPid === -1) {
+                            ctx.audioPid = esPid;
+                            ctx.audioStreamType = streamType;
+                        }
+                        i += 5 + esInfoLen;
+                    }
+                    if (ctx.videoPid !== -1 || ctx.audioPid !== -1) break;
+                }
+            }
+        }
+    }
+
     for (let pos = syncOffset; pos + TS_PACKET_SIZE <= len; pos += TS_PACKET_SIZE) {
         if (bytes[pos] !== 0x47) continue;
 
