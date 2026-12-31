@@ -276,6 +276,11 @@ runStep('执行手机竖屏自适应填充与双轴 Minimap 单元测试', () =>
     execSync('node tests/portrait-adaptive-fill.test.mjs', { stdio: 'inherit' });
 });
 
+// 4.42 区间胶囊 HLS 片段下载（视频 MP4 / 音频 M4A）与方案 B 手势仲裁测试
+runStep('执行区间胶囊 HLS 片段下载与方案 B 手势仲裁单元测试', () => {
+    execSync('node tests/hls-clip-download.test.mjs', { stdio: 'inherit' });
+});
+
 // 5. 沙箱无报错启动验证
 runStep('无头浏览器沙箱安全启动测试', () => {
     const code = fs.readFileSync('dist/miss_player.user.js', 'utf8');

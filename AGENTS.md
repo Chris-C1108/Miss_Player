@@ -120,8 +120,8 @@ Miss Player 遵循高内聚、单一职责的微前端模块化设计：
 * **UIManager**：模态与视窗 DOM 构建、横竖屏自适应（联动 `src/player/ui/ViewportKeyboardAdapter.js` 处理 `visualViewport` 软键盘避让与 `<dialog open>` Top-Layer 挂靠）
 * **ControlManager**：播放控制栏总装配、一体化居中播放胶囊挂载、清晰度与倍速调节
 * **ProgressManager**：进度条更新、时间格式化与微秒级 Seek
-* **LoopManager**：A-B 点片段循环、时间胶囊动态居中与莫兰迪随机色彩、URL 深链参数化装载
-* **MarkerBottomSheet**：胶囊标签管理面板、60秒软删除撤销、备注输入框聚焦自动唤起底部单行横滑快捷词 Accessory Bar（个人常用词置顶 + 核心动作词 + 按需展开补充词）、批量分享导出
+* **LoopManager**：A-B 点片段循环、时间胶囊动态居中与莫兰迪随机色彩、URL 深链参数化装载、激活循环态区间胶囊下拉触发片段下载（方案 B）
+* **MarkerBottomSheet**：胶囊标签管理面板、60秒软删除撤销、备注输入框聚焦自动唤起底部单行横滑快捷词 Accessory Bar（个人常用词置顶 + 核心动作词 + 按需展开补充词）、区间行片段下载入口、批量分享导出
 * **DragManager**：Minimap 缩略图平移拖拽与跟手手势
 * **EventManager**：集中式事件委托、快捷键绑定与全屏监听
 * **SettingsManager & SettingsV2Manager**：`SettingsManager` 负责设置状态持久化、全局语言联动、控制行可见性与更新检测；`src/player/managers/settings_v2/` 承载统一单入口设置抽屉（顶部全局语言总控 + 4 组平级卡片：播放控制、影片评论、连接与同步、高级与关于；无旧版设置面板，有更新时仅“更新/安装”按钮呼吸发光提示）
@@ -132,6 +132,7 @@ Miss Player 遵循高内聚、单一职责的微前端模块化设计：
 * **评论系统**：`src/player/controls/CommentPanel.js`、`CommentScraper.js` 与模块化视图/辅助组件（`src/player/comments/`：`CommentCardRenderer.js` 安全渲染、`CommentCodePreview.js` 番号预览、`CommentReportModal.js` 问题上报；多源异步抓取 Jable / JavDB / JavLibrary、时间戳解析、逆向倒数时间校准）
 * **疯狂采集引擎**：`src/player/comments/CrazyScraper.js`（宿主页面全量番号多页循环爬取、四级防重跳过）
 * **字幕系统**：`src/player/subtitles/`（`SubtitleEngine.js` 多源并发检索 + 7 天 IndexedDB 搜索结果缓存 + 置信度排序、`providers/` 迅雷 Oracle 与 SubtitleCat 适配器、`SubtitleDecoder.js` 常用字频加权编码嗅探、`SubtitleFormat.js` SRT/ASS/VTT 容错解析与 WebVTT 标准化、`SubtitleLanguageDetector.js` 内容优先语种纠偏与中日/中英双语拆轨、`SubtitleQualityScorer.js` SQI + AI 批量质量分级与最优轨融合优选、`SubtitlePlotAnalyzer.js` 剧情锚点聚类与 30s 去重安全高亮、`SubtitleChineseConverter.js` / `SubtitleChineseMaps.js` 零依赖简繁互备选与格式保真双向转换、`SubtitleRepository.js` IndexedDB (`STORES.SUBTITLES` 正文 + `STORES.MEDIA` `sub_search:` 搜索缓存) + WebDAV 番号独立文件仓储、`SubtitleManager.js` 并行候选下载、AI 严选 (`AI严选`) 标记展示、视频内嵌渲染与时间轴看点导航）。在线采集受「实验功能 (`betaMode`)」总开关约束
+* **区间片段下载系统 (`src/player/clips/`)**：纯油猴前端零网关 HLS 区间抓取与无损重封装引擎（`HlsPlaylistParser.js` 源探测与 Master/Media 清单解析、`MpegTsDemuxer.js` 伪装图片头跳过 / H.264 SPS 解析 / 33-bit 无溢出 TS 解复用 / ADTS AAC 提取、`Mp4Muxer.js` Fast-Start MP4 含 B 帧 `ctts`/`elst` 与 M4A 及 fMP4 音频提取、`HlsClipDownloader.js` 并发分片抓取 / AES-128 解密 / Abort 与内存上限保护 / 跨端保存与 iOS 原生分享、`ClipDownloadPopover.js` 接入 `UISurfaceMachine` 的 4 态毛玻璃气泡）
 * **快捷备注词库与个人高频记忆**：`src/player/managers/tagTaxonomy.js`（第一性原理时间动作核心词 + 按需补充场景词 + 基于历史手动笔记与点选频次的本地个人常用词自动置顶；保留 `SEMANTIC_TAG_TAXONOMY` 兼容历史语义词典引用）
 * **自动登录**：`src/autologin/`（多站点凭据管理、跨域 iframe 签名桥接）
 * **广告拦截**：`src/adblock/`（DOM 净化与弹窗拦截）

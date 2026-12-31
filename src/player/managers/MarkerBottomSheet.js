@@ -2,7 +2,7 @@ import { collectQuickChipCandidates, recordQuickChipUsage } from './tagTaxonomy.
 import { copyToClipboard, Toast, createModal, isImeConfirmEnter, formatCompactTime } from '../../utils/index.js';
 import { SyncManager } from '../../sync/index.js';
 import { __, _f } from '../../constants/i18n.js';
-import { LOOP_INTERVAL, CLOSE_LINE, ICON_TRASH, ICON_SHARE_LINK, ICON_UNDO } from '../../constants/icons.js';
+import { LOOP_INTERVAL, CLOSE_LINE, ICON_TRASH, ICON_SHARE_LINK, ICON_UNDO, ICON_DOWNLOAD } from '../../constants/icons.js';
 import { UIManager } from '../ui/UIManager.js';
 import { SURFACE_TYPES, bindKeepFocusAction, bindActionWithoutBlurShift } from '../state/UISurfaceMachine.js';
 import { applyCapsuleStateClasses } from './capsuleStateMachine.js';
@@ -964,6 +964,19 @@ export class MarkerBottomSheet {
 
             const actionsGroup = document.createElement('div');
             actionsGroup.className = 'mp-sheet-row-actions';
+
+            // 仅对区间条目提供视频/音频片段下载入口
+            if (isInterval) {
+                const downloadBtn = document.createElement('button');
+                downloadBtn.type = 'button';
+                downloadBtn.className = 'tm-sheet-download-btn';
+                downloadBtn.innerHTML = ICON_DOWNLOAD;
+                downloadBtn.title = __('clipDownloadBtnTitle');
+                bindActionWithoutBlurShift(downloadBtn, () => {
+                    this.loopManager.openClipDownload(tab);
+                }, (t) => { this._lastInputTouchTime = t; });
+                actionsGroup.appendChild(downloadBtn);
+            }
 
             // 删除按钮 (精炼矢量图标，移除 AI/标签冗余按钮)
             const deleteBtn = document.createElement('button');

@@ -1410,7 +1410,7 @@ export class UIManager {
         // 确保overlay已创建
         if (!this.overlay) return;
         
-        const nonControlOverlaySelector = '.tm-handle-container, .tm-resize-handle, .tm-comments-panel, .tm-comment-submit-bar-wrapper, .tm-comment-backdrop, .tm-bottom-sheet-panel, .tm-bottom-sheet-overlay, .tm-custom-modal-overlay, .tm-report-modal-dialog, .mp-s2-panel, .tm-inline-remark-popover, .jc-code-preview-popover, .tm-surface-event-sink';
+        const nonControlOverlaySelector = '.tm-handle-container, .tm-resize-handle, .tm-comments-panel, .tm-comment-submit-bar-wrapper, .tm-comment-backdrop, .tm-bottom-sheet-panel, .tm-bottom-sheet-overlay, .tm-custom-modal-overlay, .tm-report-modal-dialog, .mp-s2-panel, .tm-inline-remark-popover, .jc-code-preview-popover, .mp-clip-popover, .tm-surface-event-sink';
 
         // 使用事件委托处理鼠标移动和触摸移动，绑定到整个 playerContainer 以支持隐藏侧栏或竖屏模式下的控制恢复
         this._lastMouseX = null;

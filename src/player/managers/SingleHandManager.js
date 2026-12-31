@@ -33,6 +33,7 @@ export class SingleHandManager {
         this._touchStartY = 0;
         this._isSwipeTracking = false;
         this._isFromCapsuleScroll = false;
+        this._isFromActiveLoopPill = false;
         this._pointerStartX = 0;
         this._pointerStartY = 0;
         this._isPointerTracking = false;
@@ -190,6 +191,8 @@ export class SingleHandManager {
             this._isFromSeekRow = Boolean(target?.closest?.('.tm-seek-control-row'));
             // 记录触摸是否源自高光胶囊横向滚动区 (保留胶囊原生横向滚动，坚决不被左右手切换干扰)
             this._isFromCapsuleScroll = Boolean(target?.closest?.('.tm-tab-scroll-container, .tm-tab-pill, .tm-tab-actions-capsule, .tm-loop-control-row'));
+            // 方案 B：记录是否源自当前正在循环播放的区间胶囊 (下滑专属用于触发片段下载)
+            this._isFromActiveLoopPill = Boolean(target?.closest?.('.tm-tab-pill.is-looping'));
             // 记录触摸是否源自底部播放控制行 / 播放模式切换区 (保留模式切换横向滑动，坚决不被左右手切换干扰)
             this._isFromPlaybackRow = Boolean(target?.closest?.('.tm-playback-control-row, .mp-switcher-wrapper, .mp-switcher-capsule, .tm-center-controls, .tm-playback-bottom-layer, .tm-playback-top-layer'));
         };
@@ -200,6 +203,11 @@ export class SingleHandManager {
             if (!touch) return;
             const dx = touch.clientX - this._touchStartX;
             const dy = touch.clientY - this._touchStartY;
+
+            // 方案 B：激活循环态区间胶囊下滑由胶囊自身独占处理，用于触发片段下载
+            if (this._isFromActiveLoopPill && dy > 0 && dy > Math.abs(dx)) {
+                return;
+            }
 
             // 核心保护：若触摸源自胶囊横向滚动区或底部播放模式切换区，水平滑动必须完全放行给浏览器或组件自身原生滑动，绝不阻止默认行为
             if (this._isFromCapsuleScroll || this._isFromPlaybackRow) {
@@ -243,6 +251,7 @@ export class SingleHandManager {
             this._isPointerTracking = true;
             this._isFromSeekRow = Boolean(e.target?.closest?.('.tm-seek-control-row'));
             this._isFromCapsuleScroll = Boolean(e.target?.closest?.('.tm-tab-scroll-container, .tm-tab-pill, .tm-tab-actions-capsule, .tm-loop-control-row'));
+            this._isFromActiveLoopPill = Boolean(e.target?.closest?.('.tm-tab-pill.is-looping'));
             this._isFromPlaybackRow = Boolean(e.target?.closest?.('.tm-playback-control-row, .mp-switcher-wrapper, .mp-switcher-capsule, .tm-center-controls, .tm-playback-bottom-layer, .tm-playback-top-layer'));
         };
 
@@ -274,8 +283,12 @@ export class SingleHandManager {
     _triggerSwipeAction(dx, dy) {
         const minDistance = 35; // 触发手势的最小位移阈值
 
-        // 1. 下滑手势：在控制面板上向下滑动，快速收起/隐藏控制面板
+        // 1. 下滑手势：在控制面板上向下滑动，快速收起/隐藏控制面板（激活循环态胶囊下滑专属用于片段下载）
         if (dy >= minDistance && dy > Math.abs(dx) * 1.2) {
+            if (this._isFromActiveLoopPill) {
+                this._isFromActiveLoopPill = false;
+                return;
+            }
             this._preventClickUntil = Date.now() + 350;
             if (window.navigator?.vibrate) {
                 window.navigator.vibrate(5);

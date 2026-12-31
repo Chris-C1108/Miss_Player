@@ -5,6 +5,7 @@ import { __, _f } from '../../constants/i18n.js';
 import { LOOP_INTERVAL, CLOSE_LINE } from '../../constants/icons.js';
 import { telemetry } from '../../telemetry/index.js';
 import { MarkerBottomSheet } from './MarkerBottomSheet.js';
+import { ClipDownloadPopover } from '../clips/ClipDownloadPopover.js';
 import { SyncManager } from '../../sync/index.js';
 import { UISurfaceMachine, SURFACE_TYPES, bindActionWithoutBlurShift } from '../state/UISurfaceMachine.js';
 import {
@@ -60,6 +61,8 @@ export class LoopManager {
         // Long-press state
         this._longPressTimer = null;
         this._longPressTriggered = false;
+        this._suppressPillClickUntil = 0;
+        this.clipPopover = null;
 
         // Storage
         this.videoCode = '';
@@ -245,6 +248,9 @@ export class LoopManager {
             // 触控与鼠标拖拽滑动强化支持 (确保移动端触控滑动与 PC 拖拽 100% 灵敏顺畅)
             let isDown = false;
             let startX = 0;
+            let startClientX = 0;
+            let startClientY = 0;
+            let startedOnActiveLoop = false;
             let scrollLeftStart = 0;
             let hasDragged = false;
 
@@ -269,6 +275,9 @@ export class LoopManager {
                 isDown = true;
                 hasDragged = false;
                 startX = e.pageX - this.tabScrollContainer.offsetLeft;
+                startClientX = e.clientX;
+                startClientY = e.clientY;
+                startedOnActiveLoop = Boolean(e.target?.closest?.('.tm-tab-pill.is-looping'));
                 scrollLeftStart = this.tabScrollContainer.scrollLeft;
                 this._isUserInteractingWithTabs = true;
                 if (this._userScrollTimer) clearTimeout(this._userScrollTimer);
@@ -276,6 +285,14 @@ export class LoopManager {
 
             this._onWindowMouseMoveBound = (e) => {
                 if (!isDown || !this.tabScrollContainer) return;
+                if (startedOnActiveLoop) {
+                    const dy = e.clientY - startClientY;
+                    const dx = Math.abs(e.clientX - startClientX);
+                    if (dy > 8 && dy > dx * 1.15) {
+                        isDown = false;
+                        return;
+                    }
+                }
                 const x = e.pageX - this.tabScrollContainer.offsetLeft;
                 const walk = (x - startX) * 1.2;
                 if (Math.abs(walk) > 4) {
@@ -826,6 +843,11 @@ export class LoopManager {
 
         // Click handler
         pill.addEventListener('click', (e) => {
+            if (Date.now() < (this._suppressPillClickUntil || 0)) {
+                e.stopPropagation();
+                e.preventDefault();
+                return;
+            }
             if (this._longPressTriggered) {
                 this._longPressTriggered = false;
                 return;
@@ -834,14 +856,93 @@ export class LoopManager {
         });
 
         // Long-press handlers with horizontal swipe distance threshold to avoid conflict
+        // + 方案 B：仅对当前循环激活态区间胶囊开放下滑触发片段下载手势
         let startX = 0;
         let startY = 0;
+        let pullState = 'idle'; // 'idle' | 'pending' | 'pulling' | 'blocked'
+        let pullArmed = false;
+        let armedVibrated = false;
+        const PULL_ACTIVATE_PX = 8;
+        const PULL_ARM_PX = 38;
+        const isPullDownloadEligible = () => (
+            tab.type === 'interval' &&
+            this.activeTabId === tab.id &&
+            this.loopActive &&
+            this.editingTabId !== tab.id
+        );
+        const resetPullVisual = () => {
+            pill.style.transform = '';
+            pill.classList.remove('is-pull-pulling', 'is-pull-armed');
+            pullArmed = false;
+            armedVibrated = false;
+        };
+        const updatePullGesture = (e, clientX, clientY) => {
+            if (pullState === 'idle' || pullState === 'blocked') return;
+            const dx = clientX - startX;
+            const dy = clientY - startY;
+            const absX = Math.abs(dx);
+            const absY = Math.abs(dy);
+
+            if (pullState === 'pending') {
+                if (absX > PULL_ACTIVATE_PX && absX >= absY) {
+                    pullState = 'blocked';
+                    return;
+                }
+                if (dy < -PULL_ACTIVATE_PX && absY > absX) {
+                    pullState = 'blocked';
+                    return;
+                }
+                if (dy > PULL_ACTIVATE_PX && dy > absX * 1.15) {
+                    pullState = 'pulling';
+                    cancelLongPress();
+                    this._isUserInteractingWithTabs = true;
+                    pill.classList.add('is-pull-pulling');
+                }
+            }
+
+            if (pullState === 'pulling') {
+                e.stopPropagation();
+                if (e.cancelable) e.preventDefault();
+                const damped = Math.min(24, (dy - PULL_ACTIVATE_PX) * 0.45);
+                pill.style.transform = `translate3d(0, ${damped.toFixed(1)}px, 0)`;
+                const nowArmed = dy >= PULL_ARM_PX;
+                if (nowArmed !== pullArmed) {
+                    pullArmed = nowArmed;
+                    pill.classList.toggle('is-pull-armed', pullArmed);
+                    if (pullArmed && !armedVibrated) {
+                        armedVibrated = true;
+                        if (window.navigator?.vibrate) window.navigator.vibrate(8);
+                    }
+                }
+            }
+        };
+        const finishPullGesture = (cancelled = false) => {
+            const wasPulling = pullState === 'pulling';
+            const shouldOpen = wasPulling && pullArmed && !cancelled;
+            pullState = 'idle';
+            resetPullVisual();
+            if (wasPulling) {
+                this._suppressPillClickUntil = Date.now() + 400;
+            }
+            if (shouldOpen) {
+                if (window.navigator?.vibrate) window.navigator.vibrate(12);
+                this.openClipDownload(tab);
+            }
+        };
+
         const startLongPress = (e) => {
             this._longPressTriggered = false;
             const touch = e.touches ? e.touches[0] : e;
             startX = touch.clientX;
             startY = touch.clientY;
-            
+            if (e.type === 'touchstart' && isPullDownloadEligible()) {
+                pullState = 'pending';
+                pullArmed = false;
+                armedVibrated = false;
+            } else if (e.type === 'touchstart') {
+                pullState = 'idle';
+            }
+
             this._longPressTimer = setTimeout(() => {
                 this._longPressTriggered = true;
                 this._handleTabLongPress(tab);
@@ -864,20 +965,48 @@ export class LoopManager {
                 cancelLongPress();
                 this._isUserInteractingWithTabs = true;
             }
+            if (e.type === 'touchmove') {
+                updatePullGesture(e, touch.clientX, touch.clientY);
+            }
         };
 
-        const handleTouchEnd = () => {
+        const handleTouchEnd = (e) => {
             cancelLongPress();
+            finishPullGesture(e?.type === 'touchcancel');
             if (this._userScrollTimer) clearTimeout(this._userScrollTimer);
             this._userScrollTimer = setTimeout(() => {
                 this._isUserInteractingWithTabs = false;
             }, 800);
         };
 
+        // 桌面端非触控指针下拉支持 (临时挂载 window 监听，抬手即卸载)
+        const handlePointerDown = (e) => {
+            if (e.pointerType === 'touch' || e.button !== 0) return;
+            if (!isPullDownloadEligible()) return;
+            startX = e.clientX;
+            startY = e.clientY;
+            pullState = 'pending';
+            pullArmed = false;
+            armedVibrated = false;
+
+            const onWinMove = (me) => updatePullGesture(me, me.clientX, me.clientY);
+            const onWinEnd = (ue) => {
+                window.removeEventListener('pointermove', onWinMove);
+                window.removeEventListener('pointerup', onWinEnd);
+                window.removeEventListener('pointercancel', onWinEnd);
+                cancelLongPress();
+                finishPullGesture(ue?.type === 'pointercancel');
+            };
+            window.addEventListener('pointermove', onWinMove, { passive: false });
+            window.addEventListener('pointerup', onWinEnd, { passive: true });
+            window.addEventListener('pointercancel', onWinEnd, { passive: true });
+        };
+
         pill.addEventListener('mousedown', startLongPress);
         pill.addEventListener('touchstart', startLongPress, { passive: true });
+        pill.addEventListener('pointerdown', handlePointerDown, { passive: true });
         pill.addEventListener('mousemove', moveLongPress);
-        pill.addEventListener('touchmove', moveLongPress, { passive: true });
+        pill.addEventListener('touchmove', moveLongPress, { passive: false });
         pill.addEventListener('mouseup', cancelLongPress);
         pill.addEventListener('mouseleave', cancelLongPress);
         pill.addEventListener('touchend', handleTouchEnd);
@@ -1199,7 +1328,8 @@ export class LoopManager {
                 cls.includes('tm-modal-overlay') ||
                 cls.includes('tm-comment-modal') ||
                 cls.includes('tm-bottom-sheet-panel') ||
-                cls.includes('tm-bottom-sheet-overlay')
+                cls.includes('tm-bottom-sheet-overlay') ||
+                cls.includes('mp-clip-popover')
             );
         });
 
@@ -1292,6 +1422,14 @@ export class LoopManager {
                 this.syncProximityState({ targetTime: isInRange ? ct : tab.startTime, forceCenter: true });
             }
         }
+    }
+
+    openClipDownload(tab) {
+        if (!tab || tab.type === 'highlight') return;
+        if (!this.clipPopover) {
+            this.clipPopover = new ClipDownloadPopover(this);
+        }
+        this.clipPopover.open(tab);
     }
 
     _handleTabLongPress(tab) {
@@ -2604,6 +2742,10 @@ export class LoopManager {
         }
         if (this.bottomSheet) {
             this.bottomSheet.cleanup();
+        }
+        if (this.clipPopover) {
+            this.clipPopover.cleanup();
+            this.clipPopover = null;
         }
         if (this._userScrollTimer) {
             clearTimeout(this._userScrollTimer);

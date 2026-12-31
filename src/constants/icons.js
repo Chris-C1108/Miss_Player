@@ -406,3 +406,22 @@ export const ICON_LYRICS = `
         <circle cx="19" cy="17.5" r="1.6" fill="currentColor" stroke="none"/>
     </svg>
 `;
+
+/** 片段视频图标（16×16 线性矢量） */
+export const ICON_VIDEO_CLIP = `
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2.5" y="4.5" width="19" height="15" rx="3"/>
+        <polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none"/>
+    </svg>
+`;
+
+/** 片段音频图标（16×16 线性矢量波形） */
+export const ICON_AUDIO_CLIP = `
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="4" y1="10" x2="4" y2="14"/>
+        <line x1="8" y1="6" x2="8" y2="18"/>
+        <line x1="12" y1="3.5" x2="12" y2="20.5"/>
+        <line x1="16" y1="7" x2="16" y2="17"/>
+        <line x1="20" y1="10.5" x2="20" y2="13.5"/>
+    </svg>
+`;
