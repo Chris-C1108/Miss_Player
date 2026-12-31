@@ -37,6 +37,8 @@ const DEFAULT_MAX_BYTES = 180 * 1024 * 1024;
 const DEFAULT_CONCURRENCY = 4;
 const DEFAULT_MAX_RETRIES = 2;
 
+const yieldToMain = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 export class ClipDownloadError extends Error {
     constructor(code, message) {
         super(message || code);
@@ -731,6 +733,7 @@ export class HlsClipDownloader {
                         signal
                     );
                     trackBytes(segRes.bytes.length);
+                    await yieldToMain();
                     const decrypted = await this._decryptIfNeeded(segRes.bytes, seg, keyCache, refHeader, signal);
                     segmentBuffers[idx] = decrypted;
                     doneCount++;
@@ -753,7 +756,8 @@ export class HlsClipDownloader {
         if (fatalErr) throw fatalErr;
         if (signal?.aborted) throw makeAbortError();
 
-        emit({ stage: mode === 'audio' ? 'muxingAudio' : 'muxingVideo', percent: 88, done: totalSegs, total: totalSegs, bytesLoaded });
+        emit({ stage: mode === 'audio' ? 'muxingAudio' : 'muxingVideo', percent: 82, done: totalSegs, total: totalSegs, bytesLoaded });
+        await yieldToMain();
 
         const firstSeg = segmentBuffers[0];
         const firstSegUrl = range.selected[0]?.url || '';
@@ -794,18 +798,23 @@ export class HlsClipDownloader {
                 let audioConfig = null;
                 let cursorPts90k = 0;
                 const allAudio = [];
-                for (const buf of segmentBuffers) {
-                    const res = extractAdtsFrames(buf, cursorPts90k);
+                for (let i = 0; i < segmentBuffers.length; i++) {
+                    if (signal?.aborted) throw makeAbortError();
+                    if (i > 0) await yieldToMain();
+                    const res = extractAdtsFrames(segmentBuffers[i], cursorPts90k);
                     if (res.audioConfig && !audioConfig) audioConfig = res.audioConfig;
                     for (const f of res.frames) allAudio.push(f);
                     if (res.frames.length > 0) {
                         const sr = audioConfig?.sampleRate || 48000;
                         cursorPts90k = res.frames[res.frames.length - 1].pts + Math.round((1024 * 90000) / sr);
                     }
+                    const muxPct = 82 + Math.round(((i + 1) / segmentBuffers.length) * 14);
+                    emit({ stage: 'muxingAudio', percent: muxPct, done: totalSegs, total: totalSegs, bytesLoaded });
                 }
                 if (allAudio.length === 0) {
                     throw new ClipDownloadError('CLIP_EMPTY', 'NO_AUDIO_SAMPLES');
                 }
+                await yieldToMain();
                 const trimmed = trimTracksToRange({
                     audioSamples: allAudio,
                     segmentRangeStartTime: range.rangeStartTime,
@@ -824,6 +833,8 @@ export class HlsClipDownloader {
                 const allVideo = [];
                 const allAudio = [];
                 for (let i = 0; i < segmentBuffers.length; i++) {
+                    if (signal?.aborted) throw makeAbortError();
+                    if (i > 0) await yieldToMain();
                     if (range.selected[i]?.discontinuity && i > 0) {
                         state.nextDiscontinuity = true;
                     }
@@ -833,6 +844,8 @@ export class HlsClipDownloader {
                     }
                     for (const v of demuxed.videoSamples) allVideo.push(v);
                     for (const a of demuxed.audioSamples) allAudio.push(a);
+                    const muxPct = 82 + Math.round(((i + 1) / segmentBuffers.length) * 14);
+                    emit({ stage: mode === 'audio' ? 'muxingAudio' : 'muxingVideo', percent: muxPct, done: totalSegs, total: totalSegs, bytesLoaded });
                 }
 
                 if (mode === 'audio' && allAudio.length === 0) {
@@ -842,6 +855,7 @@ export class HlsClipDownloader {
                     throw new ClipDownloadError('CLIP_CODEC', 'NO_H264_VIDEO_TRACK');
                 }
 
+                await yieldToMain();
                 const trimmed = trimTracksToRange({
                     videoSamples: allVideo,
                     audioSamples: allAudio,

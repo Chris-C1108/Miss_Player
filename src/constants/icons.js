@@ -425,3 +425,10 @@ export const ICON_AUDIO_CLIP = `
         <line x1="20" y1="10.5" x2="20" y2="13.5"/>
     </svg>
 `;
+
+/** 最小化图标（14×14 线性矢量短横线） */
+export const ICON_MINIMIZE = `
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+        <line x1="6" y1="12" x2="18" y2="12"/>
+    </svg>
+`;

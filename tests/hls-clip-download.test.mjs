@@ -722,22 +722,31 @@ const loopCode = fs.readFileSync('src/player/managers/LoopManager.js', 'utf8');
 assert.ok(loopCode.includes('openClipDownload(tab)'), 'LoopManager 必须暴露 openClipDownload');
 assert.ok(loopCode.includes("tab.type === 'interval' &&\n            this.activeTabId === tab.id &&\n            this.loopActive &&\n            this.editingTabId !== tab.id"), '下拉手势必须严格限定在激活循环态区间胶囊');
 assert.ok(loopCode.includes("cls.includes('mp-clip-popover')"), '编辑态外部点击守卫必须放行 .mp-clip-popover');
+assert.ok(loopCode.includes("cls.includes('mp-clip-mini-pill')"), '编辑态外部点击守卫必须放行 .mp-clip-mini-pill');
 
 const sheetCode = fs.readFileSync('src/player/managers/MarkerBottomSheet.js', 'utf8');
 assert.ok(sheetCode.includes('if (isInterval)') && sheetCode.includes('tm-sheet-download-btn'), 'MarkerBottomSheet 必须仅对区间条目显示下载按钮');
 
 const surfaceCode = fs.readFileSync('src/player/state/UISurfaceMachine.js', 'utf8');
-assert.ok(surfaceCode.includes("CLIP_DOWNLOAD: 'clip-download'") && surfaceCode.includes('.mp-clip-popover'), 'UISurfaceMachine 必须登记 CLIP_DOWNLOAD 与 .mp-clip-popover');
+assert.ok(surfaceCode.includes("CLIP_DOWNLOAD: 'clip-download'") && surfaceCode.includes('.mp-clip-popover') && surfaceCode.includes('.mp-clip-mini-pill'), 'UISurfaceMachine 必须登记 CLIP_DOWNLOAD、.mp-clip-popover 与 .mp-clip-mini-pill');
 
 const uiCode = fs.readFileSync('src/player/ui/UIManager.js', 'utf8');
-assert.ok(uiCode.includes('.mp-clip-popover'), 'UIManager 必须将 .mp-clip-popover 列入浮层白名单');
+assert.ok(uiCode.includes('.mp-clip-popover') && uiCode.includes('.mp-clip-mini-pill'), 'UIManager 必须将 .mp-clip-popover 与 .mp-clip-mini-pill 列入浮层白名单');
 
 const popoverCode = fs.readFileSync('src/player/clips/ClipDownloadPopover.js', 'utf8');
 assert.equal(/style\s*=\s*["'`][^"'`]*["'`]/i.test(popoverCode), false, 'ClipDownloadPopover 不得使用内联 style 属性');
+assert.equal(popoverCode.includes('activate(SURFACE_TYPES.CLIP_DOWNLOAD'), false, 'ClipDownloadPopover 必须为非模态悬浮窗，严禁拉起全屏遮罩');
+assert.equal(popoverCode.includes('aria-modal'), false, '非模态下载浮窗不得声明 aria-modal');
+assert.ok(popoverCode.includes('UISurfaceMachine.bindOverlayGuard(popover') && popoverCode.includes('UISurfaceMachine.bindOverlayGuard(pill'), '浮窗与圆形小进度提示均需绑定防穿透守卫');
+assert.ok(popoverCode.includes('mp-clip-mini-pill') && popoverCode.includes('--clip-progress') && popoverCode.includes('minimize()') && popoverCode.includes('expand()'), '必须实现可最小化圆形小进度提示及展开/收起状态机');
+
+const downloaderCode = fs.readFileSync('src/player/clips/HlsClipDownloader.js', 'utf8');
+assert.ok(downloaderCode.includes('yieldToMain'), '下载与解复用循环必须支持主线程时间片让出以避免观影卡顿');
 
 const markerCss = fs.readFileSync('src/player/ui/styles/02_components/_marker_sheet.css', 'utf8');
 const clipCssSection = markerCss.slice(markerCss.indexOf('.tm-tab-pill.is-pull-pulling'));
 assert.ok(clipCssSection.length > 0, '必须包含新增的下载气泡与下拉态样式');
+assert.ok(clipCssSection.includes('.mp-clip-mini-pill') && clipCssSection.includes('pointer-events: none;'), '必须包含圆形小进度提示样式及隐藏态穿透放行');
 assert.equal(clipCssSection.includes('!important'), false, '新增 CSS 不得包含 !important');
 
 console.log('✅ 3. 方案 B 手势仲裁、浮层防穿透与合规静态守卫全部通过');

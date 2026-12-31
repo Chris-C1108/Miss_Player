@@ -1329,7 +1329,8 @@ export class LoopManager {
                 cls.includes('tm-comment-modal') ||
                 cls.includes('tm-bottom-sheet-panel') ||
                 cls.includes('tm-bottom-sheet-overlay') ||
-                cls.includes('mp-clip-popover')
+                cls.includes('mp-clip-popover') ||
+                cls.includes('mp-clip-mini-pill')
             );
         });
 

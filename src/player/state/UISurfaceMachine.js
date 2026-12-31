@@ -268,7 +268,7 @@ export class UISurfaceMachine {
         // 核心防护：针对当前活动面板内部元素（发评抽屉、底栏、标签抽屉、设置面板、模态框、番号预览浮窗）的交互放行
         // 确保子元素正常接收 touchstart/pointerdown 以触发 iOS Safari 原生触摸聚焦与软键盘唤起
         const isInsideActiveSurface = Boolean(
-            target?.closest?.('.tm-comment-submit-bar-wrapper, .tm-bottom-sheet-panel, .mp-s2-panel, .tm-custom-modal-overlay, .tm-custom-modal-dialog, .tm-report-modal-dialog, .tm-custom-modal-content, .tm-inline-remark-popover, .tm-tag-select-modal, .jc-code-preview-popover, .tm-subtitle-sheet, .tm-subtitle-panel, .mp-clip-popover')
+            target?.closest?.('.tm-comment-submit-bar-wrapper, .tm-bottom-sheet-panel, .mp-s2-panel, .tm-custom-modal-overlay, .tm-custom-modal-dialog, .tm-report-modal-dialog, .tm-custom-modal-content, .tm-inline-remark-popover, .tm-tag-select-modal, .jc-code-preview-popover, .tm-subtitle-sheet, .tm-subtitle-panel, .mp-clip-popover, .mp-clip-mini-pill')
         );
         if (isInsideActiveSurface || isEditable) {
             if (!isEditable && e.type === 'contextmenu') {

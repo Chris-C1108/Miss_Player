@@ -1174,7 +1174,7 @@
     color: rgba(255, 255, 255, 0.94);
     z-index: var(--z-composer);
     opacity: 0;
-    pointer-events: auto;
+    pointer-events: none;
     transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
     -webkit-backdrop-filter: blur(22px) saturate(180%);
     backdrop-filter: blur(22px) saturate(180%);
@@ -1185,6 +1185,7 @@
 
 .mp-clip-popover.is-visible {
     opacity: 1;
+    pointer-events: auto;
     transform: translate(-50%, 0) scale(1);
 }
 
@@ -1445,4 +1446,144 @@
 .mp-clip-btn.is-primary:active {
     background: #2f96ff;
     transform: scale(0.98);
+}
+
+.mp-clip-header-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.mp-clip-icon-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    border: none;
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.72);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    flex-shrink: 0;
+    transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.mp-clip-icon-btn:hover,
+.mp-clip-icon-btn:active {
+    background: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+}
+
+/* ===== 可最小化圆形小进度提示 (右上角安全区，沉浸态常显) ===== */
+.mp-clip-mini-pill {
+    position: absolute;
+    top: calc(env(safe-area-inset-top, 0px) + 56px);
+    right: calc(env(safe-area-inset-right, 0px) + 12px);
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: #1e2025;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.56);
+    color: rgba(255, 255, 255, 0.94);
+    z-index: var(--z-composer);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(0.82);
+    transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.mp-clip-mini-pill.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+    transform: scale(1);
+}
+
+.mp-clip-mini-pill.is-visible:active {
+    transform: scale(0.92);
+}
+
+@keyframes mp-clip-mini-ready-glow {
+    0%, 100% {
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(48, 209, 88, 0.45), 0 0 10px rgba(48, 209, 88, 0.38);
+    }
+    50% {
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.56), 0 0 0 2px rgba(48, 209, 88, 0.72), 0 0 16px rgba(48, 209, 88, 0.58);
+    }
+}
+
+.mp-clip-mini-pill.is-ready {
+    border-color: rgba(48, 209, 88, 0.65);
+    animation: mp-clip-mini-ready-glow 2.2s ease-in-out infinite;
+}
+
+.mp-clip-mini-pill.is-error {
+    border-color: rgba(255, 69, 58, 0.65);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 69, 58, 0.42);
+}
+
+.mp-clip-ring-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+    pointer-events: none;
+}
+
+.mp-clip-ring-track {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.14);
+    stroke-width: 3;
+}
+
+.mp-clip-ring-progress {
+    fill: none;
+    stroke: #0a84ff;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-dasharray: 97.39;
+    stroke-dashoffset: calc(97.39 * (1 - var(--clip-progress, 0)));
+    transition: stroke-dashoffset 0.18s linear, stroke 0.2s ease;
+}
+
+.mp-clip-mini-pill.is-ready .mp-clip-ring-progress {
+    stroke: #30d158;
+}
+
+.mp-clip-mini-pill.is-error .mp-clip-ring-progress {
+    stroke: #ff453a;
+}
+
+.mp-clip-mini-center {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 9.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.3px;
+    line-height: 1;
+    color: rgba(255, 255, 255, 0.94);
+    pointer-events: none;
+}
+
+.mp-clip-mini-pill.is-ready .mp-clip-mini-center {
+    color: #30d158;
+}
+
+.mp-clip-mini-pill.is-error .mp-clip-mini-center {
+    color: #ff453a;
+    font-size: 13px;
 }
